@@ -1,0 +1,1519 @@
+{
+  "version": 1,
+  "beisen": [
+    {
+      "name": "星巴克企业管理（中国）有限公司",
+      "url": "https://starbucks.zhiye.com/"
+    },
+    {
+      "name": "追觅创新科技（苏州）有限公司",
+      "url": "https://dreame.zhiye.com/"
+    },
+    {
+      "name": "中国兵器装备集团人力资源开发中心",
+      "url": "https://norincogroupzhaopin.zhiye.com/"
+    },
+    {
+      "name": "长鑫科技集团股份有限公司",
+      "url": "https://cxmt.zhiye.com/"
+    },
+    {
+      "name": "新大正物业集团",
+      "url": "https://dzwy.zhiye.com/"
+    },
+    {
+      "name": "北京东方雨虹防水技术股份有限公司",
+      "url": "https://yuhongzp.zhiye.com/"
+    },
+    {
+      "name": "华大BGI",
+      "url": "https://genomics.zhiye.com/"
+    },
+    {
+      "name": "太平保险集团",
+      "url": "https://cntaiping.zhiye.com/"
+    },
+    {
+      "name": "凯德（中国）企业管理有限公司",
+      "url": "https://capitaland.zhiye.com/"
+    },
+    {
+      "name": "欣旺达电子股份有限公司",
+      "url": "https://sunwodacampus.zhiye.com/"
+    },
+    {
+      "name": "江苏豪森药业集团有限公司",
+      "url": "https://hspharm.zhiye.com/"
+    },
+    {
+      "name": "上海汽车集团股份有限公司乘用车分公司",
+      "url": "https://smpv.zhiye.com/"
+    },
+    {
+      "name": "深圳传音控股股份有限公司",
+      "url": "https://transsion.zhiye.com/"
+    },
+    {
+      "name": "合肥国轩高科动力能源有限公司",
+      "url": "https://gotion.zhiye.com/"
+    },
+    {
+      "name": "浙江零跑科技股份有限公司",
+      "url": "https://leapmotor1.zhiye.com/"
+    },
+    {
+      "name": "正大天晴药业集团股份有限公司",
+      "url": "https://cttq.zhiye.com/"
+    },
+    {
+      "name": "正大集团",
+      "url": "https://cpgroup.zhiye.com/"
+    },
+    {
+      "name": "浙江春风动力股份有限公司",
+      "url": "https://cfmoto.zhiye.com/"
+    },
+    {
+      "name": "科大讯飞股份有限公司",
+      "url": "https://iflytek.zhiye.com/"
+    },
+    {
+      "name": "上海联影医疗科技有限公司",
+      "url": "https://united-imaging.zhiye.com/"
+    },
+    {
+      "name": "长江存储科技有限责任公司",
+      "url": "https://ymtc.zhiye.com/"
+    },
+    {
+      "name": "大昌行汽车控股集团有限公司",
+      "url": "https://dchhr.zhiye.com/"
+    },
+    {
+      "name": "曙光信息产业股份有限公司",
+      "url": "https://sugon.zhiye.com/"
+    },
+    {
+      "name": "药明康德新药开发有限公司",
+      "url": "https://wuxiapptec.zhiye.com/"
+    },
+    {
+      "name": "中海物业管理有限公司",
+      "url": "https://copm.zhiye.com/"
+    },
+    {
+      "name": "广东海大集团股份有限公司",
+      "url": "https://haid1.zhiye.com/"
+    },
+    {
+      "name": "保利发展控股集团股份有限公司",
+      "url": "https://polynew.zhiye.com/"
+    },
+    {
+      "name": "先导科技集团",
+      "url": "https://vital.zhiye.com/"
+    },
+    {
+      "name": "北京汽车集团有限公司",
+      "url": "https://baicgroup.zhiye.com/"
+    },
+    {
+      "name": "杭州泰格医药科技股份有限公司",
+      "url": "https://tigermed.zhiye.com/"
+    },
+    {
+      "name": "江苏康缘药业股份有限公司",
+      "url": "https://kanion.zhiye.com/"
+    },
+    {
+      "name": "成都基准方中建筑设计有限公司",
+      "url": "https://jzfz.zhiye.com/"
+    },
+    {
+      "name": "滔搏投资(上海)有限公司",
+      "url": "https://topsports.zhiye.com/"
+    },
+    {
+      "name": "天职国际会计师事务所(特殊普通合伙)",
+      "url": "https://tzcpa.zhiye.com/"
+    },
+    {
+      "name": "神州数码信息服务集团股份有限公司",
+      "url": "https://dcits.zhiye.com/"
+    },
+    {
+      "name": "东北证券股份有限公司",
+      "url": "https://nesc.zhiye.com/"
+    },
+    {
+      "name": "中信期货有限公司",
+      "url": "https://citicsfzp.zhiye.com/"
+    },
+    {
+      "name": "上海哈啰企业发展有限公司",
+      "url": "https://hellobike.zhiye.com/"
+    },
+    {
+      "name": "汇川技术",
+      "url": "https://inovance.zhiye.com/"
+    },
+    {
+      "name": "扬子江药业集团有限公司（总）",
+      "url": "https://yangzijiang.zhiye.com/"
+    },
+    {
+      "name": "箭牌家居集团",
+      "url": "https://arrowgroup.zhiye.com/"
+    },
+    {
+      "name": "杭州迪普科技股份有限公司",
+      "url": "https://dptech.zhiye.com/"
+    },
+    {
+      "name": "横店集团控股有限公司",
+      "url": "https://hengdian.zhiye.com/"
+    },
+    {
+      "name": "重庆长安汽车股份有限公司",
+      "url": "https://changan.zhiye.com/"
+    },
+    {
+      "name": "豪迈",
+      "url": "https://himile.zhiye.com/"
+    },
+    {
+      "name": "日立能源（中国）有限公司",
+      "url": "https://hitachienergy.zhiye.com/"
+    },
+    {
+      "name": "宁波容百新能源科技股份有限公司",
+      "url": "https://ronbay.zhiye.com/"
+    },
+    {
+      "name": "浙江大华技术股份有限公司",
+      "url": "https://dahua1.zhiye.com/"
+    },
+    {
+      "name": "新奥集团",
+      "url": "https://enn.zhiye.com/"
+    },
+    {
+      "name": "江苏卓胜微电子股份有限公司",
+      "url": "https://maxscend.zhiye.com/"
+    },
+    {
+      "name": "赛力斯集团股份有限公司",
+      "url": "https://sokon.zhiye.com/"
+    },
+    {
+      "name": "神州数码集团",
+      "url": "https://digitalchina.zhiye.com/"
+    },
+    {
+      "name": "北汽福田汽车股份有限公司",
+      "url": "https://futurefoton.zhiye.com/"
+    },
+    {
+      "name": "仲利国际融资租赁有限公司",
+      "url": "https://chailease.zhiye.com/"
+    },
+    {
+      "name": "上海永达汽车集团有限公司",
+      "url": "https://yonda1.zhiye.com/"
+    },
+    {
+      "name": "摩尔线程智能科技(北京)股份有限公司",
+      "url": "https://mthreads.zhiye.com/"
+    },
+    {
+      "name": "深圳明阳电路科技股份有限公司",
+      "url": "https://sunshinepcb.zhiye.com/"
+    },
+    {
+      "name": "3S",
+      "url": "https://3sbio.zhiye.com/"
+    },
+    {
+      "name": "明阳智慧能源集团股份公司",
+      "url": "https://mywind.zhiye.com/"
+    },
+    {
+      "name": "白象食品集团",
+      "url": "https://baixiangfood.zhiye.com/"
+    },
+    {
+      "name": "深圳市广和通无线股份有限公司",
+      "url": "https://fibocom.zhiye.com/"
+    },
+    {
+      "name": "蜂巢能源科技股份有限公司",
+      "url": "https://svolt.zhiye.com/"
+    },
+    {
+      "name": "北京泡泡玛特文化创意有限公司",
+      "url": "https://popmart.zhiye.com/"
+    },
+    {
+      "name": "齐鲁制药集团有限公司",
+      "url": "https://qilu-pharma.zhiye.com/"
+    },
+    {
+      "name": "立信会计师事务所（特殊普通合伙）",
+      "url": "https://bdochina.zhiye.com/"
+    },
+    {
+      "name": "浙江浙果壹号农业科技有限公司",
+      "url": "https://zgyh.zhiye.com/"
+    },
+    {
+      "name": "深圳市新产业生物医学工程股份有限公司",
+      "url": "https://snibe.zhiye.com/"
+    },
+    {
+      "name": "厦门象屿集团有限公司",
+      "url": "https://xiangyu.zhiye.com/"
+    },
+    {
+      "name": "大家保险集团有限责任公司",
+      "url": "https://djbx.zhiye.com/"
+    },
+    {
+      "name": "深圳市德方纳米科技股份有限公司",
+      "url": "https://dynanonic.zhiye.com/"
+    },
+    {
+      "name": "深圳佰维存储科技股份有限公司",
+      "url": "https://biwin1.zhiye.com/"
+    },
+    {
+      "name": "合盛硅业股份有限公司",
+      "url": "https://hoshine.zhiye.com/"
+    },
+    {
+      "name": "中创新航科技集团股份有限公司",
+      "url": "https://calbjs.zhiye.com/"
+    },
+    {
+      "name": "豪威科技（上海）有限公司",
+      "url": "https://ovt-omnivision.zhiye.com/"
+    },
+    {
+      "name": "振德医疗用品股份有限公司",
+      "url": "https://zhende1.zhiye.com/"
+    },
+    {
+      "name": "烟台睿创微纳技术股份有限公司",
+      "url": "https://raytrontek.zhiye.com/"
+    },
+    {
+      "name": "桦洁商贸（上海）有限公司",
+      "url": "https://charleskeith.zhiye.com/"
+    },
+    {
+      "name": "潍柴控股集团有限公司",
+      "url": "https://weichai.zhiye.com/"
+    },
+    {
+      "name": "上海派能能源科技股份有限公司",
+      "url": "https://pylontech1.zhiye.com/"
+    },
+    {
+      "name": "珠海冠宇电池股份有限公司",
+      "url": "https://cosmx.zhiye.com/"
+    },
+    {
+      "name": "金杯电工股份有限公司",
+      "url": "https://jinbei.zhiye.com/"
+    },
+    {
+      "name": "华厦眼科医院集团股份有限公司",
+      "url": "https://huaxiaeye.zhiye.com/"
+    },
+    {
+      "name": "长沙崧澜电子科技有限公司",
+      "url": "https://jmgroup-o.zhiye.com/"
+    },
+    {
+      "name": "中航科创有限公司",
+      "url": "https://avicsz.zhiye.com/"
+    },
+    {
+      "name": "伊之密股份有限公司",
+      "url": "https://yizumi.zhiye.com/"
+    },
+    {
+      "name": "江铃汽车股份有限公司",
+      "url": "https://jmc.zhiye.com/"
+    },
+    {
+      "name": "上海南芯半导体科技股份有限公司",
+      "url": "https://nanxin.zhiye.com/"
+    },
+    {
+      "name": "中科宇航技术股份有限公司",
+      "url": "https://cas-space.zhiye.com/"
+    },
+    {
+      "name": "温州市冠盛汽车零部件集团股份有限公司",
+      "url": "https://wzgsp.zhiye.com/"
+    },
+    {
+      "name": "深圳迈瑞生物医疗电子股份有限公司",
+      "url": "https://mindray.zhiye.com/"
+    },
+    {
+      "name": "深圳市普渡科技股份有限公司",
+      "url": "https://pudutech1.zhiye.com/"
+    },
+    {
+      "name": "芯联集成电路制造股份有限公司",
+      "url": "https://smec.zhiye.com/"
+    },
+    {
+      "name": "上海启源芯动力科技有限公司",
+      "url": "https://spicqyxdl.zhiye.com/"
+    },
+    {
+      "name": "武汉启瑞药业有限公司",
+      "url": "https://zyqrpharma1.zhiye.com/"
+    },
+    {
+      "name": "先临三维科技股份有限公司",
+      "url": "https://shining3d.zhiye.com/"
+    },
+    {
+      "name": "无锡先导智能装备股份有限公司",
+      "url": "https://leadchina.zhiye.com/"
+    },
+    {
+      "name": "上海实业(集团)有限公司",
+      "url": "https://sph.zhiye.com/"
+    },
+    {
+      "name": "鼎桥技术有限公司",
+      "url": "https://td-tech.zhiye.com/"
+    },
+    {
+      "name": "深圳卓正医疗投资咨询有限公司",
+      "url": "https://distinctclinic.zhiye.com/"
+    },
+    {
+      "name": "申能（集团）有限公司",
+      "url": "https://shenergy.zhiye.com/"
+    },
+    {
+      "name": "苏州天孚光通信股份有限公司",
+      "url": "https://tfcsz.zhiye.com/"
+    },
+    {
+      "name": "招商局集团有限公司",
+      "url": "https://cmi.zhiye.com/"
+    },
+    {
+      "name": "江苏龙蟠科技集团股份有限公司",
+      "url": "https://lopal.zhiye.com/"
+    },
+    {
+      "name": "东莞新能德科技有限公司",
+      "url": "https://nvtpower.zhiye.com/"
+    },
+    {
+      "name": "索通发展股份有限公司",
+      "url": "https://sun-stone.zhiye.com/"
+    },
+    {
+      "name": "深圳市鹏新旭技术有限公司",
+      "url": "https://pensun.zhiye.com/"
+    },
+    {
+      "name": "晶晨半导体",
+      "url": "https://amlogicsh.zhiye.com/"
+    },
+    {
+      "name": "陕西汽车控股集团有限公司",
+      "url": "https://sxqc.zhiye.com/"
+    },
+    {
+      "name": "四川邦泰置业有限公司",
+      "url": "https://bontopgroup.zhiye.com/"
+    },
+    {
+      "name": "上海复星医药（集团）股份有限公司",
+      "url": "https://fosunpharma.zhiye.com/"
+    },
+    {
+      "name": "麦田能源股份有限公司",
+      "url": "https://fox-ess.zhiye.com/"
+    },
+    {
+      "name": "上海津石医药科技有限公司",
+      "url": "https://medkeyclinical1.zhiye.com/"
+    },
+    {
+      "name": "Babycare Group",
+      "url": "https://babycare.zhiye.com/"
+    },
+    {
+      "name": "广东林氏家居股份有限公司",
+      "url": "https://linshimuye.zhiye.com/"
+    },
+    {
+      "name": "中国科学院深圳先进技术研究院",
+      "url": "https://siat.zhiye.com/"
+    },
+    {
+      "name": "合肥晶合集成电路股份有限公司",
+      "url": "https://nexchip.zhiye.com/"
+    },
+    {
+      "name": "宁波德业科技股份有限公司",
+      "url": "https://deye.zhiye.com/"
+    },
+    {
+      "name": "亿嘉和科技股份有限公司",
+      "url": "https://yijiahe.zhiye.com/"
+    },
+    {
+      "name": "北京爱学习博乐教育科技有限公司",
+      "url": "https://aixuexi1.zhiye.com/"
+    },
+    {
+      "name": "南京正大天晴制药有限公司",
+      "url": "https://njcttq.zhiye.com/"
+    },
+    {
+      "name": "中国联合工程有限公司",
+      "url": "https://chinacuc.zhiye.com/"
+    },
+    {
+      "name": "广州虹科电子科技有限公司",
+      "url": "https://hkaco.zhiye.com/"
+    },
+    {
+      "name": "深圳市英威腾电气股份有限公司",
+      "url": "https://invt.zhiye.com/"
+    },
+    {
+      "name": "加多宝（中国）饮料有限公司",
+      "url": "https://jdbchina.zhiye.com/"
+    },
+    {
+      "name": "联宝（合肥）电子科技有限公司",
+      "url": "https://lcfc.zhiye.com/"
+    },
+    {
+      "name": "国信证券股份有限公司",
+      "url": "https://guosen.zhiye.com/"
+    },
+    {
+      "name": "广州广合科技股份有限公司",
+      "url": "https://delton.zhiye.com/"
+    },
+    {
+      "name": "北京石头世纪科技股份有限公司",
+      "url": "https://roborock.zhiye.com/"
+    },
+    {
+      "name": "上海爱琴海商业集团股份有限公司",
+      "url": "https://aegean1.zhiye.com/"
+    },
+    {
+      "name": "深圳市越疆科技股份有限公司",
+      "url": "https://dobot.zhiye.com/"
+    },
+    {
+      "name": "银河航天",
+      "url": "https://galaxy.zhiye.com/"
+    },
+    {
+      "name": "新能源领域招聘",
+      "url": "https://goldwind.zhiye.com/"
+    },
+    {
+      "name": "三一集团有限公司",
+      "url": "https://sany.zhiye.com/"
+    },
+    {
+      "name": "上海复宏汉霖生物技术股份有限公司",
+      "url": "https://henlius.zhiye.com/"
+    },
+    {
+      "name": "上海阅文信息技术有限公司",
+      "url": "https://yuewen.zhiye.com/"
+    },
+    {
+      "name": "上海晶丰明源半导体股份有限公司",
+      "url": "https://bpsemi.zhiye.com/"
+    },
+    {
+      "name": "联通数字科技有限公司",
+      "url": "https://cudt.zhiye.com/"
+    },
+    {
+      "name": "深圳市昇维旭技术有限公司",
+      "url": "https://swaysure.zhiye.com/"
+    },
+    {
+      "name": "中曼石油天然气集团股份有限公司",
+      "url": "https://zpec.zhiye.com/"
+    },
+    {
+      "name": "上海良福生物科技有限公司",
+      "url": "https://liangfu.zhiye.com/"
+    },
+    {
+      "name": "南京明基医院有限公司",
+      "url": "https://suzhoubenqhospital.zhiye.com/"
+    },
+    {
+      "name": "清华四川能源互联网研究院",
+      "url": "https://tsinghua-eiri.zhiye.com/"
+    },
+    {
+      "name": "中科芯集成电路有限公司",
+      "url": "https://cksic.zhiye.com/"
+    },
+    {
+      "name": "深圳市海柔创新科技有限公司",
+      "url": "https://hairobotics.zhiye.com/"
+    },
+    {
+      "name": "烟台杰瑞石油服务集团股份有限公司",
+      "url": "https://jereh.zhiye.com/"
+    },
+    {
+      "name": "广州云泽企业管理有限公司",
+      "url": "https://mornsun.zhiye.com/"
+    },
+    {
+      "name": "深圳威迈斯新能源(集团)股份有限公司",
+      "url": "https://vmax.zhiye.com/"
+    },
+    {
+      "name": "杭州积海半导体有限公司",
+      "url": "https://ghsmc.zhiye.com/"
+    },
+    {
+      "name": "东阳光",
+      "url": "https://hec.zhiye.com/"
+    },
+    {
+      "name": "武汉华康世纪洁净科技股份有限公司",
+      "url": "https://hkyl.zhiye.com/"
+    },
+    {
+      "name": "旭阳集团",
+      "url": "https://risun.zhiye.com/"
+    },
+    {
+      "name": "北京华宇信息技术有限公司",
+      "url": "https://thunisoft.zhiye.com/"
+    },
+    {
+      "name": "隆鑫通用动力股份有限公司",
+      "url": "https://lxty.zhiye.com/"
+    },
+    {
+      "name": "中电科芯片技术(集团)有限公司",
+      "url": "https://cetccq.zhiye.com/"
+    },
+    {
+      "name": "深圳市江波龙电子股份有限公司",
+      "url": "https://longsys.zhiye.com/"
+    },
+    {
+      "name": "福建纵腾网络有限公司",
+      "url": "https://zongteng.zhiye.com/"
+    },
+    {
+      "name": "成都康弘药业集团股份有限公司",
+      "url": "https://kanghong.zhiye.com/"
+    },
+    {
+      "name": "浙江华睿科技股份有限公司",
+      "url": "https://irayple.zhiye.com/"
+    },
+    {
+      "name": "青岛特锐德电气股份有限公司",
+      "url": "https://tgood.zhiye.com/"
+    },
+    {
+      "name": "湖南国科微电子股份有限公司",
+      "url": "https://goke1.zhiye.com/"
+    },
+    {
+      "name": "上海君实生物医药科技股份有限公司",
+      "url": "https://junshibiosciences.zhiye.com/"
+    },
+    {
+      "name": "金发科技股份有限公司",
+      "url": "https://kingfa.zhiye.com/"
+    },
+    {
+      "name": "深圳市共进电子有限公司",
+      "url": "https://twsz.zhiye.com/"
+    },
+    {
+      "name": "威高集团有限公司",
+      "url": "https://weigao.zhiye.com/"
+    },
+    {
+      "name": "西安铂力特增材技术股份有限公司",
+      "url": "https://xablt.zhiye.com/"
+    },
+    {
+      "name": "中国航天科技集团有限公司第九研究院第七七一研究所",
+      "url": "https://cascxianmti.zhiye.com/"
+    },
+    {
+      "name": "上海埃迪希科技服务有限公司",
+      "url": "https://aipower.zhiye.com/"
+    },
+    {
+      "name": "安美科技股份有限公司",
+      "url": "https://amer.zhiye.com/"
+    },
+    {
+      "name": "浙江一鸣食品股份有限公司",
+      "url": "https://inm.zhiye.com/"
+    },
+    {
+      "name": "浙江民泰商业银行股份有限公司",
+      "url": "https://mintai.zhiye.com/"
+    },
+    {
+      "name": "厦门亿联网络技术股份有限公司",
+      "url": "https://yealink.zhiye.com/"
+    },
+    {
+      "name": "东莞立讯技术股份有限公司",
+      "url": "https://luxshare-tech.zhiye.com/"
+    },
+    {
+      "name": "上海精测半导体技术有限公司",
+      "url": "https://pmish-tech.zhiye.com/"
+    },
+    {
+      "name": "北京清微智能科技股份有限公司",
+      "url": "https://tsingmicro.zhiye.com/"
+    },
+    {
+      "name": "深圳市英维克科技股份有限公司",
+      "url": "https://envicool.zhiye.com/"
+    },
+    {
+      "name": "宁夏伊品生物科技股份有限公司",
+      "url": "https://eppen.zhiye.com/"
+    },
+    {
+      "name": "北京清华同衡规划设计研究院有限公司",
+      "url": "https://thupdi.zhiye.com/"
+    },
+    {
+      "name": "深圳嘉立创科技集团股份有限公司",
+      "url": "https://jlcehr.zhiye.com/"
+    },
+    {
+      "name": "西安诺瓦星云科技股份有限公司",
+      "url": "https://novastar.zhiye.com/"
+    },
+    {
+      "name": "广州汽车集团股份有限公司",
+      "url": "https://gacrnd.zhiye.com/"
+    },
+    {
+      "name": "北京转转精神科技有限责任公司",
+      "url": "https://zhuanzhuan.zhiye.com/"
+    },
+    {
+      "name": "君乐宝乳业集团有限公司",
+      "url": "https://junlebaoruye.zhiye.com/"
+    },
+    {
+      "name": "广东凯金新能源科技股份有限公司",
+      "url": "https://kaijin2.zhiye.com/"
+    },
+    {
+      "name": "稳健医疗用品股份有限公司",
+      "url": "https://winnermedical.zhiye.com/"
+    },
+    {
+      "name": "遨森电子商务股份有限公司",
+      "url": "https://aosom1.zhiye.com/"
+    },
+    {
+      "name": "深圳英飞源技术有限公司",
+      "url": "https://infypower.zhiye.com/"
+    },
+    {
+      "name": "深圳壹连科技股份有限公司",
+      "url": "https://uniconn.zhiye.com/"
+    },
+    {
+      "name": "上海艾为电子技术股份有限公司",
+      "url": "https://awinic.zhiye.com/"
+    },
+    {
+      "name": "深圳北芯生命科技股份有限公司",
+      "url": "https://insight-med.zhiye.com/"
+    },
+    {
+      "name": "山东东明石化集团有限公司",
+      "url": "https://sddmsh.zhiye.com/"
+    },
+    {
+      "name": "中国电建集团华东勘测设计研究院有限公司",
+      "url": "https://ecidi.zhiye.com/"
+    },
+    {
+      "name": "天津市医药集团有限公司",
+      "url": "https://tjph1.zhiye.com/"
+    },
+    {
+      "name": "北京清华长庚医院",
+      "url": "https://zp.zhiye.com/"
+    },
+    {
+      "name": "重庆博腾制药科技股份有限公司",
+      "url": "https://porton.zhiye.com/"
+    },
+    {
+      "name": "浙江京新药业股份有限公司",
+      "url": "https://jingxinpharm.zhiye.com/"
+    },
+    {
+      "name": "此芯科技集团股份有限公司",
+      "url": "https://cixin.zhiye.com/"
+    },
+    {
+      "name": "广东东鹏控股股份有限公司",
+      "url": "https://dongpeng.zhiye.com/"
+    },
+    {
+      "name": "圣湘生物科技股份有限公司",
+      "url": "https://sansurehr.zhiye.com/"
+    },
+    {
+      "name": "云南神农农业产业集团股份有限公司",
+      "url": "https://ynsnjt.zhiye.com/"
+    },
+    {
+      "name": "中国航空无线电电子研究所",
+      "url": "https://intelligents.zhiye.com/"
+    },
+    {
+      "name": "沈阳富创精密设备股份有限公司",
+      "url": "https://syamt.zhiye.com/"
+    },
+    {
+      "name": "江苏丰尚智能科技有限公司",
+      "url": "https://famsun.zhiye.com/"
+    },
+    {
+      "name": "厦门厦钨新能源材料股份有限公司",
+      "url": "https://xtc-xny1.zhiye.com/"
+    },
+    {
+      "name": "深圳市亚飞电子商务有限公司",
+      "url": "https://yafex.zhiye.com/"
+    },
+    {
+      "name": "大信会计师事务所（特殊普通合伙）",
+      "url": "https://daxincpa.zhiye.com/"
+    },
+    {
+      "name": "深圳半岛医疗集团股份有限公司",
+      "url": "https://peninsulalaser.zhiye.com/"
+    },
+    {
+      "name": "芯动科技",
+      "url": "https://innosilicon.zhiye.com/"
+    },
+    {
+      "name": "深圳齐心集团股份有限公司",
+      "url": "https://comix.zhiye.com/"
+    },
+    {
+      "name": "光大证券股份有限公司",
+      "url": "https://ebscn.zhiye.com/"
+    },
+    {
+      "name": "中汇会计师事务所",
+      "url": "https://zhcpa.zhiye.com/"
+    },
+    {
+      "name": "深圳市郑中设计股份有限公司",
+      "url": "https://ccd.zhiye.com/"
+    },
+    {
+      "name": "深圳市昊一源科技有限公司",
+      "url": "https://hollyland.zhiye.com/"
+    },
+    {
+      "name": "赛轮集团股份有限公司",
+      "url": "https://sailuntire.zhiye.com/"
+    },
+    {
+      "name": "360集团",
+      "url": "https://360campus.zhiye.com/"
+    },
+    {
+      "name": "VeSync Group",
+      "url": "https://vesync.zhiye.com/"
+    },
+    {
+      "name": "成都新易盛通信技术股份有限公司",
+      "url": "https://eoptolink.zhiye.com/"
+    },
+    {
+      "name": "北京诺诚健华医药科技有限公司",
+      "url": "https://innocare.zhiye.com/"
+    },
+    {
+      "name": "西安奇点能源股份有限公司",
+      "url": "https://jd-energy.zhiye.com/"
+    },
+    {
+      "name": "延锋彼欧汽车外饰系统有限公司",
+      "url": "https://yfpo.zhiye.com/"
+    },
+    {
+      "name": "浙江省农村发展集团有限公司",
+      "url": "https://zjadgroup.zhiye.com/"
+    },
+    {
+      "name": "浙江爱旭太阳能科技有限公司",
+      "url": "https://aikosolar.zhiye.com/"
+    },
+    {
+      "name": "博众精工科技股份有限公司",
+      "url": "https://bozhon3.zhiye.com/"
+    },
+    {
+      "name": "宇树科技股份有限公司",
+      "url": "https://unitree.zhiye.com/"
+    },
+    {
+      "name": "恒玄科技（上海）股份有限公司",
+      "url": "https://bestechnic.zhiye.com/"
+    },
+    {
+      "name": "深圳方正微电子有限公司",
+      "url": "https://founderic.zhiye.com/"
+    },
+    {
+      "name": "广东省建筑设计研究院集团股份有限公司",
+      "url": "https://gdadri.zhiye.com/"
+    },
+    {
+      "name": "万有引力（宁波）电子科技有限公司",
+      "url": "https://gravityxr.zhiye.com/"
+    },
+    {
+      "name": "上海同济工程咨询有限公司",
+      "url": "https://tongji-ec.zhiye.com/"
+    },
+    {
+      "name": "深圳麦科田生物医疗技术股份有限公司",
+      "url": "https://medcaptain.zhiye.com/"
+    },
+    {
+      "name": "驼人控股集团有限公司",
+      "url": "https://tuoren.zhiye.com/"
+    },
+    {
+      "name": "中国航空综合技术研究所",
+      "url": "https://cape.zhiye.com/"
+    },
+    {
+      "name": "甘李药业股份有限公司",
+      "url": "https://glxiaozhao.zhiye.com/"
+    },
+    {
+      "name": "惟远能源技术股份有限公司",
+      "url": "https://wasionelectric.zhiye.com/"
+    },
+    {
+      "name": "深圳市康冠科技股份有限公司",
+      "url": "https://careerktc.zhiye.com/"
+    },
+    {
+      "name": "嘉顺达物流有限公司",
+      "url": "https://kerryeas.zhiye.com/"
+    },
+    {
+      "name": "深圳优艾智合机器人科技有限公司",
+      "url": "https://youibot1.zhiye.com/"
+    },
+    {
+      "name": "广东中迅农科股份有限公司",
+      "url": "https://zhxcn.zhiye.com/"
+    },
+    {
+      "name": "北京银行股份有限公司",
+      "url": "https://bankofbeijing.zhiye.com/"
+    },
+    {
+      "name": "江苏海四达电源有限公司",
+      "url": "https://highstar.zhiye.com/"
+    },
+    {
+      "name": "武汉新芯集成电路股份有限公司",
+      "url": "https://whxmc.zhiye.com/"
+    },
+    {
+      "name": "浙江水晶光电科技股份有限公司",
+      "url": "https://crystal-optech1.zhiye.com/"
+    },
+    {
+      "name": "宁波精成电机有限公司",
+      "url": "https://nbjingchengmotor.zhiye.com/"
+    },
+    {
+      "name": "浙江无端科技股份有限公司",
+      "url": "https://wooduan1.zhiye.com/"
+    },
+    {
+      "name": "杭州灵伴科技有限公司",
+      "url": "https://rokid.zhiye.com/"
+    },
+    {
+      "name": "杭州艾迪康医学检验中心有限公司",
+      "url": "https://adicon.zhiye.com/"
+    },
+    {
+      "name": "浙江哈尔斯真空器皿股份有限公司",
+      "url": "https://haers.zhiye.com/"
+    },
+    {
+      "name": "杭州天谷信息科技有限公司",
+      "url": "https://esign.zhiye.com/"
+    },
+    {
+      "name": "杭州碧澄能源发展有限公司",
+      "url": "https://pcgpower.zhiye.com/"
+    },
+    {
+      "name": "上海新微半导体有限公司",
+      "url": "https://simic.zhiye.com/"
+    },
+    {
+      "name": "南京埃斯顿自动化股份有限公司",
+      "url": "https://estun1.zhiye.com/"
+    },
+    {
+      "name": "上海龙旗科技股份有限公司",
+      "url": "https://longcheerzp1.zhiye.com/"
+    },
+    {
+      "name": "图达通智能科技（苏州）有限公司",
+      "url": "https://seyond.zhiye.com/"
+    },
+    {
+      "name": "我爱我家集团",
+      "url": "https://5i5j.zhiye.com/"
+    },
+    {
+      "name": "来伊份",
+      "url": "https://laiyifen.zhiye.com/"
+    },
+    {
+      "name": "奇瑞汽车",
+      "url": "https://chery1.zhiye.com/"
+    },
+    {
+      "name": "喜茶",
+      "url": "https://heytea.zhiye.com/"
+    },
+    {
+      "name": "新东方教育科技集团有限公司",
+      "url": "https://xdf.zhiye.com/"
+    },
+    {
+      "name": "北京亚康万玮信息技术股份有限公司",
+      "url": "https://asiacom.zhiye.com/"
+    },
+    {
+      "name": "优衣库",
+      "url": "https://uniqlo.zhiye.com/"
+    },
+    {
+      "name": "信达生物制药（苏州）有限公司",
+      "url": "https://innoventbio.zhiye.com/"
+    },
+    {
+      "name": "浙江大华技术股份有限公司",
+      "url": "https://dahua.zhiye.com/"
+      },
+      {
+        "name": "泰康保险集团",
+        "url": "https://jobtaikang.zhiye.com/"
+      },
+      {
+        "name": "中国交通建设集团",
+        "url": "https://ccccltd.zhiye.com/"
+      },
+      {
+        "name": "海天集团",
+        "url": "https://haitian.zhiye.com/"
+      },
+      {
+        "name": "浙江大学杭州国际科创中心",
+        "url": "https://zjuhic.zhiye.com/"
+      },
+      {
+        "name": "百胜中国（社会招聘）",
+        "url": "https://yumchinarsc.zhiye.com/"
+      },
+      {
+        "name": "名创优品（广州）有限责任公司",
+        "url": "https://miniso.zhiye.com/"
+      },
+      {
+        "name": "中国核工业集团有限公司",
+        "url": "https://cnnc.zhiye.com/"
+      },
+      {
+        "name": "中国外运招聘门户（招商局集团）",
+        "url": "https://sinotrans.zhiye.com/"
+      },
+      {
+        "name": "海信集团控股股份有限公司",
+        "url": "https://hisense1.zhiye.com/"
+    },
+    {
+      "name": "昆仑芯（北京）科技股份有限公司",
+      "url": "https://kunlunxin1.zhiye.com/"
+    },
+    {
+      "name": "中国通用技术集团",
+      "url": "https://genertec.zhiye.com/"
+    },
+    {
+      "name": "中国国际金融股份有限公司",
+      "url": "https://cicc.zhiye.com/"
+    },
+    {
+      "name": "招商局集团",
+      "url": "https://cmhk.zhiye.com/"
+    },
+    {
+      "name": "中国人民保险集团",
+      "url": "https://picc.zhiye.com/"
+    },
+    {
+      "name": "希尔顿中国",
+      "url": "https://hilton.zhiye.com/"
+    },
+    {
+      "name": "新华三集团",
+      "url": "https://h3c.zhiye.com/"
+    },
+    {
+      "name": "新和成",
+      "url": "https://xinhecheng1.zhiye.com/"
+    },
+    {
+      "name": "中国人寿保险集团",
+      "url": "https://chinalife.zhiye.com/"
+    },
+    {
+      "name": "凯越集团",
+      "url": "https://mu.zhiye.com/"
+    },
+    {
+      "name": "货拉拉",
+      "url": "https://huolala.zhiye.com/"
+    },
+    {
+      "name": "宁波赛龙",
+      "url": "https://syloon1.zhiye.com/"
+    },
+    {
+      "name": "万辰集团",
+      "url": "https://vanchen1.zhiye.com/"
+    },
+    {
+      "name": "巨化集团",
+      "url": "https://juhua.zhiye.com/"
+    },
+    {
+      "name": "史陶比尔中国",
+      "url": "https://staubli.zhiye.com/"
+    },
+    {
+      "name": "浙江绿源电动车",
+      "url": "https://luyuan.zhiye.com/"
+    },
+    {
+      "name": "H&M 中国",
+      "url": "https://hm.zhiye.com/"
+    },
+    {
+      "name": "杭州杭港地铁",
+      "url": "https://hzhg.zhiye.com/"
+    },
+    {
+      "name": "浙江无端科技",
+      "url": "https://wooduan.zhiye.com/"
+    },
+    {
+      "name": "浙江有鹿机器人",
+      "url": "https://udeer.zhiye.com/"
+    },
+    {
+      "name": "震坤行",
+      "url": "https://imart360.zhiye.com/"
+    }
+  ],
+  "moka": [
+    {
+      "name": "万豪（中国招聘门户）",
+      "url": "https://app.mokahr.com/social-recruitment/marriott/141002"
+    },
+    {
+      "name": "宁德时代",
+      "url": "https://app.mokahr.com/social-recruitment/catlhr/98098"
+    },
+    {
+      "name": "达美乐中国",
+      "url": "https://app.mokahr.com/social-recruitment/dominos/7583"
+    },
+    {
+      "name": "屈臣氏中国（零售招聘门户）",
+      "url": "https://app.mokahr.com/social-recruitment/watsonsstore/42192"
+    },
+    {
+      "name": "吉利控股集团",
+      "url": "https://app.mokahr.com/social-recruitment/geely/96123"
+    },
+    {
+      "name": "吉利控股集团",
+      "url": "https://app.mokahr.com/campus-recruitment/geely/78436"
+    },
+    {
+      "name": "岚图汽车",
+      "url": "https://app.mokahr.com/social-recruitment/voyah/146292"
+    },
+    {
+      "name": "东风汽车集团",
+      "url": "https://app.mokahr.com/social-recruitment/dfmc/168368"
+    },
+    {
+      "name": "SGS",
+      "url": "https://app.mokahr.com/social-recruitment/sgs/150049"
+    },
+    {
+      "name": "华润置地",
+      "url": "https://app.mokahr.com/campus-recruitment/crland/168540"
+    },
+    {
+      "name": "阳光电源",
+      "url": "https://app.mokahr.com/social-recruitment/sungrow/94415"
+    },
+    {
+      "name": "宁德时代",
+      "url": "https://app.mokahr.com/campus-recruitment/catlhr/148948"
+    },
+    {
+      "name": "FMG时尚动势集团",
+      "url": "https://app.mokahr.com/social-recruitment/ur/43386"
+    },
+    {
+      "name": "牧原",
+      "url": "https://app.mokahr.com/campus-recruitment/muyuan/70116"
+    },
+    {
+      "name": "远景科技集团",
+      "url": "https://app.mokahr.com/campus-recruitment/envisiongroup/43123"
+    },
+    {
+      "name": "均胜集团",
+      "url": "https://app.mokahr.com/social-recruitment/joyson/94310"
+    },
+    {
+      "name": "GE医疗",
+      "url": "https://app.mokahr.com/social-recruitment/gehc/142249"
+    },
+    {
+      "name": "博世中国",
+      "url": "https://app.mokahr.com/campus-recruitment/bosch/67942"
+    },
+    {
+      "name": "玉柴集团",
+      "url": "https://app.mokahr.com/campus-recruitment/yuchai/140075"
+    },
+    {
+      "name": "正泰集团",
+      "url": "https://app.mokahr.com/campus-recruitment/chint/40745"
+    },
+    {
+      "name": "韶音",
+      "url": "https://app.mokahr.com/campus-recruitment/aftershokzhr/36940"
+    },
+    {
+      "name": "安踏集团",
+      "url": "https://app.mokahr.com/campus-recruitment/antahr/142914"
+    },
+    {
+      "name": "富途",
+      "url": "https://app.mokahr.com/social-recruitment/futu5/141927"
+    },
+    {
+      "name": "拜耳",
+      "url": "https://app.mokahr.com/social-recruitment/bayer/148387"
+    },
+    {
+      "name": "百威中国",
+      "url": "https://app.mokahr.com/social-recruitment/budweiser/148096"
+    },
+    {
+      "name": "松下集团",
+      "url": "https://app.mokahr.com/social-recruitment/panasonic/5215"
+    },
+    {
+      "name": "大众汽车集团中国",
+      "url": "https://app.mokahr.com/campus-recruitment/vwa/142785"
+    },
+    {
+      "name": "维谛技术（Vertiv）",
+      "url": "https://app.mokahr.com/social-recruitment/vertiv/148166"
+    },
+    {
+      "name": "三花控股集团",
+      "url": "https://app.mokahr.com/campus-recruitment/zjshc/56209"
+    },
+    {
+      "name": "中兴微电子",
+      "url": "https://app.mokahr.com/campus-recruitment/sanechips/102705"
+    },
+    {
+      "name": "中兴通讯",
+      "url": "https://app.mokahr.com/campus-recruitment/zte/46903"
+    },
+    {
+      "name": "速腾聚创",
+      "url": "https://app.mokahr.com/campus-recruitment/robosense/69887"
+    },
+    {
+      "name": "温氏股份",
+      "url": "https://app.mokahr.com/campus-recruitment/wens/92366"
+    },
+    {
+      "name": "华东医药",
+      "url": "https://app.mokahr.com/campus-recruitment/eastchinapharm/67935"
+    },
+    {
+      "name": "金光集团APP(中国)",
+      "url": "https://app.mokahr.com/campus-recruitment/jinguangapp/144102"
+    },
+    {
+      "name": "途游游戏",
+      "url": "https://app.mokahr.com/campus-recruitment/tuyoogame/71965"
+    },
+    {
+      "name": "福瑞泰克",
+      "url": "https://app.mokahr.com/social-recruitment/freetech/42354"
+    },
+    {
+      "name": "温氏股份",
+      "url": "https://app.mokahr.com/social-recruitment/wens/92365"
+    },
+    {
+      "name": "拓维信息",
+      "url": "https://app.mokahr.com/campus-recruitment/talkweb/71921"
+    },
+    {
+      "name": "广立微",
+      "url": "https://app.mokahr.com/campus-recruitment/semitronix/140043"
+    },
+    {
+      "name": "作业帮",
+      "url": "https://app.mokahr.com/campus-recruitment/zuoyebang/39595"
+    },
+    {
+      "name": "武汉市多比特信息科技有限公司",
+      "url": "https://app.mokahr.com/social-recruitment/wedobest/46166"
+    },
+    {
+      "name": "科华数据",
+      "url": "https://app.mokahr.com/campus-recruitment/kehua/92510"
+    },
+    {
+      "name": "德州仪器",
+      "url": "https://app.mokahr.com/campus-recruitment/ti/143986"
+    },
+    {
+      "name": "无限极",
+      "url": "https://app.mokahr.com/social-recruitment/infinitushr/70202"
+    },
+    {
+      "name": "三福",
+      "url": "https://app.mokahr.com/campus-recruitment/sanfu/46833"
+    },
+    {
+      "name": "当升科技",
+      "url": "https://app.mokahr.com/campus-recruitment/easpring/102152"
+    },
+    {
+      "name": "雀巢（大中华区招聘门户）",
+      "url": "https://app.mokahr.com/campus-recruitment/nestlezgc/91899"
+    },
+    {
+      "name": "货拉拉",
+      "url": "https://app.mokahr.com/campus-recruitment/huolalahr/98660"
+    },
+    {
+      "name": "岚图汽车",
+      "url": "https://app.mokahr.com/campus-recruitment/voyah/146293"
+    },
+    {
+      "name": "禾迈股份",
+      "url": "https://app.mokahr.com/campus-recruitment/hoymiles/70377"
+    },
+    {
+      "name": "富途",
+      "url": "https://app.mokahr.com/campus-recruitment/futu5/141186"
+    },
+    {
+      "name": "精臣",
+      "url": "https://app.mokahr.com/campus-recruitment/niimbot/45368"
+    },
+    {
+      "name": "金山办公",
+      "url": "https://app.mokahr.com/campus-recruitment/wps/41436"
+    },
+    {
+      "name": "新城控股集团股份有限公司",
+      "url": "https://app.mokahr.com/social-recruitment/seazen/168435"
+    },
+    {
+      "name": "奥特维",
+      "url": "https://app.mokahr.com/campus-recruitment/wxautowell/45558"
+    },
+    {
+      "name": "Klook（客路）",
+      "url": "https://app.mokahr.com/social-recruitment/klook/128530"
+    },
+    {
+      "name": "EPO时尚集团",
+      "url": "https://app.mokahr.com/social-recruitment/mocohr/144853"
+    },
+    {
+      "name": "知乎",
+      "url": "https://app.mokahr.com/campus-recruitment/zhihu/68321"
+    },
+    {
+      "name": "达美乐中国",
+      "url": "https://app.mokahr.com/campus-recruitment/dominos/118054"
+    },
+    {
+      "name": "Nothing",
+      "url": "https://app.mokahr.com/campus-recruitment/nothing/44037"
+    },
+    {
+      "name": "富特科技",
+      "url": "https://app.mokahr.com/campus-recruitment/evtech/47503"
+    },
+    {
+      "name": "芯源微",
+      "url": "https://app.mokahr.com/campus-recruitment/688037/144533"
+    },
+    {
+      "name": "凌云光",
+      "url": "https://app.mokahr.com/campus-recruitment/lusterinc/44882"
+    },
+    {
+      "name": "得力集团",
+      "url": "https://app.mokahr.com/campus-recruitment/nbdeli/70019"
+    },
+    {
+      "name": "浙江中控技术股份有限公司",
+      "url": "https://app.mokahr.com/campus-recruitment/supcon/172631"
+    },
+    {
+      "name": "中控信息",
+      "url": "https://app.mokahr.com/social-recruitment/zkxx/102190"
+    },
+    {
+      "name": "乐歌人体工学科技股份有限公司",
+      "url": "https://app.mokahr.com/social-recruitment/loctek/43966"
+    },
+    {
+      "name": "九洲药业",
+      "url": "https://app.mokahr.com/campus-recruitment/jiuzhoupharma/74059"
+    },
+    {
+      "name": "DolphinDB",
+      "url": "https://app.mokahr.com/campus-recruitment/dolphindb/101962"
+    },
+    {
+      "name": "涂鸦智能",
+      "url": "https://app.mokahr.com/campus-recruitment/tuya/147434"
+    },
+    {
+      "name": "杭州边锋网络技术有限公司",
+      "url": "https://app.mokahr.com/social-recruitment/bianfeng/47489"
+    },
+    {
+      "name": "宁波力勤资源科技股份有限公司",
+      "url": "https://app.mokahr.com/campus-recruitment/lygend/72100"
+    },
+    {
+      "name": "苏交科集团",
+      "url": "https://app.mokahr.com/campus-recruitment/jsti/144121"
+    },
+    {
+      "name": "华勤技术",
+      "url": "https://app.mokahr.com/campus-recruitment/hq/45417"
+    },
+    {
+      "name": "阿克苏诺贝尔（中国）投资有限公司",
+      "url": "https://app.mokahr.com/social-recruitment/akzonobel/116138"
+    },
+    {
+      "name": "美赞臣营养品（中国）有限公司",
+      "url": "https://app.mokahr.com/social-recruitment/meadjohnson/54320"
+    },
+    {
+      "name": "舜宇集团",
+      "url": "https://app.mokahr.com/social-recruitment/sunnyoptical/45601"
+    },
+    {
+      "name": "特斯拉中国",
+      "url": "https://app.mokahr.com/social-recruitment/tesla/46129"
+    },
+    {
+      "name": "徐工集团",
+      "url": "https://app.mokahr.com/campus-recruitment/xcmg/148091"
+    },
+    {
+      "name": "南京金鹰国际集团有限公司",
+      "url": "https://app.mokahr.com/social-recruitment/jingying/95182"
+    },
+    {
+      "name": "厦门海辰储能科技股份有限公司",
+      "url": "https://app.mokahr.com/social-recruitment/hithium/142605"
+    },
+    {
+      "name": "杭银消金",
+      "url": "https://app.mokahr.com/social-recruitment/hyxj/102160"
+    },
+    {
+      "name": "瑞幸咖啡",
+      "url": "https://app.mokahr.com/social-recruitment/lkcoffee/45256"
+    },
+    {
+      "name": "东风汽车集团校园招聘",
+      "url": "https://app.mokahr.com/campus-recruitment/dfmc/164438"
+    },
+    {
+      "name": "碧桂园服务",
+      "url": "https://app.mokahr.com/social-recruitment/bgyfw/47072"
+    },
+    {
+      "name": "牧原集团社会招聘",
+      "url": "https://app.mokahr.com/social-recruitment/muyuan/70115"
+    }
+  ]
+}
