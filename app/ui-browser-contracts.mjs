@@ -1,0 +1,15 @@
+// Reusable acceptance contracts for real browser controls, not visual similarity scores.
+import assert from'node:assert/strict';
+export async function assertEditableSurface(dialog,labels){
+ assert.equal(await dialog.isVisible(),true,'editing surface must be open');
+ for(const label of labels){const field=dialog.getByLabel(label,{exact:true});assert.equal(await field.count(),1,'one field for '+label);assert.equal(await field.isVisible(),true,'field visible: '+label);assert.equal(await field.isEnabled(),true,'field editable: '+label);}
+}
+export async function assertThumbInsideTrack(toggle){
+ const g=await toggle.evaluate(n=>{const s=getComputedStyle(n),c=getComputedStyle(n,'::before'),r=n.getBoundingClientRect(),x=parseFloat(s.borderLeftWidth)+parseFloat(c.left)+(c.transform==='none'?0:new DOMMatrixReadOnly(c.transform).m41)+(parseFloat(c.translate)||0);return {track:r.width,start:x,end:x+parseFloat(c.width),border:parseFloat(s.borderRightWidth),transform:c.transform,translate:c.translate};});
+ assert.ok(g.start>=0&&g.end<=g.track-g.border+.5,'switch thumb outside track: '+JSON.stringify(g));return g;
+}
+export async function assertSurfaceInViewport(page,surface){const r=await surface.boundingBox(),v=page.viewportSize();assert.ok(r&&r.x>=-1&&r.y>=-1&&r.x+r.width<=v.width+1&&r.y+r.height<=v.height+1,'surface outside viewport: '+JSON.stringify({r,v}));}
+export async function interactiveInventory(page,selector='body'){
+ const target=typeof selector==='string'?page.locator(selector):selector;
+ return target.evaluate(root=>{const visible=n=>n.checkVisibility()&&n.getBoundingClientRect().width>0;const nodes=[...new Set(root.querySelectorAll('button,a[href],input:not([type=hidden]),select,textarea,summary,[role=button],[role=switch],[role=tab],[role=option],[tabindex="0"]'))].filter(visible);return nodes.map((n,index)=>{const r=n.getBoundingClientRect(),css=getComputedStyle(n),labelled=(n.getAttribute('aria-labelledby')??'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent??'').join(' '),labels=[...n.labels??[]].map(l=>{const copy=l.cloneNode(true);copy.querySelectorAll('input,textarea,select,button').forEach(n=>n.remove());return copy.textContent;}).join(' '),text=n.getAttribute('aria-label')||labelled||labels||n.textContent.trim()||n.title||n.getAttribute('alt')||'';const x=Math.min(innerWidth-1,Math.max(0,r.x+r.width/2)),y=Math.min(innerHeight-1,Math.max(0,r.y+r.height/2)),hit=document.elementFromPoint(x,y);return {index,tag:n.tagName,role:n.getAttribute('role')??(n.tagName==='BUTTON'?'button':n.tagName==='A'?'link':n.type??n.tagName.toLowerCase()),name:text.trim().slice(0,240),id:n.id,classes:n.className,href:n.getAttribute('href'),type:n.type,disabled:!!n.disabled,expanded:n.getAttribute('aria-expanded'),checked:n.getAttribute('aria-checked')??(n.matches('input[type=checkbox]')?String(n.checked):null),busy:n.getAttribute('aria-busy'),rect:{x:r.x,y:r.y,width:r.width,height:r.height},withinViewport:r.x>=0&&r.y>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,hitTarget:!!hit&&(n===hit||n.contains(hit)||hit.contains(n)),font:css.fontSize,tabIndex:n.tabIndex};});});
+}

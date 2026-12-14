@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "directories": [
+    {"name": "公开企业招聘入口索引", "kind": "tencent", "url": "https://docs.qq.com/smartsheet/DY3pHYkNvb0ZRSHdi?tab=t0gmEC&viewId=vUQPXH"},
+    {"name": "高校公开招聘公告", "kind": "hust", "url": "https://job.hust.edu.cn/searchJob_1.do?fbsj=&type=2"}
+  ],
+  "browserCompanies": [
+    {"name":"新浪集团官方招聘","url":"https://app.mokahr.com/campus-recruitment/sina/43536"},
+    {"name":"高途官方招聘","url":"https://app.mokahr.com/campus-recruitment/bjhl/102145"},
+    {"name":"九号公司官方招聘","url":"https://app.mokahr.com/campus-recruitment/ninebot/45627"},
+    {"name":"小鹏集团官方招聘","url":"https://xiaopeng.jobs.feishu.cn/398875/position"},
+    {"name":"小米官方招聘","url":"https://xiaomi.jobs.f.mioffice.cn/campus/position"}
+  ],
+  "beisenCompanies": [
+    {"name":"普渡机器人官方招聘","url":"https://pudutech.zhiye.com/"},
+    {"name":"柏楚电子官方招聘","url":"https://fscut.zhiye.com/"},
+    {"name":"优必选官方招聘","url":"https://ubtrobot.zhiye.com/"}
+  ],
+  "companies": [
+    {"id":"hotjob:ampace","name":"新能安官方招聘","url":"https://ampace.hotjob.cn/"},
+    {"id":"hotjob:cgwx","name":"长光卫星官方招聘","url":"https://cgwx.hotjob.cn/"},
+    {"id":"hotjob:positec","name":"宝时得官方招聘","url":"https://positec.hotjob.cn/"},
+    {"id":"hotjob:gcoreinc","name":"格科官方招聘","url":"https://gcoreinc.hotjob.cn/"},
+    {"id":"hotjob:seavo","name":"信步科技官方招聘","url":"https://seavo.hotjob.cn/"},
+    {"id":"hotjob:wecruit-su658a367d1c240e6503ec1691","name":"正弦电气官方招聘","url":"https://wecruit.hotjob.cn/SU658a367d1c240e6503ec1691/pb/index.html"},
+    {"id":"hotjob:wecruit-su68db47e9b7da1347a98c9c55","name":"用友政务官方招聘","url":"https://wecruit.hotjob.cn/SU68db47e9b7da1347a98c9c55/pb/index.html"},
+    {"id":"hotjob:wecruit-su612f5c9a0dcad44b8580e479","name":"特变电工官方招聘","url":"https://wecruit.hotjob.cn/SU612f5c9a0dcad44b8580e479/pb/index.html"}
+  ]
+}
