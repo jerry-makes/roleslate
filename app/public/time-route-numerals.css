@@ -1,0 +1,12 @@
+/* Local numeric glyphs only: retain the existing Chinese typeface. */
+@font-face{font-family:"Time Route Numerals";src:local("Segoe UI"),local("Arial");font-style:normal;font-weight:400;unicode-range:U+0025,U+002C-003A,U+2013;font-display:swap}
+@font-face{font-family:"Time Route Numerals";src:local("Segoe UI Semibold"),local("Arial");font-style:normal;font-weight:500 900;unicode-range:U+0025,U+002C-003A,U+2013;font-display:swap}
+:is(body.time-route,body.opportunity-workbench){--numeric-font:"Time Route Numerals","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",Arial,sans-serif;font-family:"Time Route Numerals",system-ui,"Microsoft YaHei",sans-serif}
+body.time-route{font-family:"Time Route Numerals","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+:is(.time-route,.opportunity-workbench) :is(button,input,select){font-family:inherit}
+body.time-route :is(.time-day b,.time-date b){font-family:var(--numeric-font);font-size:22px;font-weight:500;line-height:1.2;font-variant-numeric:tabular-nums lining-nums;letter-spacing:0}
+body.time-route :is(.time-week-label strong,.time-list-heading strong,.time-pending-heading small){font-family:var(--numeric-font);font-size:14px;font-weight:500;letter-spacing:0;font-variant-numeric:tabular-nums}
+body.time-route :is(.time-job-meta,.time-date span,.time-week-label small,.time-week-label>span){font-family:var(--numeric-font);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+.opportunity-workbench :is(.pool-risk-summary strong){font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:0}
+.opportunity-workbench :is(#opportunity-count,.pool-salary){font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:0}
+.opportunity-workbench :is(.pool-row-source,#pool-page-info,#compare-count,#pool-count-scope,.pool-pagination){font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:0}

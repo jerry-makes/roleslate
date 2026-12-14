@@ -1,0 +1,43 @@
+// Presentation cleanup only. Native close/hide and business results stay immediate.
+const pending=new WeakMap(),geometry=new WeakMap();
+export const reducedSurfaceMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.dataset.reduceMotion==='true';
+const open=element=>element.tagName==='DIALOG'?element.open:!!HTMLElement.prototype.showPopover&&element.matches(':popover-open');
+export function removeSurface(element){
+ if(!element)return Promise.resolve(false);
+ if(element.matches('dialog[open],:popover-open'))return Promise.resolve(false);
+ if(!element.isConnected||!document.body.classList.contains('v3-native')||reducedSurfaceMotion()||!element.matches('dialog,[popover],[role=dialog]')){element.remove();return Promise.resolve(true);}
+ const ticket={};pending.set(element,ticket);element.inert=true;element.setAttribute('aria-hidden','true');
+ // Flush the close state before querying transitions; no cloned UI or sensitive data.
+ getComputedStyle(element).opacity;
+ const animations=element.getAnimations().filter(a=>a.playState==='running'||a.playState==='pending');
+ if(!animations.length){pending.delete(element);element.remove();return Promise.resolve(true);}
+ return new Promise(resolve=>{const finish=()=>{if(pending.get(element)===ticket&&!open(element)){pending.delete(element);element.remove();resolve(true);}else resolve(false);};
+ const timer=setTimeout(finish,450);Promise.allSettled(animations.map(a=>a.finished)).then(()=>{clearTimeout(timer);finish();});});
+}
+// Keep live content visible until its own exit finishes. No copies of form values.
+export function afterSurfaceExit(element,finish){
+ getComputedStyle(element).opacity;
+ const active=element.getAnimations().filter(animation=>animation.playState==='running'||animation.pending);
+ if(reducedSurfaceMotion()||!active.length){finish();return;}
+ Promise.allSettled(active.map(animation=>animation.finished)).then(finish);
+}
+export function enterFloatingSurface(element){
+ if(!reducedSurfaceMotion())element.animate([{opacity:0},{opacity:1}],{duration:170,easing:'ease-out'});
+}
+export function removeFloatingSurface(element){
+ if(!element.isConnected||element.hidden||reducedSurfaceMotion()){element.remove();return;}
+ element.inert=true;element.setAttribute('aria-hidden','true');element.dataset.floatingExit='';
+ const animation=element.animate([{opacity:getComputedStyle(element).opacity},{opacity:0}],{duration:140,easing:'ease-in',fill:'both'});
+ animation.finished.then(()=>element.remove(),()=>element.remove());
+}
+export function prepareSurfaceOpen(element){pending.delete(element);element.inert=false;element.removeAttribute('aria-hidden');const prior=geometry.get(element);if(prior){for(const[key,value,priority]of prior)element.style.setProperty(key,value,priority);geometry.delete(element);}}
+if(typeof document!=='undefined')document.addEventListener('beforetoggle',event=>{
+ const element=event.target;if(event.newState==='open'){if(pending.has(element)||geometry.has(element))prepareSurfaceOpen(element);return;}
+ if(!element.matches('dialog[open]:not(#context-rail-dialog):not(#job-agent)')||!document.body.classList.contains('v3-native')||reducedSurfaceMotion()||!CSS.supports('transition-behavior','allow-discrete'))return;
+ // Close handlers may restore moved forms or dispose a canvas. Hold only the
+ // outgoing box's dimensions so that visual cleanup cannot resize it mid-exit.
+ const computed=getComputedStyle(element),width=computed.inlineSize,height=computed.blockSize;if(!(parseFloat(width)>0&&parseFloat(height)>0))return;
+ const layout=computed.display.includes('flex')?['flex-direction','align-items','justify-content']:computed.display.includes('grid')?['grid-template-columns','grid-template-rows','gap']:[],keys=['inline-size','block-size',...layout];
+ if(!geometry.has(element))geometry.set(element,keys.map(key=>[key,element.style.getPropertyValue(key),element.style.getPropertyPriority(key)]));
+ const values=layout.map(key=>[key,computed.getPropertyValue(key)]);element.style.inlineSize=width;element.style.blockSize=height;for(const[key,value]of values)element.style.setProperty(key,value);
+},true);

@@ -1,0 +1,40 @@
+/* Keep the form label, control and helper in that order. */
+body.v3-native #source-add-dialog #source-add-content:is([data-step=manual],[data-step=check]){
+  display:grid; gap:14px; min-inline-size:0;
+}
+body.v3-native #source-add-dialog #discovery-inspect{
+  grid-row:1; gap:10px;
+}
+body.v3-native #source-add-dialog #source-alternative-note:not([hidden]){
+  margin:0; color:var(--muted); font-size:13px; line-height:1.65;
+}
+body.v3-native #source-add-dialog:has(#source-alternative-note:not([hidden])){
+  width:min(586px,calc(100vw - 28px));
+}
+body.v3-native #source-add-dialog:has(#source-alternative-note:not([hidden])) > :is(header,footer),
+body.v3-native #source-add-dialog:has(#source-alternative-note:not([hidden])) > .pool-task-body{
+  padding-inline:clamp(18px,4vw,28px);
+}
+body.v3-native #source-add-dialog:has(#source-alternative-note:not([hidden])) > .pool-task-body{
+  padding-block:clamp(20px,4vh,28px); scrollbar-gutter:auto;
+}
+body.v3-native #source-add-dialog #discovery-url{
+  min-block-size:40px;
+}
+body.v3-native #source-add-dialog .source-read-heading{
+  flex-wrap:wrap; row-gap:8px;
+}
+body.v3-native #source-add-dialog #source-probe-result:not([hidden]){
+  margin-block-start:10px; line-height:1.65;
+}
+/* The other public-link form also puts helper copy next to the URL field. */
+body.v3-native #opportunity-import-dialog.import-a #source-inspect{
+  row-gap:10px;
+}
+body.v3-native #opportunity-import-dialog.import-a #source-url{
+  min-block-size:40px; min-inline-size:0;
+}
+body.v3-native #opportunity-import-dialog.import-a #source-link-help{
+  margin-block-start:10px; line-height:1.65;
+}
+

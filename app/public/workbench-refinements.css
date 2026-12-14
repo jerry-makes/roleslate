@@ -1,0 +1,439 @@
+/* Workbench: reduce decorative tint, keep accent for interaction and statuses readable. */
+@media screen and (forced-colors: none) {
+ html:root[data-color-mode=light][data-accent] {
+  --canvas:#f2f4f7; --surface:#fff; --subtle:#edf0f4; --nav-surface:#e8ecf1;
+  --ink:#242c37; --muted:#505b69; --line:#d9dfe7; --line-strong:#8995a6;
+  --control-hover-surface:#e9edf2; --control-hover-line:#8995a6;
+  --workbench-review-progress-ink:#fff; --workbench-review-progress-fill:color-mix(in srgb,var(--theme-seed,var(--accent)) 46%,#1b2230);
+  --workbench-review-attention:#805415; --workbench-review-attention-bg:#fbefd8;
+  --workbench-review-info:#285981; --workbench-review-info-bg:#e7f0f8;
+  --workbench-review-fresh:#186057; --workbench-review-fresh-bg:#dff3ed;
+  --workbench-review-notice:#6b477e; --workbench-review-notice-bg:#f1e9f7;
+  --workbench-review-success:#26634f; --workbench-review-success-bg:#e4f3eb;
+  --workbench-review-error:#923e4b; --workbench-review-error-bg:#f9e9ed;
+ }
+ html:root[data-color-mode=dark][data-accent] {
+  --canvas:#171b22; --surface:#212730; --subtle:#2b333e; --nav-surface:#1e242d;
+  --ink:#eef1f6; --muted:#b9c3d1; --line:#384451; --line-strong:#8190a3;
+  --control-hover-surface:#343e4b; --control-hover-line:#8190a3;
+  --workbench-review-progress-ink:#161c28; --workbench-review-progress-fill:color-mix(in srgb,var(--theme-seed,var(--accent)) 37%,#f3f6ff);
+  --workbench-review-attention:#f1ca8a; --workbench-review-attention-bg:#403527;
+  --workbench-review-info:#b4d9f4; --workbench-review-info-bg:#273e52;
+  --workbench-review-fresh:#a4e4d7; --workbench-review-fresh-bg:#23433e;
+  --workbench-review-notice:#e2c5ef; --workbench-review-notice-bg:#43334e;
+  --workbench-review-success:#a0d8bd; --workbench-review-success-bg:#273e36;
+  --workbench-review-error:#f4b5bf; --workbench-review-error-bg:#462e38;
+ }
+ html:root body.v3-native {
+  --surface-primary:var(--surface); --surface-secondary:var(--subtle);
+  --workbench-page:var(--canvas); --workbench-group:var(--surface);
+  --workbench-divider:var(--line); --workbench-over:var(--control-hover-surface);
+  --workbench-down:var(--subtle);
+ }
+ html:root body.v3-native #app-sidebar {
+  background:var(--nav-surface); border-color:var(--line);
+ }
+ html:root body.v3-native #app-sidebar .area-button:not(.active):not([aria-current]) {
+  color:var(--muted);
+ }
+ html:root body.v3-native #app-sidebar .area-button:not(.active):not([aria-current]):hover {
+  color:var(--ink); background:var(--control-hover-surface);
+ }
+ html:root body.v3-native #workspace-topbar .local-item:not(.active):not([aria-current]) {
+  color:var(--muted);
+ }
+
+ html:root body.v3-native .overview-stat strong,
+ html:root body.v3-native .stage-tile:not([aria-pressed=true]) strong,
+ html:root body.v3-native #opportunity-list .pool-salary {
+  color:var(--ink);
+ }
+ html:root body.v3-native .calendar-a-stat[data-agenda-scope=pending] .calendar-a-stat-icon:not(:empty) {
+  background:var(--workbench-review-attention-bg); color:var(--workbench-review-attention);
+ }
+ html:root body.v3-native .calendar-a-stat[data-agenda-scope=today] .calendar-a-stat-icon:not(:empty) {
+  background:var(--workbench-review-info-bg); color:var(--workbench-review-info);
+ }
+ html:root body.v3-native .calendar-a-stat[data-agenda-scope=soon] .calendar-a-stat-icon:not(:empty) {
+  background:var(--subtle); color:var(--muted);
+ }
+ html:root body.v3-native .pool-update-metrics>.pool-update-metric {
+  --pool-icon-ink:var(--ink); --pool-icon-bg:var(--subtle);
+ }
+ html:root body.v3-native .pool-update-metrics>.pool-update-metric[data-pool-metric=company] {
+  --pool-icon-ink:var(--workbench-review-info); --pool-icon-bg:var(--workbench-review-info-bg);
+ }
+ html:root body.v3-native .pool-update-metrics>.pool-update-metric[data-pool-metric=deadline] {
+  --pool-icon-ink:var(--workbench-review-attention); --pool-icon-bg:var(--workbench-review-attention-bg);
+ }
+ html:root body.v3-native .pool-update-metrics>.pool-update-metric[data-pool-metric=recent] {
+  --pool-icon-ink:var(--workbench-review-fresh); --pool-icon-bg:var(--workbench-review-fresh-bg);
+ }
+ html:root body.v3-native .pool-update-metrics>.pool-update-metric[data-pool-metric=announcements] {
+  --pool-icon-ink:var(--workbench-review-notice); --pool-icon-bg:var(--workbench-review-notice-bg);
+ }
+ html:root body.v3-native .pool-update-card .pool-update-metrics>.pool-update-metric::before {
+  background:var(--pool-icon-bg);
+ }
+ html:root body.v3-native .pool-update-card .pool-update-metrics>.pool-update-metric::after {
+  background:var(--pool-icon-ink);
+ }
+ html:root body.v3-native .pool-recruitment-badge:is([data-state=unknown],[data-state=paused]) {
+  background:var(--workbench-review-attention-bg); color:var(--workbench-review-attention);
+  border-color:color-mix(in srgb,var(--workbench-review-attention) 27%,var(--workbench-review-attention-bg));
+ }
+ html:root body.v3-native :is(.pool-recruitment-badge[data-state=active],.pool-applied-indicator) {
+  background:var(--workbench-review-success-bg); color:var(--workbench-review-success);
+ }
+ html:root body.v3-native .pool-recruitment-badge:is([data-state=closed],[data-state=expired]){
+  background:var(--workbench-review-error-bg); color:var(--workbench-review-error);
+  border-color:color-mix(in srgb,var(--workbench-review-error) 27%,var(--workbench-review-error-bg));
+ }
+ html:root body[data-route='/my-jobs'] .my-jobs-a .mj-panel .job-stage-node:not([aria-current=step]):not([aria-pressed=true]):not([data-state=failed]) {
+  background:var(--surface); color:var(--ink); border-color:transparent;
+ }
+ html:root body[data-route='/my-jobs'] .my-jobs-a .mj-panel .job-stage-node:not([aria-current=step]):not([aria-pressed=true]):not([data-state=failed]) .journey-step-mark {
+  background:var(--subtle); color:var(--muted)!important; border-color:var(--line);
+ }
+ html:root body[data-route='/my-jobs'] #main-scroll .my-jobs-a .mj-panel .journey-answer>button.primary:not(:disabled) {
+  --action-primary-text:var(--workbench-review-progress-ink);
+  min-height:38px; padding-inline:15px; font-weight:650;
+  background:var(--workbench-review-progress-fill)!important; border-color:var(--workbench-review-progress-fill)!important;
+ }
+ html:root body[data-route='/my-jobs'] #main-scroll .my-jobs-a .mj-panel .journey-answer>button.primary:not(:disabled):hover {
+  background:color-mix(in srgb,var(--workbench-review-progress-fill) 92%,var(--workbench-review-progress-ink))!important;
+ }
+}
+
+/* Reuse the existing compact disclosure. In mid-sized/short desktop windows, there is
+   only one vertical scroll container for the page, including opened filters and pagination. */
+@media (761px <= width <= 1170px), (min-width:761px) and (max-height:830px) {
+ html:root body[data-route='/opportunities'] #main-scroll:has(.pool-a-page[data-pool-view]) {
+  height:100%; overflow:auto;
+ }
+ html:root .pool-a-page[data-pool-view],
+ html:root .pool-a-page[data-pool-view] #opportunity-app {
+  height:auto;max-height:none;min-height:0;overflow:visible;display:block;
+ }
+ html:root .pool-a-page[data-pool-view] .pool-table-controls {
+  min-height:0;max-height:none;overflow:visible;scrollbar-gutter:auto;
+ }
+ html:root .pool-a-page[data-pool-view] #pool-results {margin-inline-end:0;min-height:0;}
+ html:root .pool-a-page[data-pool-view=cards] #pool-results,
+ html:root .pool-a-page[data-pool-view=cards] #opportunity-list {overflow:visible;max-height:none;}
+ html:root .pool-a-page[data-pool-view=table] #opportunity-list {overflow-x:auto;max-height:none;}
+ html:root #opportunity-app[data-header-layout=a] #pool-query {
+  grid-template-columns:minmax(0,1fr) auto;gap:8px;
+ }
+ html:root #opportunity-app[data-header-layout=a] #pool-query>.pool-narrow-toggle {
+  display:inline-flex!important;grid-column:2;grid-row:1;min-height:36px;align-items:center;white-space:nowrap;
+ }
+ html:root #opportunity-app[data-header-layout=a] #pool-query>.pool-header-primary-actions {
+  grid-column:1/-1;grid-row:2;justify-content:flex-start;flex-wrap:wrap;
+ }
+ html:root #opportunity-app[data-header-layout=a] #pool-query>.pool-gallery-fields {
+  grid-column:1/-1;grid-row:3;
+ }
+ html:root #opportunity-app[data-header-layout=a] #pool-query>.pool-search-actions {
+  grid-column:1/-1;grid-row:4;justify-content:flex-start;
+ }
+ html:root #opportunity-app[data-header-layout=a] #pool-query>#pool-filter-chips {
+  grid-column:1/-1;grid-row:auto;
+ }
+ html:root #opportunity-app[data-header-layout=a] .pool-search:not(.pool-filters-open) #pool-query>:is(.pool-header-primary-actions,.pool-gallery-fields,.pool-search-actions),
+ html:root #opportunity-app[data-header-layout=a] .pool-search:not(.pool-filters-open):has(#pool-query:not([hidden])) .pool-toolbar-tools {
+  display:none;
+ }
+ html:root #opportunity-app:has(#pool-query:not([hidden])):not(:has(.pool-filters-open)) .pool-update-actions>button {display:none;}
+ html:root .pool-a-page .pool-update-card .pool-update-metrics {grid-template-columns:repeat(5,minmax(0,1fr));}
+ html:root .pool-a-page .pool-update-card .pool-update-metrics>.pool-update-metric {min-height:64px;}
+}
+
+
+/* Empty views use the space below persistent controls, not a fixed-height message box. */
+html:root :is(.v3-ai-settings-dialog > .ai-config,#main-content .ai-config):has(#ai-config-panel-balance:not([hidden]) > .ui-empty,#ai-config-panel-usage:not([hidden]) .ai-config-usage-layout) {
+ display:flex;flex-direction:column;
+}
+html:root .ai-config:has(#ai-config-panel-balance:not([hidden]) > .ui-empty,#ai-config-panel-usage:not([hidden]) .ai-config-usage-layout) > .ai-config-content,
+html:root .ai-config-content > #ai-config-panel-balance:not([hidden]):has(> .ui-empty),
+html:root .ai-config-content > #ai-config-panel-usage:not([hidden]):has(.ai-config-usage-layout),
+html:root #ai-config-panel-usage .ai-config-usage-layout,
+html:root #ai-config-panel-usage .ai-config-usage-layout > .ai-config-panel,
+html:root #ai-config-panel-usage .ai-config-ledger {
+ display:flex;flex:1 0 auto;flex-direction:column;
+}
+html:root #ai-config-panel-balance > .ui-empty,
+html:root #ai-config-panel-usage .ai-config-ledger > .ui-empty {
+ flex:1 0 auto;justify-content:center;min-block-size:136px;margin:0;
+}
+html:root body[data-route='/api-config'] #main-content {display:flex;flex-direction:column;min-height:100%}
+html:root body[data-route='/api-config'] #main-content .ai-config {flex:1 0 auto}
+
+html:root body[data-route='/automations'] #workbench-content.automation-workspace:has(.automation-view-body > .ui-empty),
+html:root body[data-route='/automations'] .automation-view-body:has(> .ui-empty) {
+ display:flex;flex:1 0 auto;flex-direction:column;
+}
+html:root body[data-route='/automations'] .automation-view-body > .ui-empty {
+ flex:1 0 auto;justify-content:center;min-block-size:136px;margin:0;
+}
+
+html:root body[data-route='/my-jobs'] #main-content:has(.my-jobs-a.managed-no-results) {min-block-size:100%;}
+html:root body[data-route='/my-jobs'] #main-content:has(.my-jobs-a.managed-no-results),
+html:root body[data-route='/my-jobs'] :is(#profile-app,#tracked-opportunities):has(.my-jobs-a.managed-no-results),
+html:root body[data-route='/my-jobs'] .my-jobs-a.managed-no-results,
+html:root body[data-route='/my-jobs'] .my-jobs-a.managed-no-results .managed-job-records {
+ display:flex;flex:1 0 auto;flex-direction:column;
+}
+html:root body[data-route='/my-jobs'] .my-jobs-a.managed-no-results .density-master {
+ flex:1 0 auto;min-block-size:136px;width:100%;
+}
+html:root body[data-route='/my-jobs'] .my-jobs-a.managed-no-results .density-detail {display:none;}
+
+html:root body[data-route='/resumes'] .rm-empty:has(> button.primary) {
+ display:flex;flex-direction:column;align-items:center;gap:12px;
+}
+html:root body[data-route='/resumes'] .rm-empty:has(> button.primary) h2 {margin:0;}
+
+
+
+/* The empty pool belongs to the results viewport, not to a height measured during the skeleton. */
+html:root body[data-route='/opportunities'] main #pool-results:has(> #opportunity-list.pool-empty) {
+ min-block-size:140px;
+}
+html:root body[data-route='/opportunities'] main #pool-results > #opportunity-list.pool-empty {
+ --pool-empty-height:0px !important;
+ flex:1 1 0%;
+ min-block-size:var(--pool-empty-fill,150px);
+ align-items:stretch;
+ scrollbar-gutter:auto;
+}
+html:root body[data-route='/opportunities'] main #opportunity-list.pool-empty > .ui-empty {
+ min-block-size:0;
+ justify-content:safe center;
+}
+
+
+
+/* Emphasize only the missing-configuration label; the button and icon stay neutral. */
+@media screen and (forced-colors: none) {
+ html:root body.v3-native #job-agent .agent-config-entry[data-needs-ai-config] .agent-config-label {
+  color:var(--workbench-review-attention);
+ }
+}
+
+
+
+/* Workbench pool toolbar uses one type scale and control height. Keep the
+   collection action's foreground and surface paired through every state. */
+html:root body.v3-native #opportunity-app {
+ --pool-action-height: max(36px, calc(var(--action-font-size,13px) * 2.65));
+}
+html:root body.v3-native #opportunity-app :is(
+ #discovery-refresh,.pool-update-more > button,.pool-header-primary-actions #pool-ai-match,#pool-add,
+ #pool-more-filters > summary,#pool-clear,.pool-view-tools > button,
+ .pool-toolbar-tools > label .v3-select-trigger,.pool-comparison-tools > button,
+ .pool-gallery-fields .v3-select-trigger,.pool-collections > button
+) {
+ box-sizing:border-box;
+ min-height:var(--pool-action-height);
+ height:var(--pool-action-height);
+ padding:0 10px;
+ font-family:inherit;
+ font-size:var(--action-font-size,13px);
+ font-weight:500;
+ line-height:1.25;
+ align-items:center;
+ white-space:nowrap;
+}
+html:root body.v3-native #opportunity-app :is(
+ #discovery-refresh,.pool-update-more > button,#pool-ai-match,#pool-add,#pool-more-filters > summary
+) svg {
+ width:16px;height:16px;flex:none;
+}
+html:root body.v3-native #opportunity-app :is(.pool-view-tools > span,.pool-toolbar-tools > label) {
+ font-size:var(--action-font-size,13px);
+}
+/* Keep the primary action legible at every frame. Only the shadow animates;
+   text and fill switch together, including when collection disables the button. */
+@media (forced-colors:none) {
+ html:root body.v3-native #opportunity-app :is(#discovery-refresh,#pool-empty-fetch) {
+  --pool-fetch-fill:color-mix(in srgb,var(--theme-seed,var(--accent)) 23.5%,#1f2533);
+  --pool-fetch-ink:#fff;
+  --pool-fetch-state-tone:#000;
+  --pool-fetch-current-fill:var(--pool-fetch-fill);
+  background:var(--pool-fetch-current-fill)!important;
+  border-color:var(--pool-fetch-current-fill)!important;
+  color:var(--pool-fetch-ink)!important;
+  transition:box-shadow 160ms ease!important;
+ }
+ html:root[data-color-mode=dark] body.v3-native #opportunity-app :is(#discovery-refresh,#pool-empty-fetch) {
+  --pool-fetch-fill:color-mix(in srgb,var(--theme-seed,var(--accent)) 28%,#eff2f9);
+  --pool-fetch-ink:#161c28;
+  --pool-fetch-state-tone:#fff;
+ }
+ html:root body.v3-native #opportunity-app :is(#discovery-refresh,#pool-empty-fetch):enabled:hover {
+  --pool-fetch-current-fill:color-mix(in srgb,var(--pool-fetch-fill) 80%,var(--pool-fetch-state-tone));
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--pool-fetch-fill) 66%,transparent),0 3px 8px #09112235!important;
+ }
+ html:root body.v3-native #opportunity-app :is(#discovery-refresh,#pool-empty-fetch):enabled:is(:active,[data-action-key-down]) {
+  --pool-fetch-current-fill:color-mix(in srgb,var(--pool-fetch-fill) 60%,var(--pool-fetch-state-tone));
+  box-shadow:inset 0 3px 0 color-mix(in srgb,var(--pool-fetch-ink) 32%,transparent)!important;
+ }
+ html:root body.v3-native #opportunity-app :is(#discovery-refresh,#pool-empty-fetch):disabled:not([aria-busy=true]) {
+  --pool-fetch-current-fill:var(--subtle);
+  --pool-fetch-ink:var(--muted);
+  border-color:var(--line-strong)!important;
+ }
+ html:root body.v3-native #opportunity-app :is(#discovery-refresh,#pool-empty-fetch):focus-visible {
+  outline:2px solid var(--ink);outline-offset:2px;
+ }
+}
+html:root body.v3-native #opportunity-app :is(#discovery-refresh,#pool-empty-fetch) {
+ min-inline-size:calc(7.15em + 16px);
+ justify-content:center;
+}
+html:root body.v3-native #opportunity-app :is(#discovery-refresh,#pool-empty-fetch)[aria-busy=true] {
+ cursor:progress;
+}
+@keyframes pool-fetch-label-enter {
+ from { translate:0 3px; }
+ to { translate:0; }
+}
+@keyframes pool-fetch-running {
+ to { rotate:1turn; }
+}
+@media (prefers-reduced-motion:no-preference) {
+ html:root:not([data-reduce-motion=true]) body.v3-native #opportunity-app #discovery-refresh > :is(svg,span) {
+  transition:scale 120ms cubic-bezier(.2,.75,.3,1),transform 120ms ease-out;
+ }
+ html:root:not([data-reduce-motion=true]) body.v3-native #opportunity-app #discovery-refresh:enabled:hover > :is(svg,span) {
+  transform:translateY(-1px);
+ }
+ html:root:not([data-reduce-motion=true]) body.v3-native #opportunity-app #discovery-refresh:enabled:is(:active,[data-action-key-down]) > :is(svg,span) {
+  transform:translateY(2px);
+  scale:.93;
+ }
+ html:root:not([data-reduce-motion=true]) body.v3-native #opportunity-app #discovery-refresh > span {
+  animation:pool-fetch-label-enter 160ms ease-out both;
+ }
+ html:root:not([data-reduce-motion=true]) body.v3-native #opportunity-app #discovery-refresh[aria-busy=true] > span {
+  animation-name:pool-fetch-label-running-enter;
+ }
+ html:root:not([data-reduce-motion=true]) body.v3-native #opportunity-app #discovery-refresh[aria-busy=true] > svg {
+  animation:pool-fetch-running 850ms linear infinite;
+ }
+}
+@keyframes pool-fetch-label-running-enter {
+ from { translate:0 -3px; }
+ to { translate:0; }
+}
+
+
+html:root #pool-sync-panel .pool-result-summary:has(> :not([hidden]):not(:empty)) {
+ display:flex;align-items:center;gap:3px 8px;flex-wrap:wrap;
+ margin-block-start:12px;padding:6px 9px;
+ color:var(--muted);background:var(--subtle);border-radius:6px;
+}
+html:root #pool-sync-panel .pool-result-summary > .task-progress-note {
+ flex:1 1 215px;min-width:0;margin:0;font-size:12px;line-height:1.5;
+}
+html:root #pool-sync-panel .pool-resume-names-toggle:not([hidden]) {
+ min-height:26px;margin-inline-start:auto;padding:2px 6px;
+ font-size:12px;color:var(--ink);background:transparent;border:1px solid var(--line-strong);
+}
+html:root #pool-sync-panel .pool-resume-names {
+ flex:1 0 100%;max-height:128px;overflow:auto;margin:1px 0 4px;padding-inline-start:21px;
+ color:var(--ink);font-size:12px;overflow-wrap:anywhere;
+}
+
+@media (max-width:1170px), (max-height:830px) {
+ html:root .pool-a-page[data-pool-view=table] #opportunity-list {
+  overflow-x:auto;max-height:none;
+  /* Rows flow with the page here. Let vertical wheels reach #main-scroll. */
+  overscroll-behavior-y:auto;
+ }
+ html:root main.pool-a-page[data-pool-view=table] {padding-block-start:12px}
+ html:root .pool-a-page[data-pool-view=table] .pool-search {
+  padding-block:8px;margin-block-end:8px;
+ }
+ html:root .pool-a-page[data-pool-view=table] .pool-update-card .pool-update-metric {
+  grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;
+  min-height:44px;padding:4px 8px;gap:0 5px;
+ }
+ html:root .pool-a-page[data-pool-view=table] .pool-update-metric::before,
+ html:root .pool-a-page[data-pool-view=table] .pool-update-metric::after {display:none}
+ html:root .pool-a-page[data-pool-view=table] .pool-update-metric > span {grid-area:1 / 1 / 2 / -1}
+ html:root .pool-a-page[data-pool-view=table] .pool-update-metric > strong {grid-area:2 / 1;font-size:16px}
+ html:root .pool-a-page[data-pool-view=table] .pool-update-metric > small {grid-area:2 / 2;justify-self:end;margin:0}
+ html:root .pool-a-page[data-pool-view=table] #opportunity-list .pool-flat-table tbody td {
+  height:52px;padding-block:3px;
+ }
+ html:root .pool-a-page[data-pool-view=table] .pool-table-scroll-hint {padding-block:3px}
+ html:root #opportunity-app #pool-query > .pool-narrow-toggle {
+  gap:7px;background:var(--selection-bg);border-color:var(--selection-border);color:var(--selection-text);font-weight:600;
+ }
+ html:root #opportunity-app #pool-query > .pool-narrow-toggle::after {
+  content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg);
+ }
+ html:root #opportunity-app #pool-query > .pool-narrow-toggle[aria-expanded=true]::after {
+  transform:translateY(2px) rotate(225deg);
+ }
+}
+
+/* The update and filter sections scroll with results instead of pinning above them. */
+html:root body[data-route='/opportunities'] #main-scroll:has(.pool-a-page[data-pool-view]) {
+ height:100%;overflow:auto;
+}
+html:root .pool-a-page[data-pool-view],
+html:root .pool-a-page[data-pool-view] #opportunity-app:not([hidden]) {
+ height:auto;max-height:none;min-height:0;overflow:visible;display:block;
+}
+html:root .pool-a-page[data-pool-view] .pool-table-controls {
+ position:static;min-height:0;max-height:none;overflow:visible;scrollbar-gutter:auto;
+}
+html:root .pool-a-page[data-pool-view] #pool-results {margin-inline-end:0;min-height:0;}
+html:root .pool-a-page[data-pool-view=cards] #pool-results,
+html:root .pool-a-page[data-pool-view=cards] #opportunity-list {overflow:visible;max-height:none;}
+html:root .pool-a-page[data-pool-view=table] #opportunity-list {
+ overflow-x:auto;max-height:none;overscroll-behavior-y:auto;
+}
+
+/* Shared footer geometry; single-page fill and multi-page scrolling stay distinct. */
+html:root .pool-a-page[data-pool-view]:has(>#opportunity-app>.pool-pagination:not([hidden])){padding-block-end:0}
+html:root .pool-a-page[data-pool-view] #opportunity-app:has(>.pool-pagination:not([hidden])){
+ /* Keep this inset inside the scrolling content, including on overflowing pages. */
+ box-sizing:border-box;padding-block-end:8px;
+}
+html:root .pool-a-page[data-pool-view] #opportunity-app>.pool-pagination:not([hidden]){
+ --pager-inset:10px;
+ flex:none;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;min-block-size:0;
+ margin:12px 0 0;padding:var(--pager-inset) 0;border:0;border-block:1px solid var(--line);background:transparent;
+ font-size:12px;color:var(--muted);
+}
+html:root .pool-a-page[data-pool-view] #opportunity-app[data-single-page]>.pool-pagination:not([hidden]){
+ margin-block-start:auto;
+}
+html:root .pool-a-page[data-pool-view] #opportunity-app>.pool-pagination>label{
+ grid-area:1 / 1;justify-self:start;display:flex;align-items:center;gap:7px;margin:0;min-width:0;
+}
+html:root .pool-a-page[data-pool-view] #opportunity-app>.pool-pagination>.pool-page-navigation{
+ grid-area:1 / 2;justify-self:center;display:flex;align-items:center;gap:8px;min-width:0;margin:0;
+}
+html:root .pool-a-page[data-pool-view] #opportunity-app>.pool-pagination>.pool-page-jump{
+ grid-area:1 / 3;justify-self:end;display:flex;align-items:center;gap:6px;min-width:0;margin:0;
+}
+html:root .pool-a-page .pool-pagination :is(button,.v3-select-trigger,input){min-block-size:32px;box-sizing:border-box}
+html:root .pool-a-page .pool-pagination #pool-page-info{white-space:nowrap}
+@media(max-width:760px){
+ html:root .pool-a-page[data-pool-view] #opportunity-app>.pool-pagination:not([hidden]){
+  --pager-inset:8px;grid-template-columns:minmax(0,1fr) auto;margin-block-start:8px;
+ }
+ html:root .pool-a-page[data-pool-view] #opportunity-app>.pool-pagination>.pool-page-navigation{grid-area:2 / 1 / auto / -1}
+ html:root .pool-a-page[data-pool-view] #opportunity-app>.pool-pagination>.pool-page-jump{grid-area:1 / 2}
+}
+
+html:root .workbench-experience-nudge{
+ display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;
+ margin:6px 0 8px;font-size:13px;line-height:1.5;color:var(--muted);
+}
+html:root .workbench-experience-nudge a{font-weight:600;text-underline-offset:3px;}

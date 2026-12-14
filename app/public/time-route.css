@@ -1,0 +1,595 @@
+/* Time route tokens are opt-in. Other routes keep their existing presentation. */
+body.time-route{--tr-blue:var(--ui-accent);--tr-deep:#243e76;--tr-mint:#99ddc8;--tr-ink:var(--v3-ink);--tr-muted:var(--ui-muted);--tr-line:var(--ui-line);background:#fff;color:var(--tr-ink);font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.65}
+body.time-route.has-context-rail.context-rail-wide{padding-right:366px}.time-route .page{width:100%;max-width:1600px;margin:0 auto 40px;padding:25px 24px;min-width:0}.time-route .page>header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 15px;margin:0 0 15px;padding:0;min-height:55px;background:none;border:0;border-radius:0;box-shadow:none}.time-route .page>header>:not(h1):not(.time-header-actions):not(.time-route-total){display:none!important}.time-route .page>header h1{font-size:27px;line-height:1.3;letter-spacing:-.7px;margin:0;grid-column:1;grid-row:1}.time-route .time-route-total{grid-column:1;grid-row:2;margin:0;font-size:13px;color:var(--tr-muted)}.time-route .time-header-actions{grid-column:2;grid-row:1/3;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.time-route .time-header-actions a,.time-route .time-header-actions button{font-size:13px;white-space:nowrap;padding:8px 10px;min-height:36px}.time-route .time-pool-link{background:var(--tr-blue);color:white;border-radius:7px;text-decoration:none}.time-route #context-rail-launcher{margin:0;min-height:0;gap:6px}.time-route #context-rail-launcher button{font-size:13px;min-height:34px;padding:7px 9px}.time-route #job-tabs{display:none}.time-route .career-legacy{border-top:1px solid var(--tr-line);margin-top:20px;padding-top:12px}.time-route .career-legacy>summary{color:var(--tr-blue)}
+.time-route .visually-hidden{position:absolute!important;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+.time-route button,.time-route input,.time-route select,.time-route textarea{font:inherit}.time-route button{border-radius:7px;min-height:34px;padding:7px 11px;font-size:14px;box-shadow:none;transition:background-color .16s,transform .12s}.time-route button:active{transform:scale(.98)}.time-route button:not(.secondary):not(.danger):not(.drawer-close){background:var(--tr-blue);color:white}.time-route input,.time-route select,.time-route textarea{border:1px solid #b9cbe2;border-radius:7px;color:var(--tr-ink);background:#fff;min-width:0;padding:8px 10px;font-size:14px}.time-route button:focus-visible,.time-route a:focus-visible{outline:2px solid var(--tr-blue);outline-offset:3px}.time-route [hidden]{display:none!important}.time-route #tracked-opportunities{margin:0}.time-route #tracked-opportunities>.status:empty{display:none}.time-route #tracked-opportunities>.status:not(:empty){font-size:13px;margin:8px 0}.time-route .time-route-workspace{margin:0}
+.time-week{height:133px;display:flex;align-items:center;gap:20px;background:#edf4ff;border-radius:12px;padding:15px 18px;position:relative;overflow:hidden;animation:time-route-arrive .35s ease-out}.time-week-label{width:122px;flex:none;z-index:1}.time-week-label small,.time-week-label>span{display:block;font-size:13px;color:#486487}.time-week-label strong{display:block;font-size:21px;margin:3px 0}.time-week-move{display:flex;gap:5px;margin-top:4px}.time-route .time-week-move button{background:#fff;color:var(--tr-blue);padding:5px 8px;min-height:23px;font-size:13px;border:1px solid var(--v3-line-strong);border-radius:7px}.time-route-art{position:absolute;bottom:-7px;left:0;right:0;height:70px;color:#c6d9f3;pointer-events:none}.time-route-art svg{width:100%;height:100%}.time-days{flex:1;min-width:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;z-index:1}.time-route .time-day{height:87px;background:transparent;border:1px solid transparent;color:#466287;min-width:0;padding:7px 0;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:4px}.time-day b{font:500 22px/1.2 "Segoe UI","Microsoft YaHei",sans-serif}.time-day.today{border:1px dashed #a1badc}.time-day i{width:5px;height:5px;background:#6eac96;border-radius:50%;margin-top:1px}.time-route .time-day[aria-pressed=true]{background:var(--tr-blue);color:#fff}.time-day[aria-pressed=true] i{background:var(--tr-mint);width:17px}
+.time-tools{display:flex;align-items:center;gap:9px;padding:15px 0}.time-search{flex:1;margin:0;min-width:150px}.time-tools input{width:100%;height:37px}.time-tools select{width:120px;height:37px;font-size:13px;padding:6px 8px}.time-view{display:flex;border:1px solid var(--tr-line);border-radius:7px;padding:3px;flex:none;position:relative}.time-view:before{content:"";position:absolute;width:82px;top:3px;bottom:3px;left:3px;border-radius:5px;background:#e4edfc;transition:transform .2s ease}.time-view[data-view=agenda]:before{transform:translateX(82px)}.time-route .time-view button{background:none;border:0;color:var(--ui-muted);width:82px;padding:5px 6px;font-size:13px;min-height:30px;position:relative}.time-route .time-view button[aria-pressed=true]{color:var(--tr-blue);font-weight:700}.time-list-heading{height:38px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--tr-line);gap:10px}.time-list-heading strong{font-size:14px}.time-list-heading .actions{margin:0;gap:6px}.time-route .time-list-heading button{color:var(--tr-blue);background:#fff;border:1px solid var(--v3-line-strong);font-size:13px;padding:5px 8px;min-height:28px;border-radius:7px}.time-route .time-job-lists .career-job{display:grid;padding:11px 7px 11px 0;margin:0;min-height:95px;background:none;border:0;border-bottom:1px solid var(--tr-line);border-radius:0;box-shadow:none;gap:17px;align-items:center;position:relative}.time-route .time-job-lists .career-job.selected{background:#f0f5ff;border-radius:7px}.time-route .time-event{grid-template-columns:59px minmax(0,1fr) 105px}.time-event:before{content:"";position:absolute;left:59px;top:0;bottom:0;width:2px;background:#dae6f5}.time-node{position:absolute;left:54px;top:43px;height:12px;width:12px;border:3px solid white;background:#8dceb6;border-radius:50%;box-shadow:0 0 0 1px #83b8a7}.time-route .time-date{background:none;color:#4d688e;display:grid;justify-items:start;gap:4px;padding:0;min-height:0;z-index:1;border:0}.time-date b{font:500 22px/1.2 "Segoe UI","Microsoft YaHei",sans-serif}.time-date span{font-size:13px}.time-route .time-job-select{display:block;background:none;border:0;color:var(--tr-ink);text-align:left;padding:0;min-height:0;width:100%}.time-route .time-job-copy h3{font-size:15px;margin:0;line-height:1.6}.time-route .time-job-copy p{margin:3px 0 0;line-height:1.6}.time-job-meta,.time-job-copy small{font-size:13px;color:var(--tr-muted);overflow-wrap:anywhere}.time-next{font-size:14px;font-weight:600;color:#244a7c}.time-next:before{content:"↳";font-weight:400;margin-right:7px;color:#597fae}.time-job-actions{text-align:right;display:grid;justify-items:end;gap:6px}.time-status{font-size:13px;font-weight:500;padding:3px 8px;border-radius:5px;color:#2854aa;background:#e3edff;line-height:1.5}.time-route .time-job-actions .time-manage{background:#fff;border:1px solid var(--v3-line-strong);color:var(--tr-blue);font-size:13px;min-height:24px;padding:5px 8px;border-radius:7px}.time-job-actions>a,.time-job-actions>button:not(.time-manage){font-size:13px;min-height:24px;padding:2px 0}.time-pending-heading{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--tr-line);padding:11px 0 8px;gap:12px}.time-route .time-pending-heading h2{font-size:15px;margin:0}.time-pending-heading small{font-size:13px;color:var(--tr-muted)}.time-pending-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.time-route .time-pending-row,.time-route .time-all-row{grid-template-columns:30px minmax(0,1fr) 95px;gap:12px}.time-company-mark{width:29px;height:29px;border-radius:8px;background:#e4eeff;color:var(--ui-accent);display:grid;place-items:center;font-weight:700}.time-empty{padding:25px 10px;text-align:center;color:var(--tr-muted)}.time-empty button,.time-empty a{font-size:14px;margin:5px}
+body.time-route>#context-rail{right:0;top:0;bottom:0;width:300px;padding:25px 18px;background:#f3f7fd;border-left:1px solid var(--tr-line)}.time-route #context-rail>header h2{font-size:15px}.time-route #context-rail>header button{font-size:13px;min-height:27px;padding:5px 8px;border:1px solid var(--v3-line-strong);background:#fff;border-radius:7px}.time-route .context-agent{position:relative;overflow:hidden;border-radius:12px;background:var(--tr-deep);color:white;border:0;box-shadow:none;padding:18px 16px;margin-bottom:20px}.time-route .context-agent:after{content:"";position:absolute;right:-30px;top:-45px;width:160px;height:160px;border-radius:50%;border:1px solid #7b9ed570;box-shadow:0 0 0 20px #496ba21a;pointer-events:none}.time-agent-mark{height:42px;width:42px;padding:5px;background:#edf4ff;border-radius:12px;margin-bottom:15px}.time-agent-mark svg{width:100%;height:100%}.time-route .context-agent h3{font-size:21px;margin:0 0 10px;position:relative}.time-route #context-agent-binding{font-size:13px;color:#d2e0f5;line-height:1.75;border-top:1px solid #526c9b;border-bottom:1px solid #526c9b;padding:12px 0;margin:10px 0}.time-route .context-shortcuts{gap:0;margin-top:12px}.time-route .context-shortcuts button{padding:5px 8px;min-height:32px;border:1px solid #ffffff55;background:#ffffff14;color:#edf4ff;font-size:13px;line-height:1.5;box-shadow:none;border-radius:7px}.time-route .context-shortcuts button:after{content:"＋";float:right;color:#b5d7e3}.time-route .context-agent small{font-size:13px;line-height:1.6;color:#d2e0f5;display:block;margin-top:10px}.time-route #context-agent-entry{margin-top:12px}.time-route #context-agent-entry #agent-open{background:var(--tr-mint);border:0;color:#173e5e;font-size:14px;min-height:40px;text-align:left;width:100%;font-weight:700}.time-route #context-notes{background:#fff;border:1px solid #d4e1ed;border-top:3px solid #98cab8;border-radius:9px;padding:13px;box-shadow:none}.time-route #context-notes h3{font-size:15px}.time-route .context-note-text{background:none;padding:0;font-size:14px;line-height:1.8;color:#435b78}.time-route #context-note-actions{gap:5px}.time-route #context-note-actions button,.time-route .context-note-buttons button{font-size:13px;min-height:30px;padding:3px 5px}.time-route #context-notes .context-empty{font-size:13px}.time-route.note-composing-in-rail .time-agent-mark,.time-route.note-composing-in-rail .context-shortcuts,.time-route.note-composing-in-rail .context-agent small{display:none}.time-route.note-composing-in-rail .context-agent h3{font-size:18px}.time-route.note-composing-in-rail #context-agent-binding{padding:8px 0;margin:6px 0}.time-route.note-composing-in-rail #context-notes{padding:10px}
+.time-route #career-management-dialog{width:min(1120px,calc(100vw - 48px));height:min(790px,calc(100dvh - 44px));max-height:calc(100dvh - 44px);padding:0;overflow:hidden;background:#fff;border:1px solid #bfcfe2}.time-route #career-management-dialog .drawer-heading{padding:18px 24px;background:#f3f7ff;gap:12px}.time-route #career-management-dialog .drawer-heading h2{font-size:23px;line-height:1.4;letter-spacing:-.4px;margin:0}.time-route #career-management-dialog>.drawer-body{padding:0;display:flex;flex-direction:column;overflow:hidden}.time-route #career-management-dialog .time-management{display:flex;flex-direction:column;flex:1;min-height:0;margin:0;padding:0;border:0;box-shadow:none;background:none;border-radius:0}.time-route .time-management-tabs{display:flex;gap:7px;padding:0 22px;border-bottom:1px solid var(--tr-line);flex:none;min-height:48px;overflow:auto}.time-route .time-management-tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;white-space:nowrap;font-size:14px;padding:8px 12px}.time-route .time-management-tabs button[aria-pressed=true]{border-bottom-color:var(--tr-blue);color:var(--tr-blue);font-weight:700;background:#f5f8ff}.time-management-layout{display:grid;grid-template-columns:minmax(0,1fr) 230px;min-height:0;flex:1}.time-management-panels{overflow:auto;overscroll-behavior:contain;padding:18px 25px 28px;min-height:0}.time-route .time-management-panels section{margin:0;padding:0;background:none;border:0;border-radius:0}.time-route .time-management-panels form{margin:8px 0 16px;padding:12px 0;border:0;border-radius:0;box-shadow:none;background:none;display:block}.time-route .time-management-panels .career-fields{gap:12px 20px}.time-route .time-management-panels label{font-size:13px;font-weight:500;margin:8px 0}.time-route .time-management-panels h3{font-size:16px;margin:15px 0 8px}.time-route .time-management-panels input,.time-route .time-management-panels select{min-height:38px}.time-route .time-management-panels pre{font:14px/1.85 "Microsoft YaHei UI","Microsoft YaHei",sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;max-height:none;max-width:630px;background:none;padding:0;border:0}.time-route .time-management-panels details{margin:13px 0}.time-route .time-management-panels summary{padding:5px 0}.time-route .time-management-identity{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--tr-line);padding-bottom:10px;margin-bottom:10px}.time-route .time-management-identity p,.time-route .time-management-identity>a{font-size:13px;margin:0}.time-route .time-management-identity .actions{margin:0}.time-management-aside{background:#f3f7ff;border-left:1px solid var(--tr-line);padding:20px 18px;overflow:auto}.time-management-aside>small{font-size:13px;color:var(--tr-muted)}.time-route .time-management-aside h3{font-size:19px;line-height:1.5;margin:10px 0}.time-management-date{font-size:18px;color:var(--tr-blue);line-height:1.7;margin:12px 0 23px;overflow-wrap:anywhere}.time-route .time-management-aside .time-management-agent{width:100%;padding:10px;font-size:13px;background:var(--tr-blue);color:white;margin:12px 0}.time-route #career-management-dialog .drawer-footer{padding:11px 22px;min-height:60px;flex-wrap:nowrap;align-items:center;gap:9px}.time-route #career-management-dialog .drawer-footer [data-agent-slot]{margin-right:auto}.time-route #career-management-dialog>.drawer-body>.status:not(:empty){flex:none;position:static;margin:0;padding:8px 24px;border-radius:0;background:#eef5ff;box-shadow:none;font-size:13px}.time-route .drawer-close-guard{margin:10px 24px;flex:none}.time-route #career-management-dialog .drawer-footer .time-footer-save{background:var(--tr-blue);color:#fff;font-weight:700}
+.time-route #job-agent:not(.pool-agent-sidebar){padding:0;background:#fff;border-color:#c4d1e2;gap:0;width:480px}.time-route #job-agent:not(.pool-agent-sidebar)>header{background:var(--tr-deep);color:white;padding:18px 20px;flex:none}.time-route #job-agent:not(.pool-agent-sidebar)>header button{background:transparent;color:white;border-color:#7d96bc;font-size:13px;min-height:32px}.time-route #agent-context{background:#edf4ff;padding:12px 20px;color:#355579;font-size:13px;border-bottom:1px solid var(--tr-line)}.time-route #job-agent:not(.pool-agent-sidebar) .agent-session-bar{padding:8px 18px;background:#f8faff}.time-route #job-agent:not(.pool-agent-sidebar) .agent-history-actions{padding:0 18px 6px}.time-route #job-agent:not(.pool-agent-sidebar) .agent-history-actions button{font-size:13px;min-height:26px;padding:2px 7px}.time-route #agent-feed{padding:15px 20px;background:linear-gradient(#fff,#f7faff);font-size:14px;min-height:80px}.time-route #job-agent:not(.pool-agent-sidebar) .agent-message{font-size:14px;background:none;padding:0;margin:0 0 18px;line-height:1.8}.time-route #job-agent:not(.pool-agent-sidebar) .agent-message.agent-user{background:#e6eeff;margin-left:28px;padding:11px 14px}.time-route #job-agent:not(.pool-agent-sidebar) .agent-message p{font-size:14px;line-height:1.8}.time-route #job-agent:not(.pool-agent-sidebar) small,.time-route #job-agent:not(.pool-agent-sidebar) .agent-privacy{font-size:13px;line-height:1.6;color:var(--ui-muted)}.time-route #job-agent:not(.pool-agent-sidebar) .agent-privacy{margin:0;padding:8px 18px;background:#f4f8ff;border-top:1px solid var(--tr-line)}.time-route #job-agent:not(.pool-agent-sidebar)>form:last-child{padding:10px 18px 16px;flex:none;background:white}.time-route #job-agent:not(.pool-agent-sidebar) textarea{min-height:80px;font-size:14px;line-height:1.7}.time-route #agent-status{padding:3px 18px;font-size:13px}.time-route #job-agent:not(.pool-agent-sidebar) .agent-proposal{background:#e9f5ef;border:1px solid #a2cbb9}.time-route #agent-history-notice{padding:4px 18px}.time-route #job-agent:not(.pool-agent-sidebar) form label{font-size:13px;margin:0}
+@keyframes time-route-arrive{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(max-width:1320px){body.time-route.context-rail-wide{padding-right:314px}.time-route .page{padding:20px}.time-route .time-header-actions{gap:5px}.time-route .time-header-actions>button{padding:7px;font-size:13px}.time-route .time-header-actions #context-quick-actions{gap:4px}body.time-route>#context-rail{width:278px;padding:20px 14px}.time-week{height:123px;gap:12px;padding:12px 15px}.time-week-label{width:112px}.time-route .time-management-layout{grid-template-columns:minmax(0,1fr) 220px}.time-route .context-agent{padding:15px 14px}.time-route .context-agent h3{font-size:19px}}
+@media(max-height:760px){.time-route .time-agent-mark{display:none}.time-route .context-agent small{display:none}.time-route .context-shortcuts{margin-top:8px}.time-route .context-shortcuts button{padding:5px 0;min-height:26px;border:1px solid var(--v3-line-strong);border-radius:7px}.time-route .time-week{height:113px}.time-route .time-tools{padding:12px 0}.time-route .time-job-lists .career-job{min-height:84px;padding-top:8px;padding-bottom:8px}.time-route #career-management-dialog .drawer-heading{padding:13px 23px}.time-route #career-management-dialog .drawer-heading h2{font-size:21px}.time-route .time-management-tabs{min-height:43px}.time-management-panels{padding:15px 22px}.time-route .time-management-panels form{padding:5px 0;margin:5px 0 10px}.time-route #job-agent:not(.pool-agent-sidebar) textarea{min-height:65px;max-height:100px}.time-route #job-agent:not(.pool-agent-sidebar) .agent-privacy{padding:6px 18px}}
+@media(max-width:1100px){.time-route .time-pending-grid{grid-template-columns:1fr}.time-route .time-header-actions{flex-wrap:wrap}.time-route .time-management-layout{grid-template-columns:minmax(0,1fr) 190px}}
+@media(max-width:760px){body.time-route{padding-right:0}.time-route .page{padding:18px 14px}.time-route .page>header{grid-template-columns:1fr}.time-route .time-header-actions{grid-column:1;grid-row:3;justify-content:flex-start}.time-route .time-week{gap:5px;padding:10px}.time-week-label{width:84px}.time-week-label strong{font-size:17px}.time-week-label small,.time-week-label>span{font-size:13px}.time-day b{font-size:21px}.time-route .time-day{font-size:13px}.time-tools{flex-wrap:wrap}.time-search{flex:1 1 100%}.time-route .time-event{grid-template-columns:40px minmax(0,1fr) 78px;gap:10px}.time-event:before{left:39px}.time-node{left:34px}.time-job-actions{min-width:0}.time-route #career-management-dialog{width:calc(100vw - 16px);height:calc(100dvh - 20px);max-height:calc(100dvh - 20px)}.time-route .time-management-layout{display:block;overflow:auto}.time-management-panels{overflow:visible;padding:14px}.time-management-aside{display:none}.time-route .time-management-tabs{padding:0 9px;gap:0}.time-route .time-management-tabs button{padding:7px 9px}.time-route .time-management-panels .career-fields{grid-template-columns:1fr}.time-route .time-list-heading{height:auto;min-height:40px;flex-wrap:wrap}.time-route #job-agent:not(.pool-agent-sidebar){width:calc(100vw - 16px);max-width:none;inset:8px;height:calc(100dvh - 16px);max-height:none}.time-route .time-header-actions a,.time-route .time-header-actions button{font-size:13px}.time-route .time-job-copy h3{font-size:14px}.time-route .time-job-meta{line-height:1.6}.time-date b{font-size:25px}}
+@media(prefers-reduced-motion:reduce){.time-route *,.time-route *:before{transition:none!important;animation:none!important}}
+
+.time-route .time-header-actions>a{display:inline-flex;align-items:center}.time-route .context-agent>small{display:none}.time-route .time-view button{box-shadow:none;border:0}.time-route .context-shortcuts button{border:1px solid #ffffff55;border-radius:3px}.time-route .time-management-tabs button{border-left:0;border-right:0;border-top:0}.time-route .time-management-aside .time-management-agent{background:var(--tr-blue)}.time-route .time-management-identity .primary-link{background:#fff;color:var(--tr-blue);font-size:13px;padding:7px 10px;min-height:34px}.time-route .time-job-actions .primary-link{background:none;color:var(--tr-blue);box-shadow:none}
+.time-route .time-job-actions button.primary-link{background:#fff;color:var(--tr-blue);box-shadow:none;border:1px solid var(--v3-line-strong);border-radius:7px}
+@media(max-height:760px){.time-route .time-agent-mark{display:none}}
+
+/* Override legacy ID rules only inside this workspace. */
+body.time-route #profile-status:empty{display:none}
+body.time-route #tracked-opportunities{padding:0;border:0}
+body.time-route #tracked-opportunities .time-week{padding:15px 18px;border:0}
+body.time-route #tracked-opportunities .time-pending-region{padding:0;border:0}
+body.time-route .time-tools input{margin:0}
+body.time-route .time-tools select{min-height:37px;margin:0}
+
+body.time-route :is(#tracked-opportunities,#career-management-dialog,#job-agent:not(.pool-agent-sidebar),#context-rail) button:not(.secondary):not(.danger):not(.drawer-close){background:var(--tr-blue)}
+body.time-route #context-rail .context-agent h3{font-size:21px;margin:0 0 10px;color:white}
+body.time-route #context-rail .context-agent>small{display:none}
+body.time-route #career-management-dialog .time-management-tabs button{background:none;color:var(--tr-muted)}
+body.time-route #career-management-dialog .time-management-tabs button[aria-pressed=true]{background:#f0f5ff;color:var(--tr-blue)}
+body.time-route.note-composing-in-rail #context-rail .context-agent h3{font-size:18px;margin-bottom:5px}
+body.time-route.note-composing-in-rail #context-rail .context-agent{margin-bottom:12px;padding:12px 14px}
+@media(max-height:760px){body.time-route #context-rail .context-agent h3{font-size:19px}body.time-route #tracked-opportunities .time-week{padding:10px 15px}}
+
+body.time-route #career-management-dialog .drawer-heading{margin-bottom:0}
+body.time-route #tracked-opportunities .time-view{line-height:1.5}
+body.time-route #tracked-opportunities .time-view button{min-height:30px}
+body.time-route #tracked-opportunities .time-header-actions{line-height:1.5}
+body.time-route #tracked-opportunities .time-job-copy p{margin:3px 0 0}
+body.time-route #tracked-opportunities .time-job-copy h3{margin:0}
+body.time-route .time-header-actions button{line-height:1.5}
+body.time-route .time-header-actions a{line-height:1.5}
+body.time-route #career-management-dialog .drawer-footer [data-agent-slot] #agent-open{background:var(--tr-blue);font-size:13px;min-height:35px}
+body.time-route .floating-note .actions button{background:var(--tr-blue);font-weight:500}
+
+body.time-route #career-management-dialog>.drawer-body>.status:empty{display:none}
+body.time-route #career-management-dialog .drawer-footer{padding-right:22px}
+body.time-route #job-agent:not(.pool-agent-sidebar)[open]{animation:edit-modal-in .22s ease-out}
+body.time-route .note-composer{animation:time-route-arrive .18s ease-out}
+
+/* Legacy career buttons have outer margins; route controls use their container gap. */
+body.time-route #tracked-opportunities button{margin:0}
+body.time-route .time-header-actions button,body.time-route .note-composer button{margin:0}
+body.time-route .time-week{height:123px}
+@media(max-height:760px){body.time-route .time-week{height:113px}}
+
+body.time-route .page{max-width:1200px}
+body.time-route #context-notes .context-empty:empty{display:none}
+body.time-route #career-management-dialog .time-active-form button[type=submit]{background:#fff;color:var(--tr-blue);border:1px solid #bdcde4;font-weight:500}
+
+body.time-route #tracked-opportunities .time-job-actions>button:not(.time-manage){background:#fff;color:var(--tr-blue);border:1px solid var(--v3-line-strong);border-radius:7px}
+
+/* Acceptance fixes: one responsive layout, without sacrificing controls. */
+body.time-route .time-header-actions{min-width:0}
+body.time-route .time-more{position:relative;margin:0;flex:none}
+body.time-route .time-more>summary{font-size:13px;min-height:36px;line-height:22px;padding:7px 10px;border:1px solid #c4d3e7;border-radius:7px;color:var(--tr-blue);cursor:pointer;white-space:nowrap}
+body.time-route .time-more>summary::before{content:'⋯';margin-right:5px;transform:none}
+body.time-route .time-more-panel{position:absolute;right:0;top:calc(100% + 7px);width:218px;max-width:calc(100vw - 28px);background:#fff;padding:6px;border:1px solid var(--tr-line);border-radius:10px;box-shadow:0 8px 26px #243e7620;z-index:45;display:grid;gap:3px}
+body.time-route .time-more-panel button,body.time-route .time-more-panel #agent-open{position:static!important;width:100%;text-align:left;margin:0;inset:auto!important;background:#fff;color:var(--tr-ink);padding:9px 11px;min-height:36px;border:0;box-shadow:none;font-size:14px}
+body.time-route .time-more-panel button:hover{background:var(--v3-selected)}
+body.time-route .time-header-actions #context-quick-actions{flex-wrap:wrap}
+body.time-route .time-header-actions #quick-note-open{background:#e6efff;color:var(--tr-blue);border:1px solid #bdcfe9}
+body.time-route #context-rail-dialog{width:336px;padding:18px 14px;background:#f3f7fd}
+body.time-route #context-rail-dialog #context-rail{background:none}
+body.time-route #context-rail-dialog .context-agent{padding:16px}
+body.time-route #context-rail-dialog .context-note-card{padding:12px}
+/* Sparse, undated data makes job preparation the main workspace. */
+body.time-route .time-route-workspace[data-no-dates=true][data-view=agenda] .time-week{height:98px}
+body.time-route .time-route-workspace[data-no-dates=true][data-view=agenda] .time-day{height:65px;gap:2px;padding:4px 0}
+body.time-route .time-route-workspace[data-no-dates=true][data-view=agenda] .time-day b{font-size:25px}
+body.time-route .time-route-workspace[data-no-dates=true][data-view=agenda] .time-week-label strong{font-size:18px;margin:0}
+body.time-route .time-route-workspace[data-no-dates=true] .time-empty{text-align:left;padding:2px 0 9px;font-size:14px}
+body.time-route .time-route-workspace[data-no-dates=true] .time-empty p{margin:0}
+body.time-route .time-route-workspace[data-no-dates=true][data-sparse=true] .time-pending-grid{grid-template-columns:1fr;gap:0}
+body.time-route .time-route-workspace[data-no-dates=true][data-sparse=true] .time-pending-row{padding:17px 8px;grid-template-columns:38px minmax(0,1fr) 110px;gap:16px}
+body.time-route .time-route-workspace[data-no-dates=true][data-sparse=true] .time-job-copy h3{font-size:16px}
+body.time-route .time-route-workspace[data-no-dates=true][data-sparse=true] .time-job-copy small{display:block;margin-top:8px}
+body.time-route .time-pending-row .time-job-copy small{display:block;line-height:1.7}
+body.time-route .time-pending-row .time-job-actions .primary-link,body.time-route .time-pending-row .time-job-actions>button:not(.time-manage){background:none;color:var(--tr-blue);padding:2px 0;font-size:13px;min-height:24px}
+body.time-route .time-pending-row .time-job-actions>button:not(.time-manage){background:#fff;color:var(--tr-blue);padding:5px 8px;font-size:13px;min-height:24px;border:1px solid var(--v3-line-strong);border-radius:7px}
+body.time-route .time-job-copy{min-width:0}
+body.time-route .time-job-lists .career-job:hover{background:#f6f9ff}
+@media(max-width:1379px) and (min-width:761px){body.time-route.has-context-rail:not(.context-rail-wide){padding-right:0}body.time-route .page{max-width:1180px}}
+@media(max-width:920px){body.time-route .time-tools{flex-wrap:wrap}body.time-route .time-search{flex:1 1 100%}body.time-route .time-tools select{flex:1;min-width:110px}body.time-route .time-pending-grid{grid-template-columns:1fr}}
+@media(max-width:760px){
+ body.time-route .page{padding:18px 14px}
+ body.time-route .page>header h1,body.time-route .page>header .time-route-total{padding-left:45px}
+
+ body.time-route .page>header{gap:4px 0;min-width:0}
+ body.time-route .page>header{grid-template-columns:minmax(0,1fr) auto}
+ body.time-route .time-header-actions{grid-column:2;grid-row:1/3;gap:5px;margin:0;justify-content:flex-end;flex-wrap:nowrap}
+ body.time-route .time-header-actions #context-rail-toggle{font-size:0;width:34px;min-width:34px;padding:5px}
+ body.time-route .time-header-actions #context-rail-toggle span:not(.entry-mark){display:none}
+ body.time-route .time-header-actions #quick-note-open{font-size:0;width:30px;min-width:30px;padding:5px}
+ body.time-route .time-header-actions #quick-note-open:before{content:'+';font-size:20px}
+ body.time-route .time-more>summary{font-size:0;width:30px;min-width:30px;text-align:center;padding:5px}
+ body.time-route .time-more>summary:after{content:'⋯';font-size:19px}
+ body.time-route #context-rail-launcher,body.time-route #context-quick-actions{display:contents}
+ body.time-route .time-header-actions button,body.time-route .time-header-actions a,body.time-route .time-more>summary{padding:7px 9px;min-height:35px;font-size:13px}
+ body.time-route .time-more{margin-left:auto}
+ body.time-route .time-more-panel{max-height:50dvh;overflow:auto}
+ body.time-route #tracked-opportunities .time-week{display:block;height:auto;min-height:0;padding:10px 12px}
+ body.time-route .time-week-label{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 8px;width:auto;margin-bottom:8px}
+ body.time-route .time-week-label>small{grid-column:1;grid-row:1}
+ body.time-route .time-week-label>strong{grid-column:1;grid-row:2;margin:0;font-size:18px}
+ body.time-route .time-week-label>span{grid-column:2;grid-row:1;white-space:nowrap}
+ body.time-route .time-week-move{grid-column:2;grid-row:2;justify-content:flex-end;margin-top:0}
+ body.time-route .time-days{grid-template-columns:repeat(7,minmax(42px,1fr));overflow-x:auto;overscroll-behavior-x:contain;padding:2px 1px 5px;scrollbar-width:thin}
+ body.time-route .time-day{height:72px;min-width:42px;gap:3px}
+ body.time-route .time-day b{font-size:25px}
+ body.time-route .time-tools{gap:8px;padding:12px 0}
+ body.time-route .time-tools select{width:auto;flex:1;min-width:90px}
+ body.time-route .time-view{flex:none}
+ body.time-route .time-pending-heading{align-items:flex-start;flex-wrap:wrap;gap:3px}
+ body.time-route .time-job-lists .career-job,body.time-route .time-route-workspace[data-no-dates=true][data-sparse=true] .time-pending-row{grid-template-columns:30px minmax(0,1fr);gap:10px;padding:14px 3px}
+ body.time-route .time-job-lists .time-event{grid-template-columns:40px minmax(0,1fr)}
+ body.time-route .time-job-actions{grid-column:2;display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-start;gap:8px 16px;text-align:left}
+ body.time-route .time-route-workspace[data-no-dates=true][data-sparse=true] .time-job-copy h3{font-size:15px}
+ body.time-route .time-company-mark{align-self:start;margin-top:2px}
+ body.time-route #career-management-dialog .drawer-heading{padding:12px 14px;align-items:flex-start;flex-wrap:nowrap}
+ body.time-route #career-management-dialog .drawer-heading h2{font-size:18px;flex:1;min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}body.time-route #career-management-dialog .drawer-heading>.drawer-close{flex:none;width:30px;min-width:30px;padding:5px}
+ body.time-route #career-management-dialog .drawer-footer {
+  padding:10px 12px;
+  min-height: 0;
+  gap: 8px;
+  flex-wrap: wrap;
+ }
+ body.time-route #career-management-dialog .drawer-footer [data-agent-slot]{margin-right:auto}
+ body.time-route #career-management-dialog .drawer-footer #agent-open{font-size:13px;padding:7px}
+ body.time-route .drawer-close-guard{margin:8px 12px}
+}
+/* Form surfaces keep native semantics; supporting Chromium customizes the native picker. */
+body.time-route :is(input:not([type=checkbox]):not([type=radio]),select,textarea){border:1px solid #bccde2;border-radius:8px;background-color:#fbfdff;color:var(--tr-ink);font-size:14px;transition:border-color .15s,box-shadow .15s;outline-offset:2px}
+body.time-route :is(input,select,textarea):hover:not(:disabled){border-color:#8eacd3}
+body.time-route :is(input,select,textarea):focus-visible{outline:2px solid #adc5ef;border-color:var(--tr-blue);box-shadow:0 0 0 3px #315db80a}
+body.time-route :is(input,select,textarea):disabled{background:#edf1f6;color:var(--ui-muted);cursor:not-allowed;opacity:1}
+body.time-route input:is([type=checkbox],[type=radio]){accent-color:var(--tr-blue);width:16px;height:16px;vertical-align:middle}
+body.time-route .note-composer form .note-composer-content textarea{background:transparent;border:0;border-bottom:1px solid #dccf9f;border-radius:0;box-shadow:none;min-height:90px;max-height:160px;padding:6px 1px 10px}
+body.time-route .note-composer form .note-composer-content textarea:focus-visible{outline:0;border-bottom-color:#698ba9;box-shadow:0 1px #698ba9}
+body.time-route .time-more-panel>a{display:block;text-decoration:none;background:#fff;color:var(--v3-ink);padding:9px 11px;font-size:14px;border-radius:6px}
+body.time-route .time-more-panel>a:hover{background:var(--v3-selected)}
+body.time-route .time-more-panel>div:empty{display:none}
+body.time-route #context-rail-launcher{visibility:visible}
+body.time-route .time-header-actions #quick-note-open{white-space:nowrap}
+@media(max-width:520px){body.time-route .time-header-actions #quick-note-open,body.time-route .time-header-actions #context-rail-toggle{padding:7px 8px}body.time-route .time-header-actions{gap:6px}body.time-route .time-more>summary{padding:7px 8px}}
+
+body.time-route .note-composer .note-icon-picker button[aria-pressed=true]{outline:none}
+body.time-route .note-composer .note-icon-picker button:focus-visible{outline:2px solid var(--ui-accent);outline-offset:3px}
+body.time-route #career-management-dialog .drawer-footer #floating-note-toolbar.in-business-dialog{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
+body.time-route #career-management-dialog .drawer-footer [data-agent-slot] #agent-open{position:static!important;inset:auto!important;margin:0}
+@media(max-width:760px){body.time-route #career-management-dialog .drawer-heading #floating-note-toolbar.in-business-dialog{width:auto;margin:0;flex:none}body.time-route #career-management-dialog .drawer-heading #floating-note-toolbar.in-business-dialog button{width:30px;height:30px;min-height:30px;padding:5px;font-size:0}}
+
+body.time-route .time-more::details-content{overflow:visible;block-size:auto;transition:none;opacity:1}
+
+body.time-route .time-route-workspace[data-no-dates=true][data-view=agenda] .time-list-heading h2{font-size:15px;line-height:1.5;margin:0}
+body.time-route .time-route-workspace[data-no-dates=true][data-sparse=true] .time-pending-row{grid-template-columns:38px minmax(0,1fr);gap:8px 16px;padding:16px 8px}
+
+body.time-route .time-route-workspace[data-no-dates=true][data-sparse=true] .time-company-mark{align-self:start;margin-top:3px}
+@media(max-width:760px){body.time-route .time-route-workspace[data-no-dates=true][data-sparse=true] .time-pending-row{grid-template-columns:30px minmax(0,1fr);padding:14px 3px}}
+body.time-route #career-management-dialog .drawer-footer #floating-note-toolbar.in-business-dialog{position:static;inset:auto;box-shadow:none;background:none;border:0;padding:0;max-width:100%;flex-wrap:wrap}
+body.time-route .time-header-actions{position:relative;z-index:46}
+body.time-route .time-more:not([open])>.time-more-panel{display:none}
+body.time-route .time-header-actions .time-more-panel a{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:520px){body.time-route .time-header-actions #context-rail-launcher{display:contents}body.time-route .time-header-actions #context-quick-actions{display:contents}body.time-route .time-more{margin-left:0}}
+/* Anchor the menu to the full toolbar, not its narrow summary on a wrapped row. */
+@media(max-width:760px){body.time-route .time-more{position:static}body.time-route .time-more-panel{right:0;top:calc(100% + 7px)}}
+
+/* Approved density composition; data and operations remain in the existing view. */
+body.time-route{background:#f5f8fe}
+body.time-route .page{max-width:1700px;min-height:100dvh;margin-bottom:0;background:linear-gradient(155deg,#fff 30%,#f3f7ff 100%);padding:24px 24px 0}
+body.time-route .page>header{margin-bottom:14px}
+body.time-route .time-route-workspace[data-no-dates=true] .time-week{height:88px;padding:10px 16px;gap:18px;border-radius:12px;background:#e8f0fd}
+body.time-route .time-route-workspace[data-no-dates=true] .time-week-label{width:112px}
+body.time-route .time-route-workspace[data-no-dates=true] .time-week-label strong{font-size:18px;margin:0}
+body.time-route .time-route-workspace[data-no-dates=true] .time-week-label>span{display:none}
+body.time-route .time-route-workspace[data-no-dates=true] .time-day{height:63px;padding:5px 0;gap:3px}
+body.time-route .time-route-workspace[data-no-dates=true] .time-day b{font-size:25px}
+body.time-route .time-tools{padding:14px 0 18px}
+body.time-route .density-split{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:start}
+body.time-route .density-master{min-width:0}
+body.time-route .density-master .time-list-heading{height:42px;border-bottom:1px solid #c5d5eb;margin-bottom:0}
+body.time-route .density-master .time-list-heading h2{font-size:15px}
+body.time-route .density-master .time-pending-grid{display:block}
+body.time-route .density-master .time-pending-row,body.time-route .density-master .time-all-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:5px 12px;min-height:0;padding:12px 10px;border-bottom:1px solid #d2deef;background:none}
+body.time-route .density-master .time-company-mark{width:28px;height:28px;align-self:start;margin-top:2px;border-radius:8px}
+body.time-route .density-master .time-job-copy h3{font-size:15px;line-height:1.6;font-weight:650}
+body.time-route .density-master .time-job-meta{margin-top:4px;font-size:13px;line-height:1.65}
+body.time-route .density-master .time-job-copy small{display:none!important}body.time-route .density-master .time-next{display:block;font-size:12px;color:var(--ui-muted);margin-top:5px}
+body.time-route .density-master .time-job-actions{display:flex;grid-column:3;grid-row:1;justify-content:flex-end;align-items:center;gap:14px;flex-wrap:wrap;text-align:left}
+body.time-route .density-master .time-job-actions>button:not(.time-manage){display:none}
+body.time-route .density-master .time-job-actions>.time-manage{display:none}
+body.time-route .density-master .career-job{cursor:pointer}
+body.time-route .density-master .career-job[hidden]{display:none!important}
+body.time-route .density-master .time-status{padding:1px 6px;font-size:13px}
+body.time-route .density-master .time-manage{font-size:13px}
+body.time-route .density-master .career-job.selected{background:#e9f1ff;border-radius:9px;border-bottom-color:transparent;box-shadow:inset 0 0 0 1px #bdcfea}
+body.time-route .density-master .selected .time-company-mark{background:#d7eee7;color:#24705a}
+body.time-route .density-detail{background:var(--v3-selected);border:1px solid #d3e0f2;border-radius:12px;position:relative;overflow:hidden;min-width:0}
+body.time-route .density-detail::before{content:none}
+body.time-route .density-detail-content{padding:20px;position:relative}
+body.time-route .density-detail-cap{display:flex;align-items:center;justify-content:space-between;color:#45648a;font-size:13px;margin-bottom:14px}
+body.time-route .density-detail h2{font-size:21px;line-height:1.5;margin:0 0 7px;letter-spacing:-.3px;text-wrap:pretty}
+body.time-route .density-company{font-size:13px;margin:0 0 18px;color:#476281}
+body.time-route .density-facts{margin:0 0 18px;display:grid;grid-template-columns:1fr 1.25fr;gap:12px}
+body.time-route .density-facts dt{font-size:13px;color:#526986;margin:0 0 4px}
+body.time-route .density-facts dd{font-size:13px;margin:0;line-height:1.7;overflow-wrap:anywhere}
+body.time-route .density-step,body.time-route .density-resume{margin:0;padding:15px 0;border:0;border-top:1px solid #d2dff1;border-radius:0;background:none;box-shadow:none}
+body.time-route .density-detail h3{font-size:14px;margin:0;font-weight:650}
+body.time-route .density-section-head{display:flex;gap:8px;align-items:center;justify-content:space-between}
+body.time-route .density-muted{font-size:13px;color:#526986}
+body.time-route .density-detail section p{font-size:14px;margin:8px 0 5px;color:#395679}
+body.time-route .density-detail .density-inline{min-height:28px;background:none;border:0;color:var(--ui-accent);padding:2px 0;font-size:13px;text-align:left}
+body.time-route .density-detail button.density-inline{min-height:28px;background:#fff;border:1px solid var(--v3-line-strong);color:var(--ui-accent);padding:5px 8px;font-size:13px;text-align:left;border-radius:7px}
+body.time-route .density-detail-actions{display:flex;align-items:center;gap:16px;margin-top:14px;flex-wrap:wrap}
+body.time-route .density-detail .density-company{margin-bottom:14px}
+body.time-route .density-detail .density-step,body.time-route .density-detail .density-resume{padding:12px 0}
+body.time-route .density-detail section p{display:inline-block;margin:7px 14px 0 0}
+body.time-route .density-detail .density-facts{margin:2px 0 0;padding-top:14px;border-top:1px solid #d2dff1}
+body.time-route .density-detail .density-detail-actions{margin-top:16px}
+body.time-route .density-primary{padding:8px 16px;font-size:14px}
+body.time-route .density-source{font-size:13px}
+body.time-route .density-route{height:90px;overflow:hidden;margin-top:14px;pointer-events:none}
+body.time-route .density-route svg{width:100%;height:100%;fill:none;stroke:#c2d4ef;stroke-width:1.5;stroke-dasharray:4 6}
+body.time-route .density-route circle{fill:#9ccebc;stroke:#f5f8fe;stroke-width:3;stroke-dasharray:none}
+body.time-route .career-legacy{margin-top:0;padding-top:10px}
+body.time-route .context-agent{margin-bottom:16px}
+@media(min-width:1380px){body.time-route .density-detail{position:sticky;top:18px}}
+@media(min-width:761px){body.time-route .time-route-workspace[data-no-dates=true] .time-week{height:88px;min-height:88px;padding:8px 16px}body.time-route .time-route-workspace[data-no-dates=true] .time-week-label{line-height:1.4}body.time-route .time-route-workspace[data-no-dates=true] .time-week-label strong{line-height:1.4}body.time-route .time-route-workspace[data-no-dates=true] .time-week-move{margin-top:2px}}
+@media(max-height:760px) and (min-width:921px){body.time-route .page{padding-top:18px}body.time-route .density-detail-content{padding:16px 20px}body.time-route .density-detail-cap{margin-bottom:9px}body.time-route .density-company{margin-bottom:12px}body.time-route .density-facts{margin-bottom:12px}body.time-route .density-step,body.time-route .density-resume{padding:10px 0}body.time-route .density-route{height:52px}}
+@media(max-width:920px){body.time-route .density-split{grid-template-columns:1fr;gap:20px}body.time-route .density-detail-content{padding:18px}body.time-route .density-detail h2{font-size:20px}body.time-route .density-route{height:55px}}
+@media(max-width:760px){body.time-route .page{padding:18px 14px 0}body.time-route .time-route-workspace[data-no-dates=true] .time-week{height:auto;gap:8px}body.time-route .time-route-workspace[data-no-dates=true] .time-week-label{width:auto}body.time-route .time-route-workspace[data-no-dates=true] .time-week-label>span{display:block}body.time-route .time-route-workspace[data-no-dates=true] .time-day{height:65px}body.time-route .density-master .time-pending-row{padding:13px 8px}}
+body.time-route .density-master .time-job-actions>:not(.time-status){display:none!important}
+body.time-route .density-master .career-job{align-items:start}
+body.time-route .density-master .time-job-copy{grid-column:2;grid-row:1;text-align:left;justify-self:stretch;min-width:0}
+body.time-route .density-master .time-company-mark{grid-column:1;grid-row:1}
+body.time-route .density-master .time-status{white-space:nowrap}
+body.time-route .density-master .time-job-copy h3,body.time-route .density-detail h2{overflow-wrap:anywhere}
+body.time-route .density-master .time-pending-heading{padding:11px 0 8px}
+body.time-route .density-detail-actions button{margin:0}
+body.time-route .time-pool-link{color:white;background:var(--ui-accent);border:1px solid var(--ui-accent);border-radius:7px;padding:8px 13px;text-decoration:none}body.time-route .time-job-cards>.ui-empty{width:100%}
+
+/* Managed jobs: list and progress first; calendar belongs to the organizer. */
+body.time-route .managed-jobs-workspace .time-tools{display:flex;gap:12px;margin:12px 0 16px;align-items:center}
+body.time-route .managed-jobs-workspace .time-search{flex:1;min-width:0}
+body.time-route .managed-jobs-workspace .time-tools>a{flex:none}
+body.time-route .managed-jobs-workspace .managed-list-heading{padding:0 0 8px;font-size:12px;color:var(--ui-muted)}
+body.time-route .managed-jobs-workspace .density-detail{background:#fff;border:1px solid var(--ui-line);border-radius:12px}
+body.time-route .managed-jobs-workspace .density-detail-content{padding:20px}
+body.time-route .managed-jobs-workspace .density-detail h2{font-size:20px}
+body.time-route .managed-jobs-workspace .density-facts{margin:0;padding:10px 0 16px;border:0}
+body.time-route .managed-jobs-workspace .managed-next{padding:16px 0;border-top:1px solid #e2e9f3;border-bottom:1px solid #e2e9f3}
+body.time-route .managed-jobs-workspace .managed-next p{display:block;margin:8px 0;color:#395679}
+body.time-route .managed-jobs-workspace .managed-next small{display:block;color:var(--ui-muted);margin:0 0 10px}
+body.time-route .managed-jobs-workspace .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+body.time-route .managed-jobs-workspace .managed-destinations{display:grid;gap:0}
+body.time-route .managed-jobs-workspace .managed-destinations section{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:14px 0;border-bottom:1px solid #e2e9f3}
+body.time-route .managed-jobs-workspace .managed-destinations section p{grid-column:1;display:block;margin:0;font-size:13px;color:var(--ui-muted)}
+body.time-route .managed-jobs-workspace .managed-destinations section button{grid-column:2;grid-row:1/3;align-self:center}
+body.time-route .managed-jobs-workspace :is(button,a.ui-action-link),body.time-route #career-management-dialog :is(button,a.ui-action-link){box-sizing:border-box;min-height:34px;padding:6px 12px;border:1px solid var(--v3-line-strong);border-radius:7px;font-size:13px;line-height:20px;text-decoration:none;margin:0}
+body.time-route .managed-jobs-workspace button.secondary,body.time-route #career-management-dialog button.secondary,body.time-route #career-management-dialog a.ui-action-link{background:#fff;color:var(--ui-accent)}
+body.time-route .managed-jobs-workspace .time-job-select{padding:0;border:0;border-radius:4px;background:transparent;color:var(--v3-ink);min-height:32px;text-align:left}
+body.time-route .managed-jobs-workspace .time-job-select h3{font-size:15px}
+body.time-route .managed-jobs-workspace .time-all-row{padding:14px 10px;gap:12px}
+body.time-route .managed-jobs-workspace .time-next{font-size:13px;margin:6px 0 0}
+body.time-route .managed-jobs-workspace .time-job-meta{font-size:13px}
+body.time-route .managed-jobs-workspace .managed-primary{background:var(--ui-accent);color:#fff;border-color:var(--ui-accent)}
+body.time-route .managed-jobs-workspace .managed-empty{grid-template-columns:1fr}
+body.time-route #career-management-dialog .managed-settings-layout{grid-template-columns:minmax(0,1fr)}
+body.time-route #career-management-dialog .time-management-tabs{gap:6px;padding:10px 16px;flex-wrap:wrap}
+body.time-route #career-management-dialog .time-management-tabs button{background:#fff;color:#31517f;border-color:var(--v3-line-strong)}
+body.time-route #career-management-dialog .time-management-tabs button[aria-pressed=true]{background:#eaf2ff;color:#244b9c;border-color:#9bb9e9}
+body.time-route #career-management-dialog .time-management-panels{padding:18px 20px}
+body.time-route #career-management-dialog .time-management-panels section>h3{font-size:16px}
+body.time-route #career-management-dialog .time-management-panels .actions{gap:8px;flex-wrap:wrap}
+@media(max-width:600px){body.time-route .managed-jobs-workspace .time-tools{flex-wrap:wrap}body.time-route .managed-jobs-workspace .time-search{flex-basis:100%}body.time-route .managed-jobs-workspace .time-tools>a{margin-left:auto}body.time-route .managed-jobs-workspace .density-detail-content{padding:16px}body.time-route .managed-jobs-workspace .managed-destinations section{gap:5px 8px}}
+
+body.time-route .managed-jobs-workspace .time-job-copy .time-job-select{border:0;background:transparent;box-shadow:none;padding:0;width:auto;max-width:100%;text-align:left}
+
+/* Viewport workspace: filters and jobs share a column; each content pane owns scrolling. */
+body.time-route.has-shell{height:100dvh;min-height:0;overflow:hidden}
+body.time-route.has-shell .page{container-type:inline-size;container-name:managed-page;box-sizing:border-box;height:100dvh;min-height:0;max-width:none;margin:0;padding:20px 24px 16px;display:flex;flex-direction:column;overflow:hidden}
+body.time-route .page>header{flex:none}
+body.time-route #profile-app,body.time-route #tracked-opportunities{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+body.time-route #tracked-opportunities>.actions:empty{display:none}
+body.time-route .managed-jobs-workspace{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-rows:auto minmax(0,1fr);gap:14px 24px;flex:1;min-height:0;overflow:hidden;padding:0}
+body.time-route .managed-job-filters{grid-column:1;grid-row:1;min-width:0}
+body.time-route .managed-job-filters .round2-job-stages{box-sizing:border-box;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0;margin:0;width:100%}
+body.time-route .managed-job-filters .round2-job-stages button{min-width:0;white-space:normal;padding:6px;line-height:20px}
+body.time-route .managed-jobs-workspace .time-tools{display:block;padding:0;margin:12px 0 0}
+body.time-route .managed-jobs-workspace .time-search{display:block;width:100%;min-width:0;margin:0}
+body.time-route .managed-jobs-workspace .time-search input{box-sizing:border-box;width:100%}
+body.time-route .managed-job-navigation{grid-column:2;grid-row:1;align-self:end;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start;padding:0;margin:0}
+body.time-route .managed-job-navigation a.ui-action-link{display:inline-flex;align-items:center;justify-content:center;background:#fff;color:var(--ui-accent);min-width:88px;min-height:36px;padding:7px 14px;font-weight:500}
+body.time-route .managed-job-records{display:contents}
+body.time-route .managed-jobs-workspace .density-master{grid-column:1;grid-row:2;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+body.time-route .managed-list-heading{flex:none}
+body.time-route .managed-jobs-workspace .time-job-lists{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+body.time-route .managed-jobs-workspace .density-detail{grid-column:2;grid-row:2;position:static;min-height:0;overflow-y:auto;overscroll-behavior:contain;align-self:stretch}
+body.time-route .managed-jobs-workspace .managed-back{display:none}
+@container managed-page (min-width:1400px){body.time-route .managed-job-filters .round2-job-stages{grid-template-columns:repeat(8,minmax(0,1fr))}}
+@container managed-page (max-width:800px){
+ body.time-route .managed-jobs-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);gap:12px}
+ body.time-route .managed-job-filters{grid-column:1;grid-row:1}
+ body.time-route .managed-job-navigation{grid-column:1;grid-row:2}
+ body.time-route .managed-jobs-workspace .density-master{grid-column:1;grid-row:3}
+ body.time-route .managed-jobs-workspace .density-detail{display:none;grid-column:1;grid-row:2}
+ body.time-route .managed-jobs-workspace.managed-show-detail{grid-template-rows:auto minmax(0,1fr)}
+ body.time-route .managed-jobs-workspace.managed-show-detail .managed-job-filters,body.time-route .managed-jobs-workspace.managed-show-detail .density-master{display:none}
+ body.time-route .managed-jobs-workspace.managed-show-detail .managed-job-navigation{grid-row:1}
+ body.time-route .managed-jobs-workspace.managed-show-detail .density-detail:not([hidden]){display:block}
+ body.time-route .managed-jobs-workspace .managed-back{display:inline-flex;margin-bottom:14px}
+}
+@container managed-page (max-width:380px){body.time-route .managed-job-filters .round2-job-stages{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){body.time-route.has-shell .page{padding:14px 12px 10px}body.time-route .managed-job-navigation a.ui-action-link{min-width:84px}}
+
+body.time-route.has-shell .page,body.time-route #profile-app,body.time-route #tracked-opportunities,body.time-route .managed-jobs-workspace,body.time-route .managed-jobs-workspace .density-master{overflow:clip}
+body.time-route #job-agent.pool-agent-sidebar #agent-context{padding:0;margin:0;background:transparent;border:0;color:var(--ui-muted)}
+
+/* The route owns its initial loading state; legacy profile editors never paint here. */
+body.time-route .time-route-total{min-height:1.65em}
+body.time-route #profile-job{display:none!important}
+body.time-route #tracked-opportunities:is([data-load-state=loading],[data-load-state=error]){justify-content:center;align-items:center;gap:12px;text-align:center}
+body.time-route #tracked-opportunities:is([data-load-state=loading],[data-load-state=error])>.status{margin:0;flex:none;max-width:100%;font-size:14px}
+body.time-route #tracked-opportunities:is([data-load-state=loading],[data-load-state=error])>section{display:none}
+body.time-route #tracked-opportunities:is([data-load-state=loading],[data-load-state=error])>.actions{margin:0;flex:none}
+body.time-route .managed-jobs-workspace.managed-no-results .density-master{grid-column:1/-1}
+body.time-route .managed-jobs-workspace.managed-no-results .time-job-lists{display:flex;flex-direction:column;scrollbar-gutter:auto}
+body.time-route .managed-jobs-workspace.managed-no-results .ui-empty{box-sizing:border-box;flex:none;min-height:0;width:100%;max-width:100%;margin:auto;padding:24px 16px}
+
+/* A shared task modal: stable tools/actions, one scrolling content region. */
+body.time-route #career-management-dialog .drawer-heading{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:8px;padding:16px 20px}
+body.time-route #career-management-dialog .drawer-heading h2{grid-column:1;grid-row:1;font-size:20px;line-height:1.4;margin:0}
+body.time-route #career-management-dialog .drawer-type-badge{grid-column:1/-1;grid-row:2;min-width:0;max-width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;background:none;border:0;padding:0;color:var(--ui-muted);font-size:13px;line-height:1.5;white-space:normal;overflow-wrap:anywhere;max-height:3em;overflow:hidden}
+body.time-route #career-management-dialog .drawer-heading>[data-agent-slot]{grid-column:2;grid-row:1;min-width:0}
+body.time-route #career-management-dialog .drawer-heading #floating-note-toolbar{grid-column:3;grid-row:1;margin:0;flex:none}
+body.time-route #career-management-dialog .drawer-heading>.drawer-close{grid-column:4;grid-row:1;width:34px;height:34px;min-height:34px;padding:6px}
+body.time-route #career-management-dialog #agent-open.workspace-entry{position:static!important;inset:auto!important;display:inline-flex;align-items:center;gap:6px;min-height:34px;height:34px;margin:0;padding:5px 9px;background:#e7f3f0;border:1px solid #b6d8ce;color:var(--ui-accent);font-weight:400;white-space:nowrap}
+body.time-route #career-management-dialog .time-management-tabs{flex-wrap:nowrap;overflow-x:auto;min-height:0;padding:10px 20px;gap:6px}
+body.time-route #career-management-dialog .time-management-tabs button{flex:none;border:1px solid var(--v3-line-strong);border-radius:7px;min-height:34px}
+body.time-route #career-management-dialog .time-management-layout{display:flex;flex:1;min-height:0;overflow:hidden}
+body.time-route #career-management-dialog .time-management-panels{box-sizing:border-box;flex:1;min-height:0;overflow:auto;padding:20px;scrollbar-gutter:stable}
+body.time-route #career-management-dialog .time-management-panels>section{max-width:960px;margin:0 auto;min-width:0}
+body.time-route #career-management-dialog .time-management-identity{padding:0 0 16px;margin:0 0 20px;gap:8px 12px}
+body.time-route #career-management-dialog .time-management-identity p{flex:1 1 240px;overflow-wrap:anywhere}
+body.time-route #career-management-dialog .time-management-panels .managed-form-section{padding:0 0 20px;margin:0 0 20px;border-bottom:1px solid #e1e8f2}
+body.time-route #career-management-dialog .time-management-panels h3{font-size:16px;line-height:1.5;margin:0 0 12px}
+body.time-route #career-management-dialog .time-management-panels form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:12px 0 0;padding:0;min-width:0}
+body.time-route #career-management-dialog .time-management-panels .career-fields{display:contents}
+body.time-route #career-management-dialog .time-management-panels label{display:flex;flex-direction:column;gap:7px;min-width:0;margin:0;font-size:13px;line-height:1.5;color:#355579}
+body.time-route #career-management-dialog .time-management-panels form:has(.career-fields)>label,
+body.time-route #career-management-dialog .time-management-panels form>label:only-of-type,
+body.time-route #career-management-dialog .time-management-panels label:has(textarea){grid-column:1/-1}
+body.time-route #career-management-dialog .time-management-panels :is(input,select,textarea){box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-height:40px;margin:0;padding:8px 10px;border:1px solid #bdcde3;border-radius:7px;background:#fff;color:var(--v3-ink);font:14px/1.5 'Microsoft YaHei UI',sans-serif}
+body.time-route #career-management-dialog .time-management-panels form>button[type=submit]{grid-column:1/-1;justify-self:end;background:#fff;color:var(--ui-accent);border:1px solid var(--v3-line-strong)}
+body.time-route #career-management-dialog .time-management-panels form.time-active-form>button[type=submit]{display:none}
+body.time-route #career-management-dialog .time-management-panels details{margin:16px 0}
+body.time-route #career-management-dialog .time-management-panels summary{box-sizing:border-box;padding:10px 12px;border:1px solid #d5e0ee;border-radius:7px;color:#31517f;line-height:1.5}
+body.time-route #career-management-dialog .time-management-panels details[open]>summary{margin-bottom:14px}
+body.time-route #career-management-dialog .time-management-panels pre{max-width:none;font-size:14px;line-height:1.7}
+body.time-route #career-management-dialog .time-management-panels .actions{margin:14px 0;gap:8px}
+body.time-route #career-management-dialog .managed-event-list{margin:16px 0;padding:0;list-style:none;display:grid;gap:0}
+body.time-route #career-management-dialog .managed-event-list li{padding:12px 0;border-top:1px solid #e1e8f2;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;overflow-wrap:anywhere}
+body.time-route #career-management-dialog .managed-event-list time{font-size:13px;color:var(--ui-muted)}
+body.time-route #career-management-dialog .managed-event-list p{grid-column:1/-1;margin:0;white-space:pre-wrap}
+body.time-route #career-management-dialog .drawer-footer{box-sizing:border-box;flex:none;justify-content:flex-end;gap:8px;padding:12px 20px;min-height:58px;background:#fff;border-top:1px solid var(--ui-line);flex-wrap:wrap}
+/* Focus stays inside the clipped workspace; no keyboard indication is removed. */
+body.time-route .managed-job-filters .time-search input:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}
+body.time-route .time-job-lists .time-job-actions{align-self:center;justify-self:end;display:flex;align-items:center;padding:0}
+body.time-route .time-job-lists .time-status{font-size:14px;line-height:1.5;padding:4px 8px;white-space:nowrap;border-radius:6px}
+body.time-route .managed-job-information{padding:16px 0;border-top:1px solid var(--ui-line)}
+body.time-route .managed-job-information>h3{margin:0 0 14px}
+body.time-route .managed-job-information section{margin:0 0 16px}
+body.time-route .managed-job-information section h3{font-size:14px;margin:0 0 6px;color:#355579}
+.job-information-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;margin:0}
+body.time-route #career-management-dialog .time-management-panels form.managed-overview-form{display:block;margin:0}
+body.time-route #career-management-dialog .managed-overview-form .career-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+body.time-route #career-management-dialog .time-management-panels>.managed-tab-empty{min-height:100%;box-sizing:border-box;display:flex;flex-direction:column}
+body.time-route #career-management-dialog .managed-tab-empty>.ui-empty{width:100%;box-sizing:border-box;min-height:0;margin:auto;flex:none}
+body.time-route #career-management-dialog{overflow:clip}
+body.time-route #career-management-dialog .managed-reload-actions{flex:none;padding:8px 20px;margin:0;justify-content:flex-end}
+body.time-route #career-management-dialog .drawer-heading #floating-note-toolbar.in-business-dialog .dialog-note-entry{display:inline-flex;align-items:center;gap:6px;width:auto;min-width:max-content;max-width:none;height:34px;min-height:34px;padding:5px 9px;font-size:13px;font-weight:400;background:#fff;color:var(--ui-accent);border:1px solid var(--v3-line-strong);border-radius:6px;white-space:nowrap}
+body.time-route #career-management-dialog .dialog-note-entry .unified-note-icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;flex:none}
+@media(max-width:760px){
+ body.time-route #career-management-dialog .drawer-heading{padding:12px;gap:7px}
+ body.time-route #career-management-dialog .drawer-heading h2{font-size:18px}
+ body.time-route #career-management-dialog #agent-open.workspace-entry{width:34px;min-width:34px;justify-content:center;padding:5px}
+ body.time-route #career-management-dialog #agent-open.workspace-entry>span:last-child{display:none}
+ body.time-route #career-management-dialog .time-management-tabs{padding:9px 12px}
+ body.time-route #career-management-dialog .time-management-panels{padding:16px 12px}
+ body.time-route #career-management-dialog .time-management-panels form{grid-template-columns:minmax(0,1fr);gap:14px}
+ body.time-route #career-management-dialog .drawer-footer{padding:10px 12px;min-height:54px}
+ body.time-route #career-management-dialog .managed-event-list li{grid-template-columns:minmax(0,1fr)}
+ body.time-route #career-management-dialog .managed-overview-form .career-fields{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Independent tasks retain the shared header, body scroll and footer. */
+body.time-route .managed-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+body.time-route .managed-title-row h2{flex:1 1 220px;min-width:0;margin:0;overflow-wrap:anywhere}
+body.time-route .managed-title-row button{flex:none;min-height:34px}
+body.time-route #career-management-dialog .job-stage-flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;padding:6px 0 24px;isolation:isolate}
+body.time-route #career-management-dialog .job-stage-node{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:7px;min-width:0;padding:10px 3px;border:0;border-radius:6px;background:transparent;color:#66778c;font-size:13px;box-shadow:none;white-space:normal}
+body.time-route #career-management-dialog .job-stage-node:before{content:'';display:block;width:26px;height:26px;border:2px solid #b6c3d4;border-radius:50%;background:#edf1f6;box-sizing:border-box;z-index:3}
+body.time-route #career-management-dialog .job-stage-node:not(:last-child):after{content:'';position:absolute;top:22px;left:calc(50% + 13px);width:calc(100% - 26px);height:2px;background:#d5deea;z-index:2;pointer-events:none}
+body.time-route #career-management-dialog .job-stage-node[data-state=current]{color:var(--ui-accent)}
+body.time-route #career-management-dialog .job-stage-node[data-state=current]:before{background:var(--ui-accent);border-color:var(--ui-accent)}
+body.time-route #career-management-dialog .job-stage-node:is([data-state=visited],[data-state=passed]){color:#28765c}
+body.time-route #career-management-dialog .job-stage-node:is([data-state=visited],[data-state=passed]):before{background:#d8eee2;border-color:#368764}
+body.time-route #career-management-dialog .job-stage-node[data-state=failed]{color:#b24246}
+body.time-route #career-management-dialog .job-stage-node[data-state=failed]:before{background:#f9e1e1;border-color:#bd5056}
+body.time-route #career-management-dialog .job-stage-node[aria-pressed=true]{outline:2px solid #9db8e3;outline-offset:-2px;background:#f2f6ff}
+body.time-route #career-management-dialog .job-stage-node strong{font-weight:600}
+body.time-route #career-management-dialog .job-stage-node small{font-size:var(--text-caption-size,12px);line-height:1.4;white-space:normal}
+body.time-route #career-management-dialog .job-stage-node{transition:background-color 160ms,color 160ms}
+.job-information-item{margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
+.job-information-lead{display:block;color:#355579;margin-bottom:3px;font-weight:600}
+.job-information-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:20px 0}
+.job-information-facts>div{min-width:0}.job-information-facts dt{color:var(--ui-muted);font-size:13px}.job-information-facts dd{margin:4px 0;overflow-wrap:anywhere}
+body.time-route #career-management-dialog [data-management-tab=岗位信息]>div>section{margin:22px 0}
+@media(max-width:600px){body.time-route #career-management-dialog .job-stage-flow{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:12px}body.time-route #career-management-dialog .job-stage-node:nth-child(3):after{display:none}.job-information-facts{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){body.time-route #career-management-dialog .job-stage-node{transition:none}}
+body.time-route #career-management-dialog .job-stage-node{--stage-color:#66778c;border:0;background:transparent;color:var(--stage-color)}
+body.time-route #career-management-dialog .job-stage-node[data-state=current]{--stage-color:var(--ui-accent)}
+body.time-route #career-management-dialog .job-stage-node:is([data-state=visited],[data-state=passed]){--stage-color:#28765c}
+body.time-route #career-management-dialog .job-stage-node[data-state=failed]{--stage-color:#b24246}
+body.time-route #career-management-dialog .job-stage-node>:is(strong,small){color:var(--stage-color)}
+body.time-route #career-management-dialog .job-stage-node[aria-pressed=true]{background:#f2f6ff}
+
+/* Journey uses questions and semantic draft state, not focus-dependent forms. */
+body.time-route #career-management-dialog form.journey-form{display:block;margin:0;padding:0}
+body.time-route #career-management-dialog .journey-question{min-width:0;padding:18px;border:1px solid #dce5f1;border-radius:9px;background:#fff;margin:0;align-self:start}
+body.time-route #career-management-dialog .journey-question h3{font-size:18px;margin:0}
+body.time-route #career-management-dialog .journey-prompt{font-size:17px;line-height:1.7;margin:16px 0}
+body.time-route #career-management-dialog .journey-answer{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+body.time-route #career-management-dialog .journey-answer button:first-child{background:var(--ui-accent);color:white;border-color:var(--ui-accent);min-width:76px}
+body.time-route #career-management-dialog .journey-answer .journey-fail{background:#fff;color:#a94045;border-color:#e1bec1}
+body.time-route #career-management-dialog .journey-response{margin:4px 0;color:var(--ui-muted);font-size:13px}
+body.time-route #career-management-dialog .journey-response:empty{display:none}
+body.time-route #career-management-dialog .journey-context-actions{margin:8px 0}
+body.time-route #career-management-dialog .journey-applied-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}
+body.time-route #career-management-dialog .journey-configuration{display:flex;justify-content:flex-end;margin:0 0 16px;padding:0}
+body.time-route #career-management-dialog .journey-config-row{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto);gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid #edf1f6}
+body.time-route #career-management-dialog .journey-config-row button{min-height:32px;padding:4px 9px}
+body.time-route #career-management-dialog .journey-history{min-width:0;padding:18px;border-left:1px solid #dce5f1}
+body.time-route #career-management-dialog .journey-record-empty{display:grid;place-items:center;text-align:center;min-height:150px;color:var(--ui-muted);font-size:15px}
+body.time-route #career-management-dialog .journey-record-list{list-style:none;margin:0;padding:0}
+body.time-route #career-management-dialog .journey-record-list li{display:grid;gap:6px;padding:14px 0 14px 14px;border-left:2px solid #dbe5f4}
+body.time-route #career-management-dialog .journey-record-list time{font-size:13px;color:var(--ui-muted)}
+body.time-route #career-management-dialog .job-stage-node:nth-child(6n):after{display:none}
+body.time-route .managed-progress-summary{display:flex;flex-wrap:wrap;gap:7px 12px;padding:0;list-style:none;margin:12px 0}
+body.time-route .managed-progress-summary li{font-size:12px;line-height:1.6;color:#66778c;overflow-wrap:anywhere}
+body.time-route .managed-progress-summary li:not(:last-child):after{content:'→';margin-left:10px;color:#9caec4}
+body.time-route .managed-progress-summary li[aria-current=step]{color:var(--ui-accent);font-weight:700}
+body.time-route .managed-progress-summary li:is([data-state=visited],[data-state=passed]){color:#28765c}
+body.time-route .managed-progress-summary li[data-state=failed]{color:#b24246}
+body.time-route .managed-current-stage{font-size:18px;font-weight:600;margin:10px 0}
+body.time-route #career-management-dialog [data-management-tab=岗位信息] .job-information-facts{padding:18px 0;margin:16px 0 0;border-top:1px solid #dce5f1}
+body.time-route #career-management-dialog [data-management-tab=岗位信息]>div>section{padding:20px 0 0;margin:20px 0 0;border-top:1px solid #dce5f1}
+body.time-route #career-management-dialog [data-management-tab=岗位信息]>div>section>h3{color:var(--v3-ink);font-size:17px;padding-left:10px;border-left:3px solid #91abd2;margin:0 0 16px}
+body.time-route #career-management-dialog .time-footer-save:disabled{opacity:.65;cursor:default}
+@media(max-width:600px){body.time-route #career-management-dialog .journey-applied-fields{grid-template-columns:1fr}body.time-route #career-management-dialog .job-stage-node:nth-child(3n):after{display:none}.journey-prompt{font-size:16px}}
+
+/* Related tasks keep their own hidden origin; only the active drawer exposes its panel. */
+body.time-route #career-management-dialog .journey-body{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(230px,.8fr);gap:22px;align-items:start}
+body.time-route #career-management-dialog .journey-stage-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid #edf1f6}
+body.time-route #career-management-dialog .journey-context-actions{margin:0;gap:8px;flex-wrap:wrap}
+body.time-route #career-management-dialog .journey-retreat{display:flex;flex-wrap:wrap;gap:8px;padding-top:14px;margin-top:20px;border-top:1px solid #edf1f6}
+body.time-route #career-management-dialog .journey-source-unavailable{font-size:13px;color:var(--ui-muted)}
+body.time-route #career-management-dialog .journey-round-dialog{width:min(540px,calc(100vw - 32px));max-height:calc(100dvh - 48px);box-sizing:border-box;margin:auto;padding:0;border:1px solid #ccd9eb;border-radius:12px;background:#fff;box-shadow:0 16px 64px #20344e33;color:var(--v3-ink)}
+body.time-route #career-management-dialog .journey-round-dialog[open]{display:flex;flex-direction:column;gap:0}
+body.time-route #career-management-dialog .journey-round-dialog::backdrop{background:#20344e38}
+body.time-route #career-management-dialog .journey-round-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:16px 20px;border-bottom:1px solid #dce5f1;background:var(--surface-secondary)}
+body.time-route #career-management-dialog .journey-round-dialog h3{margin:0;font-size:17px}
+body.time-route #career-management-dialog .journey-round-body{flex:1;min-height:0;overflow:auto;padding:12px 20px;margin:0}
+body.time-route #career-management-dialog .journey-round-dialog>footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid #dce5f1}
+body.time-route #career-management-dialog .journey-round-dialog>footer button:last-child{background:var(--ui-accent);color:white;border-color:var(--ui-accent)}
+@media(max-width:900px){body.time-route #career-management-dialog .journey-body{grid-template-columns:minmax(0,1fr);gap:14px}body.time-route #career-management-dialog .journey-history{padding:18px 0;border-left:0;border-top:1px solid #dce5f1}}
+@media(max-width:600px){body.time-route #career-management-dialog .journey-question{padding:14px}body.time-route #career-management-dialog .journey-prompt{font-size:16px}}
+body.time-route #career-management-dialog .journey-round-help{font-size:13px;line-height:1.7;color:var(--ui-muted);margin:0 0 14px}
+body.time-route #career-management-dialog .journey-round-delete{color:#a94045;border-color:#dfc7ca}
+body.time-route #career-management-dialog .managed-resumes{display:grid;gap:22px;min-width:0;max-width:900px;margin:0 auto}
+body.time-route #career-management-dialog .managed-resumes h3{font-size:17px;margin:0 0 12px}
+body.time-route #career-management-dialog .resume-current{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:18px;border:1px solid #dce5f1;border-radius:9px;background:#f7faff}
+body.time-route #career-management-dialog .resume-current>div{flex:1;min-width:160px}
+body.time-route #career-management-dialog .resume-current p{margin:6px 0;overflow-wrap:anywhere}
+body.time-route #career-management-dialog .resume-main-actions{margin:0;gap:10px;flex-wrap:wrap}
+body.time-route #career-management-dialog .resume-version-picker,body.time-route #career-management-dialog .resume-history{padding-top:20px;border-top:1px solid #dce5f1;min-width:0}
+body.time-route #career-management-dialog form.resume-link-form{display:block;margin:0;padding:0;border:0;min-width:0;background:transparent}
+body.time-route #career-management-dialog .resume-link-form label{display:grid;gap:8px;margin:0;max-width:100%;font-size:14px}
+body.time-route #career-management-dialog .resume-link-form select{box-sizing:border-box;width:100%;max-width:100%;min-height:40px;padding:8px 10px;font-size:14px}
+body.time-route #career-management-dialog .resume-history-item{margin:10px 0;padding:0;border:1px solid #dce5f1;border-radius:8px;min-width:0}
+body.time-route #career-management-dialog .resume-history-item>summary{font-size:14px;padding:12px 14px;overflow-wrap:anywhere}
+body.time-route #career-management-dialog .resume-history-item>:not(summary){margin:12px 14px}
+body.time-route #career-management-dialog .resume-schedule{padding-top:16px;border-top:1px solid #dce5f1}
+@media(max-width:600px){body.time-route #career-management-dialog .resume-link-form select{font-size:16px}body.time-route #career-management-dialog .resume-current{padding:14px}.resume-main-actions{align-items:stretch}}
+
+/* Progress owns two surfaces; history length never resizes the stage task. */
+body.time-route #career-management-dialog[data-management-window="概览"]{height:min(820px,calc(100dvh - 24px));max-height:calc(100dvh - 24px)}
+body.time-route #career-management-dialog[data-management-window="概览"] .time-management-panels{display:flex;overflow:hidden;scrollbar-gutter:auto;min-height:0}
+body.time-route #career-management-dialog[data-management-window="概览"] [data-management-tab="概览"]{display:flex;flex:1;min-height:0;width:100%;max-width:none}
+body.time-route #career-management-dialog[data-management-window="概览"] form.journey-form{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+body.time-route #career-management-dialog[data-management-window="概览"] .journey-flow{flex:none;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(96px,1fr);overflow-x:auto;overflow-y:hidden;padding:0 0 14px;gap:0;scrollbar-width:thin}
+body.time-route #career-management-dialog[data-management-window="概览"] .job-stage-node:not(:last-child):after{display:block}
+body.time-route #career-management-dialog[data-management-window="概览"] .journey-body{flex:1;min-height:0;align-items:stretch}
+body.time-route #career-management-dialog[data-management-window="概览"] .journey-question{box-sizing:border-box;align-self:start;max-height:100%;padding:14px;min-height:0}
+body.time-route #career-management-dialog[data-management-window="概览"] .journey-configuration{flex:none;margin:0 0 0 auto;display:inline-flex}
+body.time-route #career-management-dialog[data-management-window="概览"] .journey-stage-heading{gap:8px;padding-bottom:10px}
+body.time-route #career-management-dialog[data-management-window="概览"] .journey-context-actions:empty{display:none}
+body.time-route #career-management-dialog[data-management-window="概览"] .journey-prompt{margin:12px 0}
+body.time-route #career-management-dialog[data-management-window="概览"] .journey-retreat{margin-top:14px;padding-top:10px}
+body.time-route #career-management-dialog[data-management-window="概览"] .journey-history{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:14px 0 0 18px}
+body.time-route #career-management-dialog[data-management-window="概览"] .journey-record-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:8px}
+body.time-route #career-management-dialog[data-management-window="概览"] .journey-record-empty{min-height:100%;box-sizing:border-box}
+body.time-route #career-management-dialog .journey-compact-tabs{display:none}
+body.time-route #career-management-dialog .journey-round-error:empty{display:none}
+body.time-route #career-management-dialog .journey-round-error{font-size:13px;color:#a94045}
+@media(max-width:900px){body.time-route #career-management-dialog[data-management-window="概览"] .journey-compact-tabs{display:flex;flex:none;gap:8px;margin:0 0 10px}body.time-route #career-management-dialog[data-management-window="概览"] .journey-compact-tabs [aria-pressed=true]{background:#eaf1ff;border-color:#91abd2}body.time-route #career-management-dialog[data-management-window="概览"] .journey-body{display:flex;flex-direction:column;gap:0}body.time-route #career-management-dialog[data-management-window="概览"] .journey-body[data-pane=stage] .journey-history,body.time-route #career-management-dialog[data-management-window="概览"] .journey-body[data-pane=history] .journey-question{display:none}body.time-route #career-management-dialog[data-management-window="概览"] .journey-question{width:100%;overflow:auto;overscroll-behavior:contain}body.time-route #career-management-dialog[data-management-window="概览"] .journey-history{flex:1;border:0;padding:0}}
+@media(max-height:760px){body.time-route #career-management-dialog[data-management-window="概览"] .journey-question{overflow:auto;overscroll-behavior:contain}}
+@media(max-width:900px) and (max-height:600px){body.time-route #career-management-dialog[data-management-window="概览"] .drawer-heading{padding:8px 12px;gap:4px}body.time-route #career-management-dialog[data-management-window="概览"] form.journey-form{gap:8px}body.time-route #career-management-dialog[data-management-window="概览"] .journey-flow{padding-bottom:5px}body.time-route #career-management-dialog[data-management-window="概览"] .job-stage-node{padding:4px 2px;gap:3px}body.time-route #career-management-dialog[data-management-window="概览"] .job-stage-node:before{width:18px;height:18px}body.time-route #career-management-dialog[data-management-window="概览"] .job-stage-node:not(:last-child):after{top:12px;left:calc(50% + 9px);width:calc(100% - 18px)}body.time-route #career-management-dialog[data-management-window="概览"] .job-stage-node small{display:none}body.time-route #career-management-dialog[data-management-window="概览"] .job-stage-node strong{font-size:12px}body.time-route #career-management-dialog[data-management-window="概览"] .journey-question{padding:10px}body.time-route #career-management-dialog[data-management-window="概览"] .journey-compact-tabs{margin-bottom:0}}
+/* Related resources stay above the decision, with records scrolling independently. */
+body.time-route #career-management-dialog[data-management-window="概览"] .journey-question{align-self:stretch;display:flex;flex-direction:column;gap:14px}
+body.time-route #career-management-dialog .journey-feature-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;flex:none}
+body.time-route #career-management-dialog .journey-feature{display:flex;align-items:center;gap:12px;min-width:0;min-height:90px;padding:14px;text-align:left;border:1px solid #d3dfef;border-radius:8px;background:#f7faff;color:#294c86;text-decoration:none;box-sizing:border-box}
+body.time-route #career-management-dialog .journey-feature:hover{background:var(--v3-selected);border-color:#91abd2}
+body.time-route #career-management-dialog .journey-feature-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;background:#e8effc;border-radius:7px}
+body.time-route #career-management-dialog .journey-feature-icon svg{width:22px;height:22px}
+body.time-route #career-management-dialog .journey-feature-copy{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
+body.time-route #career-management-dialog .journey-feature-copy strong{font-size:15px;font-weight:600}
+body.time-route #career-management-dialog .journey-feature-copy small{font-size:13px;line-height:1.5;color:var(--ui-muted)}
+body.time-route #career-management-dialog .journey-progression{flex:none;margin-top:auto;padding-top:14px;border-top:1px solid #edf1f6}
+body.time-route #career-management-dialog .journey-progression>.journey-prompt{margin-top:0}
+body.time-route #career-management-dialog .journey-retreat:empty{display:none}
+body.time-route #career-management-dialog .journey-applied-fields{flex:none;margin:0}
+body.time-route #career-management-dialog .journey-mail-item,body.time-route #career-management-dialog .journey-schedule-item{display:grid;gap:10px;padding:16px;margin:12px 0;border:1px solid #dce5f1;border-radius:8px;overflow-wrap:anywhere}
+body.time-route #career-management-dialog .journey-mail-item :is(h4,p),body.time-route #career-management-dialog .journey-schedule-item :is(h4,p){margin:0}
+body.time-route #career-management-dialog .journey-mail-item button,body.time-route #career-management-dialog .journey-schedule-item button{justify-self:start}
+body.time-route #career-management-dialog .journey-mail-body{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7;margin:0}
+body.time-route #career-management-dialog .journey-schedule-editor,body.time-route #career-management-dialog .journey-unassigned-schedules{border-top:1px solid #dce5f1;padding-top:16px;margin-top:16px}
+@media(max-width:900px){body.time-route #career-management-dialog[data-management-window="概览"] .journey-question{flex:1}}
+@media(max-width:600px){body.time-route #career-management-dialog .journey-feature-grid{grid-template-columns:minmax(0,1fr)}body.time-route #career-management-dialog .journey-feature{min-height:68px;padding:10px}body.time-route #career-management-dialog .journey-feature-copy small{font-size:12px}}
+body.time-route #career-management-dialog .journey-question[data-stage-type=offer] .journey-progression{margin-top:0;padding-top:0;border-top:0}
+body.time-route #career-management-dialog .journey-question[data-stage-type=offer] .journey-progression>p:first-child{margin-top:0}
+body.time-route #career-management-dialog .time-management-panels:has(>.journey-resource-panel){display:flex;flex-direction:column;overflow:hidden;scrollbar-gutter:auto}
+body.time-route #career-management-dialog .time-management-panels>section.journey-resource-panel{width:100%;max-width:none;margin:0}
+body.time-route #career-management-dialog .journey-resource-panel{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+body.time-route #career-management-dialog .journey-resource-empty{box-sizing:border-box;flex:1;width:100%;min-height:180px;margin:0;padding:20px;gap:10px}
+body.time-route #career-management-dialog .journey-resource-empty .ui-empty-actions,body.time-route #career-management-dialog .journey-resource-actions{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:12px}
+body.time-route #career-management-dialog .journey-resource-content{flex:1;min-height:0;overflow:auto}
+body.time-route #career-management-dialog .journey-schedule-stage{display:flex;flex:1;min-height:0;min-width:0;overflow:hidden}
+body.time-route #career-management-dialog .journey-schedule-home,body.time-route #career-management-dialog .journey-schedule-editor{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
+body.time-route #career-management-dialog .journey-schedule-editor{margin:0;padding:0;border:0}
+body.time-route #career-management-dialog .journey-schedule-editor form{flex:none;margin:8px 0 14px}
+body.time-route #career-management-dialog .journey-schedule-cancel{align-self:flex-start;flex:none;margin:0 0 12px}
+body.time-route #career-management-dialog .journey-resource-panel .journey-schedule-list{min-width:0}
+@media(max-height:500px){body.time-route #career-management-dialog .journey-resource-empty{min-height:150px;padding:12px;gap:6px}}
+body.time-route #career-management-dialog .job-stage-node[data-state=not_entered]{color:#b24246;--stage-color:#b24246}
+body.time-route #career-management-dialog .job-stage-node[data-state=not_entered]:before{background:#f9e1e1;border-color:#bd5056}
+body.time-route .managed-progress-summary li[data-state=not_entered],body.time-route .managed-jobs-workspace .managed-current-stage[data-blocked=true]{color:#b24246}
+body.time-route .time-status[data-blocked=true]{color:#a5333e;background:#fbe9eb;border:1px solid #e5bbc1}
+body.time-route .managed-remove-actions{display:flex;justify-content:flex-end;margin-top:16px;padding-top:14px;border-top:1px solid #edf1f6}
+body.time-route #career-management-dialog .journey-blocked-summary{color:#b24246;font-size:16px;margin:0 0 12px;font-weight:600}
+@property --linked-resume-progress{syntax:'<number>';inherits:true;initial-value:0}
+body.time-route #career-management-dialog.career-resume-window{--linked-resume-progress:0;--linked-resume-width:min(580px,42vw);--linked-resume-base:min(1120px,calc(100vw - 48px));box-sizing:border-box;width:calc(var(--linked-resume-base) + (100vw - 32px - var(--linked-resume-base)) * var(--linked-resume-progress));max-width:calc(100vw - 32px);background:transparent;border:0;box-shadow:none;transition:--linked-resume-progress 240ms cubic-bezier(.2,.7,.2,1)}
+body.time-route #career-management-dialog.career-resume-window.linked-preview-open{--linked-resume-progress:1}
+body.time-route #career-management-dialog.career-resume-window>:is(.drawer-heading,.drawer-body,.drawer-footer){box-sizing:border-box;width:calc(100% - var(--linked-resume-width) * var(--linked-resume-progress));flex-shrink:0;background:#fff;border-inline:1px solid var(--v3-line-strong)}
+body.time-route #career-management-dialog.career-resume-window>.drawer-heading{background:#f3f7ff;border-top:1px solid var(--v3-line-strong);border-radius:12px 0 0 0}
+body.time-route #career-management-dialog.career-resume-window>.drawer-footer{border-bottom:1px solid var(--v3-line-strong);border-radius:0 0 0 12px}
+body.time-route #career-management-dialog .linked-resume-preview{box-sizing:border-box;position:absolute;inset:0 0 0 auto;width:var(--linked-resume-width);height:100%;display:flex;flex-direction:column;min-width:0;background:#f3f7fc;border:1px solid var(--v3-line-strong);border-left:0;border-radius:0 12px 12px 0;transform:translateX(calc((1 - var(--linked-resume-progress)) * 100%));visibility:hidden;transition:visibility 240ms;overflow:hidden}
+body.time-route #career-management-dialog.linked-preview-open .linked-resume-preview{visibility:visible}
+body.time-route #career-management-dialog .linked-resume-preview>header{flex:none;padding:16px;border-bottom:1px solid var(--ui-line);background:#f3f7ff}
+body.time-route #career-management-dialog .linked-resume-preview h3{font-size:17px;margin:0;overflow-wrap:anywhere}
+body.time-route #career-management-dialog .linked-resume-content{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+body.time-route #career-management-dialog .linked-resume-content>.status{flex:none;padding:12px 16px;margin:0;font-size:13px}
+body.time-route #career-management-dialog .linked-resume-content>.status:empty{display:none}
+body.time-route #career-management-dialog .linked-resume-content iframe{width:100%;flex:1;min-height:0;border:0;background:#e9eff8}
+body.time-route #career-management-dialog .linked-resume-preview>footer{flex:none;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:12px;border-top:1px solid var(--ui-line);background:#fff}
+body.time-route #career-management-dialog .linked-resume-formats button{display:block;width:100%;margin:4px 0;text-align:left}
+body.time-route #career-management-dialog .resume-main-actions{margin:16px 0;padding:0;gap:10px}
+@media(max-width:1100px){body.time-route #career-management-dialog.career-resume-window{width:calc(100vw - 24px);max-width:calc(100vw - 24px);--linked-resume-width:100%}body.time-route #career-management-dialog.career-resume-window>:is(.drawer-heading,.drawer-body,.drawer-footer){width:100%}body.time-route #career-management-dialog.career-resume-window.linked-preview-open>:is(.drawer-heading,.drawer-body,.drawer-footer){visibility:hidden}body.time-route #career-management-dialog .linked-resume-preview{border-left:1px solid var(--v3-line-strong);border-radius:12px}}
+@media(prefers-reduced-motion:reduce){body.time-route #career-management-dialog.career-resume-window,body.time-route #career-management-dialog .linked-resume-preview{transition:none}}
+
+.managed-record-editor{box-sizing:border-box;width:min(660px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--v3-line-strong);border-radius:12px;color:var(--v3-ink);background:#fff}.managed-record-editor[open]{display:flex;flex-direction:column}.managed-record-editor>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;background:#f3f7ff;border-bottom:1px solid var(--ui-line);flex:none}.managed-record-editor h2{margin:0;font-size:18px}.managed-record-editor>form{display:flex;flex-direction:column;min-height:0;margin:0;flex:1}.managed-record-editor .record-edit-body{padding:18px;overflow:auto;min-height:0;gap:14px;display:flex;flex-direction:column}.managed-record-editor label{display:flex;flex-direction:column;gap:6px}.managed-record-editor :is(input,textarea,select){box-sizing:border-box;max-width:100%;width:100%;padding:8px;border:1px solid var(--v3-line-strong);border-radius:6px;font:inherit;color:inherit}.managed-record-editor textarea{min-height:100px}.managed-record-editor footer{display:flex;flex:none;justify-content:flex-end;gap:10px;padding:12px 18px;border-top:1px solid var(--ui-line)}.managed-record-editor [role=alert]{padding:0 18px;color:#a63842;margin:0}.managed-record-editor button{min-height:34px}.managed-record-actions{gap:8px;flex-wrap:wrap;margin:0 0 14px}.managed-submitted-preview{width:min(1000px,calc(100vw - 32px));height:calc(100dvh - 48px)}.managed-submitted-preview iframe{width:100%;border:0;flex:1;min-height:0}

@@ -1,0 +1,194 @@
+/* This top-layer surface is the only dimming paint for the roadmap. */
+.roadmap-surface:popover-open{display:block!important;position:fixed!important;inset:0!important;margin:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;border:0!important;padding:0!important;background:transparent!important;box-shadow:none!important;overflow:visible!important;opacity:1!important;transform:none!important;animation:none!important;transition:none!important;touch-action:none}
+.roadmap-surface[data-pointer=mask]{cursor:pointer}
+.roadmap-surface[data-covered]{cursor:progress}
+.roadmap-panel{cursor:auto}
+.roadmap-surface::backdrop{display:none!important}
+/* A note restored after navigation is also a top-layer popover. Keep the tour controls reachable. */
+html:has(#roadmap-surface:popover-open) .floating-notes:popover-open{visibility:hidden!important}
+.roadmap-surface::before{content:"";position:absolute;inset:0;background:rgba(23,21,36,.53);clip-path:var(--roadmap-hole,none);pointer-events:none}
+.roadmap-surface[data-covered]::before{clip-path:none}
+.roadmap-surface[data-covered] :is(.roadmap-controls:not([data-leaving]),.roadmap-layer){visibility:hidden!important}
+.roadmap-region{position:fixed;pointer-events:none;visibility:hidden}
+.roadmap-layer,.roadmap-safe{position:fixed;inset:0;pointer-events:none!important;z-index:2}
+.roadmap-card{position:fixed;box-sizing:border-box;width:330px;height:250px;padding:3px 0 4px;border-radius:13px;
+ background:rgba(48,47,53,.76);color:#f0eff3;border:1px solid #ffffff29;box-shadow:0 3px 12px #15131824;
+ font:12px/1.3 "Microsoft YaHei UI",system-ui,sans-serif;overflow:hidden;pointer-events:none}
+.roadmap-card[hidden]{display:none}
+.roadmap-legend{display:flex;justify-content:flex-end;align-items:center;gap:12px;height:19px;margin:0 12px;color:#cbd5e4;font-size:10px}
+.roadmap-legend span{display:inline-flex;align-items:center;gap:4px}
+.roadmap-legend span:before{content:"";width:13px;border-top:1.5px solid #85b5ff}
+.roadmap-legend .legend-node:before{width:6px;height:6px;border:1px solid #dcecff;border-radius:50%;background:#8bbcff}
+.roadmap-legend .legend-main{position:relative}
+.roadmap-legend .legend-main:after{content:"";position:absolute;left:10px;border-left:4px solid #85b5ff;border-top:3px solid transparent;border-bottom:3px solid transparent}
+.roadmap-legend .legend-branch:before{border-top:1.5px dashed #a6b2c6}
+.roadmap-legend .legend-link:before{border-top:2px dashed #58decd}
+.roadmap-legend .legend-link[data-emphasis]:before{border-color:#ffd087}
+/* The tour lives inside some pages and dialogs, where their SVG rules size toolbar icons. */
+#roadmap-surface .roadmap-card>.roadmap-graph{display:block;width:100%;height:222px;max-width:none;max-height:none;flex:none;fill:initial;stroke:none}
+.roadmap-card .map-edge{stroke:#66758b;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
+.roadmap-card .map-edge.branch,.roadmap-card .map-edge.link{stroke-dasharray:3 3}
+.roadmap-card .map-edge[data-state=passed]{stroke:#8dbaff}
+.roadmap-card .map-edge[data-state=linked]{stroke:#56e1cd;stroke-width:2.1}
+.roadmap-card .map-edge[data-emphasis]{stroke:#ffd087;stroke-width:2.4}
+.roadmap-card .arrow-emphasis{fill:#ffd087}
+.roadmap-card .arrow-future{fill:#66758b}.roadmap-card .arrow-passed{fill:#8dbaff}.roadmap-card .arrow-linked{fill:#56e1cd}
+.roadmap-card g circle{fill:#273447;stroke:#99a7bc;stroke-width:1.3}
+.roadmap-card g text{font-size:11px;fill:#b5c0d1;paint-order:stroke;stroke:#302f35;stroke-width:3px;stroke-linejoin:round}
+.roadmap-card g[data-state=passed] circle{fill:#76a4e7;stroke:#a4caff}
+.roadmap-card g[data-state=active] circle{fill:#8bbcff;stroke:#dcecff;stroke-width:2.6}
+.roadmap-card g[data-state=active] text{fill:#fff;font-weight:700}
+
+.roadmap-panel{box-sizing:border-box;background:#302f35;color:#f5f4f6;border:1px solid #55535d;border-radius:13px;box-shadow:0 6px 20px #17151d38;opacity:1;backdrop-filter:none;color-scheme:dark;font:14px/1.5 "Microsoft YaHei UI",system-ui,sans-serif}
+.roadmap-panel{position:fixed;z-index:3;left:var(--roadmap-x);top:var(--roadmap-y);width:min(324px,calc(100vw - 24px));min-width:0;padding:13px 14px;max-height:calc(100dvh - 24px);overflow:auto}
+.roadmap-candidate{left:0;top:0;visibility:hidden!important;pointer-events:none!important}
+.roadmap-panel .driver-popover-title{margin:0;padding-right:27px;font:650 15px/1.35 "Microsoft YaHei UI",system-ui,sans-serif;color:#fff}
+.roadmap-panel .driver-popover-description{display:block;margin:6px 0 0;color:#e4e2e9;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.roadmap-panel .driver-popover-footer{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:12px}
+.roadmap-panel button{min-height:29px;margin:0;border-radius:6px;padding:4px 8px;border:1px solid #787680;background:#47454e;color:#f6f5f8;font:500 12px/1.35 "Microsoft YaHei UI",system-ui,sans-serif;cursor:pointer}
+.roadmap-panel button:hover{background:#55535f}
+.roadmap-panel button:active{background:#65626e}
+.roadmap-panel button:focus-visible{outline:2px solid #c4d7ff;outline-offset:2px}
+.roadmap-panel .driver-popover-close-btn{position:absolute;right:6px;top:5px;width:27px;height:27px;min-height:0;border:0;padding:0;background:transparent;color:#e7e5ec;font-size:18px}
+.roadmap-panel .roadmap-next{margin-left:auto;background:#d4e2ff;color:#202a40;border-color:#b5c9ed}
+.roadmap-panel .roadmap-next:hover{background:#e4edff}
+.roadmap-panel .roadmap-map-toggle{padding-inline:3px;width:6.4em;font-size:11px}
+.roadmap-panel[data-map-collapsed] .roadmap-map-toggle{color:#d4d2db}
+html[data-roadmap-docked]:not(:has(dialog[data-roadmap-demo]:modal)) .app,html[data-roadmap-docked]:not(:has(dialog[data-roadmap-demo]:modal)) .workspace{height:calc(100dvh - var(--roadmap-reserve))!important;min-height:0!important}
+html[data-roadmap-docked]:not(:has(dialog[data-roadmap-demo]:modal)) .app{overflow:hidden!important}
+.roadmap-surface .roadmap-welcome{left:50%;top:50%;transform:translate(-50%,-50%)}
+.roadmap-tab-sample{border:1px dashed var(--line);background:var(--surface);padding:10px;border-radius:8px}
+.roadmap-tab-sample>small{display:block;color:var(--muted);margin-bottom:6px}
+
+/* Keep the card palette independent from the app's global Driver.js button rules. */
+.roadmap-surface .roadmap-panel{
+ --rc-text:#f5f4f6;--rc-detail:#e4e2e9;--rc-title:#fff;--rc-close:#e7e5ec;
+ --rc-button:#47454e;--rc-hover:#55535f;--rc-active:#65626e;--rc-border:#898694;
+ --rc-accent:#d4e2ff;--rc-accent-hover:#e4edff;--rc-accent-active:#bacdf3;--rc-ink:#202a40;--rc-focus:#c4d7ff;
+}
+.roadmap-surface .roadmap-panel[data-card-theme=light]{
+ background:#f9f9fc;border-color:#c0c4d0;color-scheme:light;
+ --rc-text:#262938;--rc-detail:#414658;--rc-title:#202337;--rc-close:#31364b;
+ --rc-button:#ededf5;--rc-hover:#dfe1ee;--rc-active:#d1d6e9;--rc-border:#7c8098;
+ --rc-accent:#d6e2fc;--rc-accent-hover:#c8d9fc;--rc-accent-active:#b7ccf4;--rc-ink:#1d315b;--rc-focus:#35599c;
+}
+html #roadmap-surface.roadmap-surface .roadmap-panel .driver-popover-title{color:var(--rc-title)!important;padding-right:82px}
+html #roadmap-surface.roadmap-surface .roadmap-panel .driver-popover-description{color:var(--rc-detail)!important}
+.roadmap-surface .roadmap-panel button.driver-popover-footer-btn:not(.driver-popover-close-btn){
+ color:var(--rc-text);background:var(--rc-button);border-color:var(--rc-border);text-shadow:none
+}
+.roadmap-surface .roadmap-panel button.driver-popover-footer-btn:not(.driver-popover-close-btn):hover{background:var(--rc-hover)}
+.roadmap-surface .roadmap-panel button.driver-popover-footer-btn:not(.driver-popover-close-btn):active{background:var(--rc-active)}
+.roadmap-surface .roadmap-panel button.roadmap-next:not(.driver-popover-close-btn){background:var(--rc-accent);color:var(--rc-ink)}
+.roadmap-surface .roadmap-panel button.roadmap-next:not(.driver-popover-close-btn):hover{background:var(--rc-accent-hover)}
+.roadmap-surface .roadmap-panel button.roadmap-next:not(.driver-popover-close-btn):active{background:var(--rc-accent-active)}
+.roadmap-surface .roadmap-panel button.driver-popover-footer-btn:focus-visible{outline:2px solid var(--rc-focus);outline-offset:2px}
+.roadmap-surface .roadmap-panel button.driver-popover-close-btn{color:var(--rc-close);background:transparent}
+.roadmap-surface .roadmap-panel button.roadmap-theme-toggle{position:absolute;right:38px;top:6px;display:grid;place-items:center;width:30px;height:26px;min-height:26px;padding:0}
+.roadmap-panel .roadmap-theme-toggle svg{width:15px;height:15px;pointer-events:none}
+.roadmap-card svg g circle.roadmap-node-pulse{fill:none;stroke:#b9d4ff;stroke-width:1.2;opacity:0;transform-box:fill-box;transform-origin:center}
+
+
+/* An explicit preview fits the viewport without changing the tutorial spotlight. */
+.roadmap-surface .roadmap-layer[data-preview]{z-index:4;clip-path:none!important;background:#18162177;pointer-events:auto!important}
+.roadmap-layer[data-preview] .roadmap-safe{clip-path:none!important}
+.roadmap-layer[data-preview] .roadmap-card{
+ left:50%!important;top:50%!important;transform:translate(-50%,-50%);
+ width:min(330px,calc(100vw - 24px),calc((100dvh - 82px)*1.45));
+ height:auto;pointer-events:auto;background:#302f35
+}
+#roadmap-surface .roadmap-layer[data-preview] .roadmap-card>.roadmap-graph{height:auto;aspect-ratio:330/224}
+/* The map is always dark: own the ink and fill together, including over global hover/press rules. */
+#roadmap-surface .roadmap-card .roadmap-preview-close{
+ display:block;margin:6px 9px 4px auto;padding:4px 9px;
+ border:1px solid #898694;border-radius:6px;background:#47454e!important;color:#f6f5f8!important;font:inherit;cursor:pointer
+}
+#roadmap-surface .roadmap-card .roadmap-preview-close[hidden]{display:none}
+#roadmap-surface .roadmap-card .roadmap-preview-close:hover{background:#55535f!important}
+#roadmap-surface .roadmap-card .roadmap-preview-close:active{background:#65626e!important}
+#roadmap-surface .roadmap-card .roadmap-preview-close:focus-visible{outline:2px solid #c4d7ff;outline-offset:2px}
+
+
+/* Demos keep their native size and position. Dialog action styles must not
+   enlarge the nested tutorial controls or force a second footer row. */
+dialog[data-roadmap-demo] #roadmap-surface .driver-popover-footer button{
+ min-height:29px!important;padding:4px 8px!important;border-radius:6px!important;
+ font:500 12px/1.35 "Microsoft YaHei UI",system-ui,sans-serif!important
+}
+dialog[data-roadmap-demo] #roadmap-surface .driver-popover-footer button.roadmap-map-toggle{
+ padding-inline:3px!important;font-size:11px!important
+}
+dialog[data-roadmap-demo] #roadmap-surface .roadmap-panel button.roadmap-theme-toggle{
+ min-height:26px!important;padding:0!important
+}
+
+/* Native teaching demos temporarily contain the tour so it stays above the modal.
+   The tour, not the app's generic popover and dialog skin, owns these surfaces. */
+html #roadmap-surface.roadmap-surface:popover-open{
+ background:transparent!important;border-radius:0!important;box-shadow:none!important
+}
+dialog[data-roadmap-demo]::backdrop{background:transparent!important;backdrop-filter:none!important}
+html #roadmap-surface.roadmap-surface .roadmap-panel{
+ background:#302f35!important;border:1px solid #55535d!important;
+ border-radius:13px!important;box-shadow:0 6px 20px #17151d38!important;color:#f5f4f6
+}
+html #roadmap-surface.roadmap-surface .roadmap-panel[data-card-theme=light]{
+ background:#f9f9fc!important;border-color:#c0c4d0!important;color:#262938
+}
+html #roadmap-surface.roadmap-surface :is(.roadmap-legend,.roadmap-panel .driver-popover-footer){
+ background:transparent!important;border:0!important;box-shadow:none!important
+}
+html #roadmap-surface.roadmap-surface .roadmap-legend{color:#cbd5e4}
+html #roadmap-surface.roadmap-surface .roadmap-panel button.driver-popover-footer-btn:not(.driver-popover-close-btn){
+ color:var(--rc-text)!important;background:var(--rc-button)!important;border-color:var(--rc-border)!important
+}
+html #roadmap-surface.roadmap-surface .roadmap-panel button.driver-popover-footer-btn:hover:not(.driver-popover-close-btn){background:var(--rc-hover)!important}
+html #roadmap-surface.roadmap-surface .roadmap-panel button.driver-popover-footer-btn:active:not(.driver-popover-close-btn){background:var(--rc-active)!important}
+html #roadmap-surface.roadmap-surface .roadmap-panel button.roadmap-next:not(.driver-popover-close-btn){background:var(--rc-accent)!important;color:var(--rc-ink)!important}
+html #roadmap-surface.roadmap-surface .roadmap-panel button.roadmap-next:hover:not(.driver-popover-close-btn){background:var(--rc-accent-hover)!important}
+html #roadmap-surface.roadmap-surface .roadmap-panel button.roadmap-next:active:not(.driver-popover-close-btn){background:var(--rc-accent-active)!important}
+
+html #roadmap-surface.roadmap-surface .roadmap-panel button.driver-popover-close-btn{
+ color:var(--rc-close)!important;background:transparent!important
+}
+html #roadmap-surface.roadmap-surface .roadmap-panel button.driver-popover-close-btn:hover{background:var(--rc-hover)!important}
+html #roadmap-surface.roadmap-surface .roadmap-panel button.driver-popover-close-btn:active{background:var(--rc-active)!important}
+
+/* Keep the same exit control in page and nested modal demonstrations. */
+html #roadmap-surface.roadmap-surface .roadmap-panel button.driver-popover-close-btn{
+ position:absolute!important;display:grid!important;place-items:center;
+ top:6px!important;right:6px!important;width:26px!important;height:26px!important;
+ min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;
+ border:0!important;border-radius:6px!important;box-shadow:none!important;
+}
+.roadmap-panel .driver-popover-close-btn svg{width:14px;height:14px;pointer-events:none}
+.roadmap-surface[data-pointing] :is(.roadmap-controls,.roadmap-layer){visibility:hidden!important}
+html #roadmap-surface.roadmap-surface :is(.roadmap-demo-cursor,.roadmap-demo-release){
+ position:absolute;z-index:5;pointer-events:none;width:0;height:0;background:none!important;
+}
+:is(.roadmap-demo-cursor,.roadmap-demo-release) svg{position:absolute;left:-3px;top:-3px;width:42px;height:48px;transform-origin:3px 3px;filter:drop-shadow(1px 2px 2px #11182760);animation:roadmap-cursor-in 105ms ease-out both}
+.roadmap-demo-ring{position:absolute;left:-11px;top:-11px;box-sizing:border-box;width:22px;height:22px;border:2px solid #94c5ff;border-radius:50%;opacity:0}
+:is(.roadmap-demo-cursor,.roadmap-demo-release)[data-phase=press] svg{animation:roadmap-cursor-press 145ms ease-out both}
+:is(.roadmap-demo-cursor,.roadmap-demo-release)[data-phase=press] .roadmap-demo-ring{animation:roadmap-cursor-ring 145ms ease-out both}
+@keyframes roadmap-cursor-in{from{opacity:0}to{opacity:1}}
+@keyframes roadmap-cursor-press{0%,100%{transform:scale(1)}40%{transform:scale(.82)}}
+@keyframes roadmap-cursor-ring{from{opacity:1;transform:scale(.66)}to{opacity:.15;transform:scale(1.5)}}
+
+.roadmap-surface[data-entering-cover]::before{animation:roadmap-curtain-in 180ms ease-out both}
+@keyframes roadmap-curtain-in{from{opacity:0}to{opacity:1}}
+
+
+/* The guide blocks the underlying page, but the map's nodes are real controls. */
+.roadmap-card g[data-node]{pointer-events:auto;cursor:pointer;outline:none}
+.roadmap-card .roadmap-node-hit{fill:transparent;stroke:none}
+.roadmap-card g[data-node]:hover .roadmap-node-hit{fill:#a6c8ff26}
+.roadmap-card g[data-node]:focus-visible .roadmap-node-hit{stroke:#d8e7ff;stroke-width:1.4}
+.roadmap-card g[data-node]:hover text,.roadmap-card g[data-node]:focus-visible text{fill:#fff}
+
+/* The dimmer owns the demonstration highlight; keep keyboard rings on tutorial controls only. */
+html:has(#roadmap-surface:popover-open) :is(button,a,input,textarea,select,[tabindex]):focus-visible:not(#roadmap-surface *){outline:none!important;box-shadow:none!important}
+
+/* Independent hit shield: a visible spotlight does not grant background input. */
+#roadmap-surface:has(.roadmap-recovery) .roadmap-welcome[inert]{visibility:hidden}
+#roadmap-surface .roadmap-recovery{z-index:7;left:50%;top:50%;translate:-50% -50%;display:flex;gap:10px;align-items:center;justify-content:space-between;pointer-events:auto}
+.roadmap-surface[data-input-locked]::after{content:"";position:absolute;inset:0;z-index:6;pointer-events:auto;cursor:progress}
