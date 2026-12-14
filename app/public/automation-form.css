@@ -1,0 +1,30 @@
+#automation-edit-dialog{width:min(1000px,calc(100vw - 32px))}
+#automation-edit-dialog .drawer-body{padding:12px 26px}
+#automation-edit-dialog .drawer-heading,#automation-edit-dialog .drawer-footer{padding:12px 26px}
+#automation-edit-dialog .workbench-form{gap:10px 20px}
+#automation-edit-dialog .workbench-form h3{font-size:15px;line-height:1.5;margin:0;grid-column:1/-1}
+#automation-edit-dialog .workbench-form label{font-size:13px;font-weight:400;line-height:1.5;margin:0}
+#automation-edit-dialog .workbench-form :is(input:not([type=checkbox]),select){box-sizing:border-box;margin:0;height:36px;min-height:36px;padding:5px 9px;font:14px/1.5 'Microsoft YaHei UI',sans-serif}
+#automation-edit-dialog .workbench-form input[type=checkbox]{box-sizing:border-box;width:16px;height:16px;min-height:16px;margin:0;flex:none;order:-1}
+#automation-edit-dialog .workbench-form>label:has(>input[type=checkbox]){flex-direction:row;align-items:center;gap:8px}
+#automation-edit-dialog .automation-plan{grid-column:1/-1;display:grid;gap:8px;border:0;padding:0;margin:0}
+#automation-edit-dialog .automation-trigger-row{display:grid;grid-template-columns:180px 145px minmax(0,1fr);gap:14px;align-items:center;border:1px solid var(--ui-line);border-radius:8px;padding:9px 14px;background:white}
+#automation-edit-dialog .automation-trigger-row:has(>label>input:checked){background:#f2f6ff;border-color:#a9c1ee}
+#automation-edit-dialog .automation-trigger-row>label{display:flex;align-items:center;gap:8px;min-width:0}
+#automation-edit-dialog .automation-trigger-row>label:has(input[type=time]){display:grid;grid-template-columns:28px minmax(0,1fr);gap:6px}
+#automation-edit-dialog .automation-trigger-row>fieldset{grid-column:auto;display:flex;flex-wrap:nowrap;align-items:center;gap:8px;padding:0;border:0;margin:0;min-width:0}
+#automation-edit-dialog .automation-trigger-row>fieldset legend{float:left;font-size:13px;color:var(--ui-muted);padding:0;margin:0 8px 0 0}
+#automation-edit-dialog .automation-trigger-row>fieldset label{display:flex;gap:3px;white-space:nowrap;font-size:13px}
+#automation-edit-dialog .automation-plan>label{display:grid;grid-template-columns:65px minmax(0,1fr);align-items:center;gap:10px}
+#automation-edit-dialog .workbench-form>.automation-condition-fields{background:none;border:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;align-items:start}
+#automation-edit-dialog .automation-condition-fields>label{display:grid;gap:5px}
+#automation-edit-dialog .automation-condition-fields>fieldset{grid-column:1/-1;display:flex;gap:10px 16px;margin:0;padding:9px 12px}
+#automation-edit-dialog .automation-condition-fields>label:has(>input[type=checkbox]){display:flex;align-items:center;gap:8px}
+#automation-edit-dialog .workbench-form[data-task-type=summarize_jobs]{grid-template-columns:repeat(3,minmax(0,1fr))}
+#automation-edit-dialog .workbench-form[data-task-type=summarize_jobs]>.automation-condition-fields{grid-template-columns:repeat(4,minmax(0,1fr))}
+#automation-edit-dialog .automation-preview{grid-column:1/-1;margin:0;font-size:12px;line-height:1.5}
+#automation-edit-dialog [hidden]{display:none!important}
+#automation-edit-dialog .drawer-body>.status:empty{display:none}
+@media(max-width:760px){#automation-edit-dialog .workbench-form[data-task-type=summarize_jobs]{grid-template-columns:1fr 1fr}#automation-edit-dialog .workbench-form[data-task-type=summarize_jobs]>.automation-condition-fields{grid-template-columns:1fr 1fr}#automation-edit-dialog .automation-trigger-row{grid-template-columns:1fr 145px}#automation-edit-dialog .automation-trigger-row>fieldset{grid-column:1/-1;flex-wrap:wrap}#automation-edit-dialog .drawer-body{padding:16px}}
+
+#automation-edit-dialog .workbench-form[data-task-type=check_mail] .automation-condition-fields>label:has(select){display:grid;grid-template-columns:65px minmax(0,1fr);align-items:center}

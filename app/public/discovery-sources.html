@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>岗位来源 · 求职工作台</title><link rel="stylesheet" href="/styles.css"><script type="module" src="/discovery-sources-client.mjs"></script></head>
+<body><main class="page profile-page source-page"><header><div><h1>来源管理</h1><a data-page-action href="/opportunities">‹ 返回岗位池</a></div><div class="actions"><button id="source-add-open" type="button">添加来源</button></div></header>
+<section id="discovery-beta" hidden><form id="discovery-beta-form"><label for="discovery-code">测试访问码</label><input id="discovery-code" type="password" required autocomplete="off"><button>进入测试</button></form></section>
+<p id="discovery-status" role="status" aria-live="polite"></p><div id="discovery-app" hidden>
+<p>停用或删除来源不会删除已有岗位。</p><div class="source-tools"><input id="source-search" type="search" aria-label="搜索来源" placeholder="搜索来源名称或网址"></div>
+<section id="source-add-content">
+<p id="source-alternative-note" hidden>测试通过后可将新入口单独添加。</p>
+<form id="discovery-inspect" hidden><label for="discovery-url">招聘官网地址</label><input id="discovery-url" type="url" maxlength="2000" placeholder="粘贴企业招聘官网网址" aria-describedby="source-add-purpose" required></form>
+<section id="source-ai-search" class="source-ai-search">
+<h3>AI 搜索来源</h3>
+<form id="source-ai-query-form">
+<div class="source-ai-query-row"><input id="source-ai-query" type="search" aria-label="搜索关键词" placeholder="公司、岗位或城市（可留空）"><button type="submit" class="secondary">搜索</button>
+<button id="source-ai-settings" type="button" class="secondary small pool-collection-settings" aria-label="搜索设置" aria-haspopup="dialog" popovertarget="source-ai-limit-panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4l.5 2.6 2 .9 2.2-1.5 2.8 2.8-1.5 2.2.9 2 2.6.5v4l-2.6.5-.9 2 1.5 2.2-2.8 2.8-2.2-1.5-2 .9-.5 2.6h-4l-.5-2.6-2-.9-2.2 1.5-2.8-2.8 1.5-2.2-.9-2L1 16.5v-4l2.6-.5.9-2L3 7.8 5.8 5l2.2 1.5 2-.9z" transform="translate(1 -1) scale(.92)"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+</form>
+<div id="source-ai-limit-panel" popover role="dialog" aria-labelledby="source-ai-limit-label"><label id="source-ai-limit-label" for="source-ai-limit">可添加来源与入库岗位上限</label><input id="source-ai-limit" type="text" value="10" inputmode="numeric" autocomplete="off" placeholder="不限" autofocus><div class="source-token-setting"><label for="source-ai-token-budget">单次 AI 搜索 Token 预算</label><input id="source-ai-token-budget" type="text" value="500000" inputmode="numeric" autocomplete="off" placeholder="留空不限"></div></div>
+<div class="source-search-feedback">
+<div id="source-ai-feedback-heading" class="source-search-feedback-heading"><p id="source-ai-status" role="status" hidden></p></div>
+<div id="source-ai-verification-details" hidden></div>
+</div>
+<a class="primary primary-link" id="source-ai-config" href="/api-config" hidden>打开 AI 配置</a>
+<div id="source-ai-budget-pause" hidden><p role="status">本轮已停止，已达设置预算上限，可在<a class="workbench-text-link" href="#source-ai-limit-panel" aria-controls="source-ai-limit-panel" id="source-ai-budget-settings">搜索设置</a>修改上限或继续搜索。</p><button id="source-ai-continue" type="button" class="secondary">继续搜索</button></div>
+<ul id="source-ai-results" aria-label="招聘入口搜索结果" hidden></ul>
+</section>
+<section id="source-candidate-pane" aria-label="来源详情" hidden>
+<div id="source-pane-status" role="status" hidden></div>
+<form id="discovery-add" hidden>
+<div id="source-check-result"><strong>已识别来源</strong><p id="discovery-source-info"></p></div>
+<div class="source-name-field"><label for="discovery-name">来源名称</label><input id="discovery-name" required maxlength="200"></div>
+<section id="source-probe-controls" hidden><div class="source-read-heading"><h3>岗位样本</h3><button id="source-probe-draft" class="secondary small" type="button">测试读取</button></div><p id="source-probe-result" role="status" hidden></p><ul id="source-sample-list" aria-label="已读取的岗位样本" hidden></ul></section>
+</form>
+<section id="source-sample-detail" hidden><h3 tabindex="-1"></h3><dl></dl><a class="workbench-text-link" target="_blank" rel="noopener noreferrer" hidden>打开原岗位</a></section>
+</section>
+</section>
+<section class="source-ledger-surface"><div id="source-ledger-scroll" tabindex="0" role="region" aria-label="招聘来源台账"><table id="source-ledger-table"><colgroup><col style="width:38%"><col style="width:16%"><col style="width:17%"><col style="width:29%"></colgroup><thead class="visually-hidden"><tr><th scope="col">来源与官网</th><th scope="col">状态</th><th scope="col">最近同步</th><th scope="col">操作</th></tr></thead><tbody id="discovery-list"></tbody></table></div></section>
+<section id="discovery-preview" class="workspace-section" hidden><h2>发现结果预览</h2><p id="discovery-summary"></p><p>仅完整的新岗位可导入；预览 30 分钟后失效。</p>
+<div class="actions"><button id="discovery-import" type="button">导入选择岗位</button><button id="discovery-import-all" type="button" class="secondary">导入全部新岗位</button></div>
+<div id="discovery-candidates"></div><details><summary>查看读取详情</summary><pre id="discovery-diagnostics"></pre></details></section>
+</div></main></body></html>

@@ -1,0 +1,67 @@
+import {captureTab,animateTab} from './navigation-indicator.mjs';
+import {updateTourInventory} from './product-tour-examples.mjs';
+import {beginRegionRead} from './read-state.mjs';
+import {watchActionFeedback} from './action-feedback.mjs';
+import {confirmAction,showResultToast,emptyState} from './ui-surfaces.mjs';
+import {createDrawer} from './workbench-drawer.mjs';
+import {resumeBlocks,hasResumeContent} from './resume-layout.mjs';
+import {historyButton} from './analysis-history-client.mjs';
+import {installAnalysisRunProgress} from './analysis-run-progress.mjs';
+import {reducedSurfaceMotion} from './surface-motion.mjs';
+const node=(parent,tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;parent?.append(n);return n;};
+const text=(element,value)=>{if(element.textContent!==value)element.textContent=value;};
+export function savedResumeText(item){
+ const doc=new DOMParser().parseFromString(resumeBlocks(item.document).join('\n'),'text/html');
+ return doc.body.innerText||doc.body.textContent||'';
+}
+export function installAnalysisLayout({getState,stop,discardPdf,jobScoped=false,historyScope=null,onContinueReport=null}){
+ const $=id=>document.getElementById(id),main=document.querySelector('main'),form=$('analysis-form'),workspace=$('workspace');main.classList.add('analysis-d');
+ const style=node(document.head,'link');style.rel='stylesheet';style.href='/analysis-d.css';
+ const legacy=$('input-header');legacy.hidden=true;
+ const head=node(null,'header',undefined,'analysis-d-head'),identity=node(head,'div'),jobHeading=node(identity,'h2','分析岗位');
+ const tools=node(null,'div',undefined,'analysis-d-actions');tools.id='analysis-actions';tools.setAttribute('role','group');tools.setAttribute('aria-label','本次分析操作');head.append(tools);const clear=$('clear'),analyze=$('analyze'),stopButton=node(tools,'button','停止等待','secondary');stopButton.type='button';stopButton.onclick=stop;
+ clear.textContent='清除输入';analyze.textContent='开始分析';analyze.setAttribute('form','analysis-form');tools.prepend(clear);tools.append(analyze);legacy.after(head);
+ const materialActions=node(tools,'div',undefined,'analysis-material-actions'),execution=node(tools,'div',undefined,'analysis-execute-actions');
+ materialActions.append(clear);execution.append(analyze,stopButton);
+ const progress=installAnalysisRunProgress(analyze);
+ const history=historyScope?historyButton(materialActions,historyScope,()=>!getState().busy,onContinueReport):null;
+ const status=$('status');watchActionFeedback(status);head.after(status);const tabs=node(null,'div',undefined,'analysis-d-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','单次分析');status.after(tabs);
+ let view='materials';const buttons=new Map();for(const [id,label]of [['materials','材料'],['decision','当前判断'],['questions','待核实事项']]){const b=node(tabs,'button',label);b.type='button';b.className='analysis-workspace-tab';b.id='analysis-tab-'+id;b.setAttribute('role','tab');b.setAttribute('aria-controls','analysis-panel-'+id);b.onclick=()=>select(id);buttons.set(id,b);}
+ tabs.onkeydown=e=>{const list=[...buttons.values()].filter(b=>!b.disabled),i=list.indexOf(document.activeElement);if(i<0)return;const target=e.key==='ArrowRight'?list[(i+1)%list.length]:e.key==='ArrowLeft'?list[(i+list.length-1)%list.length]:e.key==='Home'?list[0]:e.key==='End'?list.at(-1):null;if(target){e.preventDefault();target.click();target.focus();}};
+ const materialPanel=node(null,'section',undefined,'analysis-d-material-panel');materialPanel.id='analysis-panel-materials';materialPanel.setAttribute('role','tabpanel');materialPanel.setAttribute('aria-labelledby','analysis-tab-materials');tabs.after(materialPanel);materialPanel.append(form);form.className='analysis-d-materials';
+ const resume=$('resume'),jd=$('jd'),resumeCard=resume.closest('.input-card'),jobCard=jd.closest('.input-card');for(const card of [jobCard,resumeCard]){card.className='panel analysis-d-material';card.querySelector(':scope>p.hint')?.remove();}
+ const jobHead=node(null,'header',undefined,'panel-head');node(jobHead,'h3','目标岗位');jobCard.prepend(jobHead);const jobBody=node(jobCard,'div',undefined,'panel-body');const titleLabel=node(jobBody,'label','岗位名称'),title=node(titleLabel,'input');title.id='analysis-job-title';title.maxLength=200;title.placeholder='例如：产品运营实习生';title.oninput=()=>jd.dispatchEvent(new Event('input',{bubbles:true}));const jdLabel=jobCard.querySelector('label[for=jd]');jdLabel.textContent='职位描述';jobBody.append(jdLabel,jd);
+ const resumeHead=node(null,'header',undefined,'panel-head');node(resumeHead,'h3','分析材料');resumeCard.prepend(resumeHead);const resumeBody=node(resumeCard,'div',undefined,'panel-body'),resumeTools=node(resumeBody,'div',undefined,'analysis-d-resume-tools'),resumeLabel=resumeCard.querySelector('label[for=resume]');resumeLabel.textContent='材料文本';resumeTools.append(resumeLabel);
+ const reference=node(resumeTools,'button','引用简历','secondary small');reference.type='button';const uploadButton=node(resumeTools,'button','导入','secondary small');uploadButton.type='button';uploadButton.title='支持可提取文字的 PDF';const upload=$('resume-pdf');upload.hidden=true;resumeBody.append(resume,upload);uploadButton.onclick=()=>upload.click();
+ const reopen=node(resumeBody,'button','查看提取文字','secondary small');reopen.type='button';reopen.hidden=true;const notice=form.querySelector('aside.notice');notice.hidden=true;form.querySelector(':scope>.actions')?.remove();form.append(jobCard,resumeCard);
+ const decision=node(workspace,'section',undefined,'analysis-d-decision');decision.id='analysis-panel-decision';decision.setAttribute('role','tabpanel');decision.setAttribute('aria-labelledby','analysis-tab-decision');const summary=node(decision,'section',undefined,'panel analysis-d-summary');summary.append($('advice'),$('advice-detail'),document.querySelector('.judgment-pair'),document.querySelector('.sufficiency'),$('follow-up-lifecycle'));
+ const columns=node(decision,'div',undefined,'analysis-d-result-columns'),requirements=node(columns,'section',undefined,'panel analysis-d-requirements'),requirementsHead=node(requirements,'header',undefined,'panel-head');node(requirementsHead,'h3','岗位要求与当前事实');requirements.append($('evidence'));
+ const side=node(columns,'aside',undefined,'panel analysis-d-next'),summaryCopy=node(null,'div',undefined,'analysis-d-summary-copy');summaryCopy.append(...summary.childNodes);summary.append(summaryCopy);const next=node(summary,'div',undefined,'analysis-d-next-action');const primaryAction=document.querySelector('.primary-action');if(primaryAction.querySelector('p').firstChild?.nodeType===Node.TEXT_NODE)primaryAction.querySelector('p').firstChild.remove();next.append(primaryAction);const why=node(side,'details',undefined,'analysis-d-reasons');node(why,'summary','关键判断依据');why.append($('key-reasons-heading'),$('key-reasons'),$('blocking-gates'),$('core-gaps'));$('next-actions').querySelector('h3').textContent='其他行动';side.append($('suggestions'),$('next-actions'));
+ const questions=node(workspace,'section',undefined,'analysis-d-questions');questions.id='analysis-panel-questions';questions.setAttribute('role','tabpanel');questions.setAttribute('aria-labelledby','analysis-tab-questions');questions.append($('follow-ups'),$('verify-later'));workspace.prepend($('workspace-status'));workspace.querySelector(':scope>.eyebrow')?.remove();$('back-to-input').hidden=true;
+ const review=$('pdf-review'),reviewDrawer=createDrawer('核对 PDF 文字',discardPdf,null,{unsavedCopyId:'P101',restoreVisibility:false,centered:true,saveOnClose:false,preserveScroll:true});reviewDrawer.dialog.id='analysis-pdf-dialog';reviewDrawer.dialog.classList.add('analysis-editor-dialog');review.querySelector('h2')?.remove();review.querySelector('.hint')?.remove();review.querySelector('label').textContent='提取文本';const adopt=$('confirm-pdf');adopt.textContent='采用';adopt.classList.add('primary');reviewDrawer.footer.append(adopt);reopen.onclick=()=>{if(!getState().session.pdfAwaitingConfirmation)return;review.hidden=false;reviewDrawer.open(review);};new MutationObserver(()=>{if(!review.hidden&&!reviewDrawer.dialog.open)reviewDrawer.open(review);else if(review.hidden&&reviewDrawer.dialog.open)reviewDrawer.close();sync();}).observe(review,{attributes:true,attributeFilter:['hidden']});
+ const referencePanel=node(null,'section',undefined,'analysis-d-reference-list');let referenceRequest,referenceTurn=0;
+ let referenceFocus,referenceAdopt;
+ const referenceDrawer=createDrawer('引用已保存简历',()=>{referenceTurn++;referenceRequest?.abort();referenceAdopt=null;},null,{centered:true,saveOnClose:false,restoreFocus:()=>{const target=referenceFocus;referenceFocus=null;target?.scrollIntoView({block:'nearest'});return target;}});referenceDrawer.dialog.classList.add('analysis-reference-dialog');
+ async function loadReferences(){const turn=++referenceTurn;referenceRequest?.abort();referenceRequest=new AbortController();referencePanel.replaceChildren();const finishRead=beginRegionRead(referencePanel,{label:'正在读取简历'}),loading=node(referencePanel,'p','','status');loading.hidden=true;try{const response=await fetch('/api/profile/resumes',{headers:{'x-profile-key':localStorage.getItem('career-profile-local-key')??''},signal:referenceRequest.signal});if(!response.ok)throw Error();const data=await response.json();if(turn!==referenceTurn||!referenceDrawer.dialog.open)return;loading.remove();const items=(data.library?.items??[]).filter(item=>item.savedAt&&hasResumeContent(item.document));if(!items.length)emptyState(referencePanel,{title:'还没有已保存简历',icon:'resume',primary:referenceAdopt?undefined:{label:'填写分析材料',onClick:()=>{select('materials');referenceFocus=resume;referenceDrawer.close();}}});for(const item of items){const row=node(referencePanel,'article');node(row,'h3',item.name);const use=node(row,'button','引用','secondary');use.type='button';use.onclick=async()=>{if(referenceAdopt){const accept=referenceAdopt;referenceDrawer.close();await accept(item);return;}if(resume.value.trim()&&!await confirmAction('替换当前材料？',{copyId:'P010',copyValues:{context:[['保存版本',item.name]]},danger:false,parent:referenceDrawer.dialog}))return;if(!referenceDrawer.dialog.open||turn!==referenceTurn)return;resume.value=savedResumeText(item);resume.dispatchEvent(new Event('input',{bubbles:true}));resume.dataset.reference=JSON.stringify({id:item.id,revision:item.revision});referenceDrawer.close();showResultToast('已引用，原简历保留。');};}}catch(error){if(turn!==referenceTurn||error.name==='AbortError')return;loading.hidden=false;loading.textContent='简历读取失败，当前输入已保留。';const retry=node(referencePanel,'button','重试读取','secondary');retry.type='button';retry.onclick=loadReferences;}finally{finishRead();}}
+ reference.onclick=()=>{referenceDrawer.open(referencePanel);void loadReferences();};
+ function select(next){if(next!=='materials'&&!getState().model)return;const outgoing=captureTab(tabs);view=next;sync();animateTab(tabs,outgoing);const panel=view==='materials'?materialPanel:view==='decision'?decision:questions;if(!reducedSurfaceMotion())panel.animate([{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:180,easing:'cubic-bezier(.18,.8,.24,1)'});}
+ function sync(){
+  const state=getState(),ready=$('beta-access-panel').hidden&&!state.historyBlocked;updateTourInventory('analysis',state.model?1:0,ready&&!state.error&&!state.busy&&!$('jd').value.trim()&&!$('resume').value.trim());legacy.hidden=true;head.hidden=tabs.hidden=tools.hidden=!ready;status.hidden=!ready;
+  materialPanel.hidden=!ready||view!=='materials';form.hidden=!ready||view!=='materials';workspace.hidden=!ready||view==='materials'||!state.model;decision.hidden=view!=='decision';questions.hidden=view!=='questions';
+  for(const [id,b]of buttons){const active=id===view;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;b.disabled=id!=='materials'&&!state.model;}
+  text(buttons.get('decision'),state.stale?'原材料判断':'当前判断');
+  text(jobHeading,title.value.trim()||'分析岗位');
+  const archiveOnly=state.archiveOnly && !state.busy;
+  analyze.toggleAttribute('data-archive-only',archiveOnly);
+  analyze.classList.toggle('primary',!state.model||state.stale);analyze.classList.toggle('secondary',!!state.model&&!state.stale);
+  clear.hidden=view!=='materials';materialActions.hidden=clear.hidden;
+  if(history){history.hidden=clear.hidden;history.disabled=state.busy;}
+  const restoreRunFocus=jobScoped&&!state.busy&&document.activeElement===stopButton;
+   progress.set(state.analysisPhase);analyze.disabled=state.busy||!state.canAnalyze;clear.disabled=state.busy;stopButton.hidden=!state.busy;for(const control of [title,jd,resume,reference,uploadButton])control.disabled=state.busy;
+  if(restoreRunFocus&&!analyze.disabled)analyze.focus({preventScroll:true});
+  reopen.hidden=!state.session.pdfAwaitingConfirmation||!$('pdf-preview').value;next.hidden=!!state.model?.pendingEvidence.length;
+  $('evidence').querySelector('details').open=true;$('next-actions').hidden=(state.model?.actions.length??0)<2;$('suggestions').hidden=!state.model?.suggestions.length;
+  for(const control of workspace.querySelectorAll('[data-analysis-mutation]'))control.disabled=state.busy||state.stale||!!state.model?.pendingEvidence.length;
+ }
+ return{sync,select,progress,reviewDrawer,chooseReference(adopt,trigger){referenceAdopt=adopt;referenceFocus=trigger;referenceDrawer.open(referencePanel);void loadReferences();}};
+}

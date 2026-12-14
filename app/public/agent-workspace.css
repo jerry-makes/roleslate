@@ -1,0 +1,82 @@
+/* Scoped to the global assistant; page-specific dialogs are unchanged. */
+#assistant-root.page{height:calc(100dvh - 28px);min-height:0;display:flex;flex-direction:column;margin-block:14px;gap:0}
+#assistant-root>.agent-page-header{display:flex;align-items:center;justify-content:space-between;flex:none;margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid var(--line);gap:12px}#assistant-root>.agent-page-header h1{font-size:24px;margin:0;line-height:1.4}#assistant-root>.agent-page-header>div:first-child{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}#assistant-root>.agent-page-header p{font-size:12px;margin:0;color:var(--muted)}
+#assistant-root>.agent-page-header #context-rail-launcher{margin:0;min-height:0}
+#assistant-root>#context-rail-launcher{flex:none;margin:0;min-height:36px}
+#job-agent.agent-full-page{display:grid;--history-width:236px;position:relative;grid-template-columns:var(--history-width) minmax(0,1fr);gap:0;flex:1;min-height:0;height:auto;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden}
+#agent-sessions{min-width:0;min-height:0;overflow:hidden;background:var(--canvas)}
+#agent-sessions .agent-sessions-content{box-sizing:border-box;width:var(--history-width);height:100%;display:flex;flex-direction:column;border-right:1px solid var(--line);padding:14px 10px}
+#job-agent.agent-history-ready{transition:grid-template-columns 220ms cubic-bezier(.2,.7,.2,1)}
+#job-agent .agent-history-close,#job-agent .agent-history-backdrop{display:none}
+#job-agent .agent-history-arrow{transform-box:fill-box;transform-origin:center}
+#job-agent.agent-sessions-collapsed #agent-history-toggle .agent-history-arrow{transform:rotate(180deg)}
+#job-agent #agent-history-toggle:hover{background:var(--selection-bg);border-color:var(--selection-border)}
+#job-agent .agent-sidebar-heading{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding:0 4px 14px}#job-agent .agent-sidebar-heading #agent-new{width:auto;padding:4px 7px;min-height:29px;font-size:12px}
+#job-agent .agent-sidebar-heading h2{font-size:1.05rem;margin:0}
+#agent-session-list{overflow:auto;min-height:0;flex:1;padding-bottom:80px}
+#job-agent .agent-session-item{position:relative;display:flex;align-items:center;gap:2px;margin:3px 0;border-radius:9px}
+#job-agent .agent-session-select{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;box-shadow:none;background:transparent;color:var(--ink);font-weight:400}
+#job-agent .agent-session-item:has([aria-current=true]){background:var(--selection-bg);outline:1px solid var(--selection-border)}
+#job-agent .agent-session-select[aria-current=true]{font-weight:650}
+#job-agent .agent-session-menu summary{cursor:pointer;list-style:none;padding:5px 9px;border-radius:6px;font-size:1.2rem}
+#job-agent .agent-session-menu summary::before{display:none}
+#job-agent .agent-session-menu>div{position:absolute;right:2px;top:38px;z-index:5;display:grid;background:var(--surface);border:1px solid var(--line);border-radius:9px;box-shadow:var(--shadow);padding:4px;min-width:118px}
+#job-agent .agent-session-menu button{background:var(--surface);color:var(--ink);border:0;text-align:left;box-shadow:none}
+#job-agent .agent-chat{grid-column:2;grid-row:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+#job-agent .agent-chat-header{padding:12px 18px;border-bottom:1px solid var(--line);gap:10px;flex-wrap:nowrap}
+#job-agent .agent-chat-header h1{flex:1;min-width:0;font-size:1.1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#job-agent .agent-chat-header #agent-status{max-width:40%;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#job-agent .agent-chat-header #agent-status[data-state=failed]{color:var(--danger)}
+#job-agent .agent-current-session{flex:1;min-width:0}#job-agent .agent-current-session small{font-size:12px;color:var(--muted)}#job-agent .agent-current-session h1{margin:0;font-size:18px;line-height:1.4}#job-agent .agent-chat-header>button:first-child{width:30px;height:30px;min-height:30px;padding:5px;border:1px solid var(--line-strong);border-radius:7px;background:var(--surface);color:var(--accent);flex:none}#job-agent .agent-chat-header>button:first-child svg{width:20px;height:20px}.agent-scope-badge{padding:3px 8px;border-radius:6px;background:var(--accent-bg);color:var(--accent);font-size:12px;white-space:nowrap}
+#job-agent.agent-full-page #agent-feed{flex:1;min-height:0;padding:20px clamp(14px,3vw,44px);scrollbar-gutter:stable;overflow:auto}
+#job-agent.agent-full-page .agent-message{max-width:860px;margin:0 auto 18px;padding:12px 16px;border-radius:12px}
+#job-agent.agent-full-page .agent-user{margin-left:auto;max-width:80%;background:var(--accent-bg)}
+#job-agent.agent-full-page .agent-assistant{background:transparent;padding-inline:0}
+#job-agent.agent-full-page #agent-feed:has(>.agent-welcome){display:flex;flex-direction:column;scrollbar-gutter:auto}
+#job-agent.agent-full-page #agent-feed>.agent-welcome{flex:none;width:100%;max-width:650px;margin:auto}
+#job-agent .agent-welcome h2{font-size:26px;margin:0;line-height:46px}
+#job-agent .agent-welcome>p{display:none}
+#job-agent .agent-welcome>.agent-suggestions{clear:both;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#job-agent .agent-welcome-mark{width:46px;height:46px;background:var(--accent-bg);border-radius:10px;margin:0 10px 12px 0;padding:4px;float:left}#job-agent .agent-welcome-mark svg{width:100%;height:100%}
+#job-agent .agent-composer form>div{display:flex;align-items:center}#job-agent .agent-composer button[type=submit]{margin-left:auto;order:5;width:34px;height:34px;min-height:34px;padding:7px;border-radius:50%}#job-agent .agent-composer button[type=submit] svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8}
+#job-agent .agent-welcome button{background:var(--surface);text-align:left;color:var(--ink);border:1px solid var(--line);box-shadow:none;font-weight:400}
+#job-agent .agent-composer{flex:none;padding:12px 20px;background:var(--surface);border-top:1px solid var(--line)}
+#job-agent .agent-composer form{border:1px solid var(--line-strong);border-radius:12px;padding:8px 10px;gap:4px;background:var(--surface)}
+#job-agent .agent-composer label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#job-agent .agent-composer textarea{min-height:40px;max-height:128px;resize:none;border:0;background:transparent;box-shadow:none;padding:6px;line-height:1.5}
+#job-agent .agent-composer form>div{flex-wrap:wrap;gap:10px}
+#job-agent #agent-input-hint{margin-left:auto;font-size:12px}
+#job-agent .agent-composer-footer{display:flex;align-items:center;gap:12px;margin-top:8px;position:relative;color:var(--muted)}
+#job-agent .agent-composer-footer details{font-size:12px}
+#job-agent .agent-composer-footer summary{cursor:pointer}
+#job-agent .agent-composer-footer details>p{position:absolute;bottom:20px;right:0;width:min(400px,90%);padding:14px;background:var(--surface);box-shadow:var(--shadow);border:1px solid var(--line);border-radius:10px;z-index:6}
+#job-agent #agent-configuration{font-size:12px;margin:8px 0 0}
+#job-agent .agent-composer textarea:focus{outline:none}#job-agent .agent-composer form:focus-within{border-color:var(--focus-line);box-shadow:var(--focus-glow)}#job-agent .agent-composer button.secondary{min-height:28px;padding:3px 7px;border-color:transparent;background:transparent;color:var(--muted);font-weight:400;font-size:var(--action-font-size)}#job-agent .agent-composer a{font-size:12px;margin-right:0}#job-agent .agent-composer button[type=submit]:disabled{background:var(--action-primary-disabled-bg);color:var(--action-primary-disabled-text);border-color:var(--action-primary-disabled-border);opacity:1;cursor:not-allowed}@keyframes agent-send-spin{to{transform:rotate(360deg)}}
+#job-agent.agent-sessions-collapsed{grid-template-columns:0px minmax(0,1fr)}
+#agent-rename-dialog.ui-confirm{width:min(480px,calc(100vw - 28px));border-radius:16px}
+#agent-rename-dialog form{display:grid;gap:10px;margin:0;padding:20px;border:0;border-radius:0;background:transparent;box-shadow:none}
+#agent-rename-dialog label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#agent-rename-dialog input{width:100%;box-sizing:border-box;min-height:42px;margin:0;padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:inherit;font:inherit;box-shadow:none}
+#agent-rename-dialog input:focus{outline:2px solid var(--accent);outline-offset:2px}
+#agent-rename-error{margin:0;color:var(--danger);font-size:13px;line-height:1.5}
+#agent-rename-error[hidden]{display:none}
+#job-agent .agent-tool-summary{font-size:12px;color:var(--muted);margin:5px 0}
+#job-agent.agent-full-page .agent-proposal dl{margin:6px 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:13px}
+#job-agent.agent-full-page .agent-proposal dt{font-weight:600}
+#job-agent.agent-full-page .agent-proposal dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+#job-agent :is(button,summary):focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}
+@media(max-width:1350px){#job-agent.agent-full-page{--history-width:220px}#job-agent .agent-chat-header{padding:10px}#job-agent .agent-composer{padding:10px 12px}}
+@media(max-width:850px){#assistant-root.page{width:calc(100% - 24px)}#job-agent .agent-welcome>.agent-suggestions{grid-template-columns:1fr}#job-agent .agent-chat-header #agent-status{max-width:32%}#job-agent #agent-input-hint{display:none}}
+
+
+
+@media(max-width:1350px){#job-agent.agent-full-page{--history-width:236px;grid-template-columns:0px minmax(0,1fr)}
+#job-agent #agent-sessions{position:absolute;inset:0 auto 0 0;width:var(--history-width);max-width:calc(100% - 44px);z-index:3;transform:translateX(0);box-shadow:var(--shadow)}
+#job-agent.agent-history-ready #agent-sessions{transition:transform 220ms cubic-bezier(.2,.7,.2,1)}
+#job-agent.agent-sessions-collapsed #agent-sessions{transform:translateX(-100%);box-shadow:none}
+#job-agent .agent-history-close{display:grid;place-items:center;width:28px;min-width:28px;min-height:28px;height:28px;padding:4px;border:1px solid var(--line-strong);background:var(--surface);border-radius:7px}
+#job-agent .agent-history-close svg{width:18px;height:18px}
+#job-agent .agent-history-backdrop{display:block;position:absolute;inset:0;width:100%;height:100%;padding:0;min-height:0;border:0;border-radius:0;background:color-mix(in srgb,var(--ink) 20%,transparent);z-index:2;box-shadow:none;cursor:default}
+#job-agent.agent-sessions-collapsed .agent-history-backdrop{display:none}}
+
+@media(prefers-reduced-motion:reduce){#job-agent.agent-history-ready,#job-agent.agent-history-ready #agent-sessions{transition:none}}

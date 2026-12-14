@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["assessments", "follow_up_candidates", "explanation_candidates", "resume_presentation_suggestion_candidates"],
+  "properties": {
+    "assessments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requirement_id", "status", "candidate_evidence", "reason"],
+        "properties": {
+          "requirement_id": { "type": "string", "minLength": 1 },
+          "status": { "type": "string", "enum": ["met", "not_met", "uncertain", "strong_support", "partial_support", "confirmed_gap"] },
+          "candidate_evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["source", "source_quote", "relation_to_requirement"],
+              "properties": {
+                "source": { "type": "string", "enum": ["resume", "user_provided"] },
+                "source_quote": { "type": "string", "minLength": 1 },
+                "relation_to_requirement": { "type": "string", "enum": ["supports", "explicit_negative", "context_only"] }
+              }
+            }
+          },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "follow_up_candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question", "requirement_ids", "decision_impact", "rank"],
+        "properties": {
+          "question": { "type": "string", "minLength": 1 },
+          "requirement_ids": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "decision_impact": { "type": "string", "minLength": 1 },
+          "rank": { "type": "integer" }
+        }
+      }
+    },
+    "explanation_candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requirement_id", "text"],
+        "properties": {
+          "requirement_id": { "type": "string", "minLength": 1 },
+          "text": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "resume_presentation_suggestion_candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requirement_id", "candidate_source_quote", "suggestion", "reason"],
+        "properties": {
+          "requirement_id": { "type": "string", "minLength": 1 },
+          "candidate_source_quote": { "type": "string", "minLength": 1 },
+          "suggestion": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

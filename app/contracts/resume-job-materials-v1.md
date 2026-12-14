@@ -1,0 +1,3 @@
+# Choose confirmed material for a résumé already attached to one job
+
+Input contains a short job description, visible résumé descriptions and up to six confirmed archive facts. Use only the records supplied. A replacement must pair one replaceable current bullet with one verified candidate. A replacement is a recommendation; do not remove a bullet without a more relevant candidate. Quote the exact job requirement to show why. Never invent claims, numbers, jobs, evidence IDs, or rewritten details. Keep an already relevant bullet unchanged unless a faithful rewrite improves clarity. Rewritten text must not add claims, technology, or quantities, and must keep the same number of lines. If candidates are not better, return no replacements. Return only valid JSON.

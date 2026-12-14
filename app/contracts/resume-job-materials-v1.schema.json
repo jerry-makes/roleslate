@@ -1,0 +1,9 @@
+{
+  "type":"object",
+  "additionalProperties":false,
+  "required":["replacements","rewrites"],
+  "properties":{
+    "replacements":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["remove_bullet_id","add_evidence_id","requirement_quote"],"properties":{"remove_bullet_id":{"type":"string","minLength":1},"add_evidence_id":{"type":"string","minLength":1},"requirement_quote":{"type":"string","minLength":2}}}},
+    "rewrites":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["bullet_id","text"],"properties":{"bullet_id":{"type":"string","minLength":1},"text":{"type":"string","minLength":1}}}}
+  }
+}

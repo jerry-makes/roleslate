@@ -1,0 +1,66 @@
+/* The date field keeps its native value and validity; only the calendar surface changes. */
+/* Replaced text inputs paint the same outline using the field's color scheme. */
+:root { --wb-calendar-glyph: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%221.75%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cstyle%3E%3Aroot%7Bcolor%3A%23626976%7D%40media(prefers-color-scheme%3Adark)%7B%3Aroot%7Bcolor%3A%23bdc6d7%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%223.25%22%20y%3D%225%22%20width%3D%2217.5%22%20height%3D%2216%22%20rx%3D%222.75%22%2F%3E%3Cpath%20d%3D%22M7.75%202.75v4.5m8.5-4.5v4.5M3.5%2010h17M7.75%2014.5h3.5%22%2F%3E%3C%2Fsvg%3E"); }
+body.v3-native :is(input[type=date],input[type=month],input[type=datetime-local],input[data-calendar-kind]) {
+  background-image: var(--wb-calendar-glyph);
+  background-position: right 9px center;
+  background-size: 18px 18px;
+  background-repeat: no-repeat;
+  padding-inline-end: 32px;
+}
+body.v3-native :is(input[type=date],input[type=month],input[type=datetime-local]) {
+  position: relative;
+  background-image: none;
+}
+body.v3-native :is(input[type=date],input[type=month],input[type=datetime-local])::-webkit-calendar-picker-indicator {
+  display: block;
+  position: absolute;
+  inset: 50% 9px auto auto;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  background: currentColor;
+  mask: var(--wb-calendar-glyph) center / contain no-repeat;
+  pointer-events: none;
+}
+body .wb-calendar.ui-popover{
+ box-sizing:border-box;position:fixed;inset:auto;margin:0;overflow:auto;overscroll-behavior:contain;
+ width:min(336px,calc(100vw - 24px));min-width:0;padding:14px 16px 12px;max-height:calc(100dvh - 24px);
+ border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:var(--surface-shadow);
+ font-family:inherit;font-variant-numeric:tabular-nums;
+}
+.wb-calendar *{box-sizing:border-box}
+body .wb-calendar .wb-cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+.wb-cal-head>strong{font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+body .wb-calendar .wb-cal-tabs{display:flex;flex:none;gap:2px;padding:2px;border:1px solid var(--line);border-radius:10px;background:var(--subtle)}
+body .wb-calendar button{margin:0;min-width:0;min-height:30px;width:auto;height:auto;line-height:1.3;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:14px;box-shadow:none;cursor:pointer}
+body .wb-calendar button:not(:disabled):hover{background:var(--subtle);color:var(--ink)}
+body .wb-calendar button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+body .wb-calendar button:disabled{opacity:.45;cursor:default}
+body .wb-calendar .wb-cal-tabs button{padding:2px 8px;min-width:35px}
+body .wb-calendar button:is([aria-pressed=true],[aria-selected=true],.wb-cal-apply),
+body .wb-calendar button:is([aria-pressed=true],[aria-selected=true],.wb-cal-apply):not(:disabled):hover{border-color:var(--selection-border);background:var(--selection-bg);color:var(--selection-text);font-weight:650}
+.wb-cal-period{display:grid;grid-template-columns:32px 1fr 32px;align-items:center;text-align:center;border-top:1px solid var(--line);padding:8px 0}
+body .wb-calendar .wb-cal-period button{border-color:var(--line);padding:0;font-size:20px}
+.wb-cal-period strong{font-size:15px}
+.wb-cal-stage{height:242px;display:grid}
+.wb-cal-grid{display:grid;gap:4px;align-items:stretch}
+body .wb-calendar .wb-cal-grid button{padding:0;min-width:0;min-height:0}
+.wb-cal-year,.wb-cal-month{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,1fr)}
+.wb-cal-day{grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:20px repeat(6,minmax(0,1fr))}
+.wb-cal-week{text-align:center;font-size:12px;color:var(--muted)}
+body .wb-calendar .wb-cal-grid .wb-cal-outside:not([aria-pressed=true]){color:var(--muted);font-size:13px}
+.wb-cal-grid [aria-current=date]{position:relative}
+.wb-cal-grid [aria-current=date]::after{content:"";position:absolute;bottom:2px;left:calc(50% - 1.5px);width:3px;height:3px;border-radius:50%;background:var(--accent)}
+body .wb-calendar .wb-cal-clock{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+body .wb-calendar .wb-cal-clock label{display:block;text-align:start;color:var(--muted);font-size:13px}
+body .wb-calendar .wb-cal-clock select{display:block;width:100%;min-height:32px;margin:3px 0 0;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+body .wb-calendar .wb-cal-foot{display:flex;align-items:center;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+body .wb-calendar .wb-cal-foot button{padding:4px 10px;border-color:var(--line);font-size:13px}
+body .wb-calendar .wb-cal-cancel{margin-inline-start:auto}
+.wb-cal-error{font-size:13px;color:var(--ink)}.wb-cal-error:empty{display:none}
+@media(max-width:480px),(max-height:580px){.wb-cal-stage{height:209px}body .wb-calendar.ui-popover{padding:10px 12px}}
+
+@media(max-height:520px){.wb-cal-stage{height:clamp(128px,calc(100dvh - 260px),195px)}}

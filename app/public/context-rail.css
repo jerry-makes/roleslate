@@ -1,0 +1,42 @@
+body.has-context-rail{background:#f1f7fb}.has-context-rail.context-rail-wide{padding-right:358px}.context-rail-wide .page{width:calc(100% - 48px)}
+#context-rail{box-sizing:border-box;width:330px;max-width:100%;padding:0;color:#183649;background:transparent;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+body>#context-rail{position:fixed;right:18px;top:22px;bottom:18px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;z-index:25;transition:opacity 220ms ease-out,transform 220ms ease-out,clip-path 220ms ease-out,visibility 220ms;opacity:0;transform:translateX(16px);clip-path:inset(0 0 0 100%);visibility:hidden;pointer-events:none}
+body>#context-rail[data-open=true]{opacity:1;transform:none;clip-path:inset(0 0 0 0%);visibility:visible;pointer-events:auto}
+body.has-shell.has-context-rail{transition:padding-right 220ms ease-out}
+body.has-context-rail .page{transition:width 220ms ease-out}
+#context-rail>header{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;padding:0 4px;background:none;border:0;box-shadow:none}#context-rail h2{font-size:17px;margin:0}#context-rail h3{font-size:16px;margin:0;line-height:1.5}
+#context-rail button{font:inherit;padding:8px 11px;min-height:36px;border-radius:10px}#context-rail small{display:block;font-size:12px;color:#557084;margin-top:12px}
+.context-card{padding:18px;margin:0 0 14px;border:1px solid #dce9f3;border-radius:16px;background:linear-gradient(125deg,#fff,var(--surface-secondary));box-shadow:0 4px 14px #244a6b05}
+.context-agent{background:#243e76;border-color:#243e76;color:#fff}.context-agent h3{color:#fff}#context-agent-binding{font-size:13px;color:#e0eafd;white-space:pre-line;margin:9px 0 12px}.context-agent small{color:#d6e4ff}.context-agent #agent-open{background:#99ddc8;color:#153c47;border-color:#99ddc8;width:100%}
+.context-shortcuts{display:grid;gap:8px;margin-top:12px}.context-shortcuts button{text-align:left;background:#ffffff14;border-color:#ffffff55;color:#eef4ff;border-radius:7px}.context-shortcuts button:hover{background:#ffffff15}
+.context-card-title{display:flex;align-items:center;justify-content:space-between;gap:8px}.context-card-title>a{font-size:12px}.context-summary-row{display:flex;flex-direction:column;gap:4px;border-bottom:1px solid #edf1f5;padding:10px 0;text-decoration:none;color:#203e53}.context-summary-row:last-child{border-bottom:0}.context-summary-row strong{font-size:13px;font-weight:600;overflow-wrap:anywhere}.context-summary-row span,.context-empty{font-size:13px;color:#60758b}.context-summary-row:hover{color:#126a82}.context-empty{margin:12px 0}
+.context-note-card{background:#fffef4}#context-note-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.context-note-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;padding:12px;border-radius:10px;background:#fff9d9;margin:12px 0;line-height:1.7}.context-note-switch{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}.context-note-buttons{display:flex;gap:8px}
+#context-rail-launcher{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:0 0 10px;min-height:44px}#context-quick-actions{display:flex;gap:8px;flex-wrap:wrap}#context-rail-launcher:has(>#context-rail-toggle[hidden]):has(>#context-quick-actions:empty){visibility:hidden}
+.pool-page>header .actions>#context-rail-launcher{margin:0 0 0 auto}
+:is(#context-rail-toggle,#opportunity-dialog #agent-open,#career-management-dialog #agent-open).workspace-entry{box-sizing:border-box;height:34px;min-height:34px;display:inline-flex;align-items:center;gap:7px;background:#e7f3f0;border:1px solid #b6d8ce;color:var(--ui-accent);box-shadow:none;font-weight:400}
+:is(#context-rail-toggle,#opportunity-dialog #agent-open,#career-management-dialog #agent-open) .entry-mark{display:grid;place-items:center;background:#243e76;color:#b8deec;border-radius:5px;width:23px;height:23px}:is(#context-rail-toggle,#opportunity-dialog #agent-open,#career-management-dialog #agent-open) .entry-mark svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6}:is(#context-rail-toggle,#opportunity-dialog #agent-open,#career-management-dialog #agent-open) .entry-mark circle{fill:#99ddc8;stroke:none}
+#quick-note-open.note-quick-entry{background:#fff;color:var(--ui-accent);border:1px solid var(--v3-line-strong);box-shadow:none;font-weight:400;padding:6px 9px;white-space:nowrap;border-radius:7px}#quick-note-open.note-quick-entry::before{content:'＋';margin-right:6px;font-size:16px}
+#context-rail #agent-open,#context-quick-actions #agent-open{position:static!important;inset:auto!important;max-width:100%;box-shadow:none;margin:0;font-size:14px;z-index:auto}
+#context-rail #quick-note-open,#context-quick-actions #quick-note-open{font-size:13px;padding:8px 10px;min-height:36px}#context-quick-actions>button{font-size:13px;padding:7px 10px;min-height:34px}
+#context-quick-actions{align-items:center;flex-wrap:nowrap}#context-quick-actions>button{width:auto;flex:none;white-space:nowrap;max-width:100%}
+@media(max-width:760px){#context-quick-actions{flex-wrap:wrap;min-width:0;max-width:100%}#context-rail-launcher{min-width:0;max-width:100%;flex:1 1 100%;justify-content:flex-start}.pool-page>header .actions>#context-rail-launcher{margin:0}}
+#context-rail-dialog{box-sizing:border-box;position:fixed;inset:0 0 0 auto;margin:0;width:358px;max-width:94vw;height:100dvh;max-height:100dvh;border:0;border-left:1px solid #dce6ee;border-radius:16px 0 0 16px;padding:16px 12px;background:#f3f8fc;overflow:auto}#context-rail-dialog::backdrop{background:#15334c48}#context-rail-dialog #context-rail{width:100%}
+#context-rail-dialog{opacity:0;transform:translateX(24px);transition:opacity 220ms ease-out,transform 220ms ease-out,display 220ms allow-discrete,overlay 220ms allow-discrete}
+#context-rail-dialog[open]{opacity:1;transform:none}
+#context-rail-dialog::backdrop{background:#15334c00;transition:background-color 220ms ease-out,display 220ms allow-discrete,overlay 220ms allow-discrete}
+#context-rail-dialog[open]::backdrop{background:#15334c48}
+@starting-style{#context-rail-dialog[open]{opacity:0;transform:translateX(24px)}#context-rail-dialog[open]::backdrop{background:#15334c00}}
+@media(prefers-reduced-motion:reduce){body.has-shell.has-context-rail,body.has-context-rail .page,body>#context-rail,#context-rail-dialog,#context-rail-dialog::backdrop{transition:none!important}}
+#context-rail [hidden],#context-rail-launcher [hidden]{display:none!important}#context-rail button:focus-visible,#context-rail a:focus-visible{outline:3px solid #1e7695;outline-offset:3px}
+@media print{#context-rail,#context-rail-launcher,#context-rail-dialog{display:none!important}body.has-context-rail{padding-right:0!important}}
+/* Separate Agent and note entry controls share dimensions, not behavior. */
+body.has-shell #context-rail-launcher :is(#context-rail-toggle,#quick-note-open).workspace-entry,body.has-shell #floating-note-toolbar #quick-note-open.workspace-entry{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;height:34px;min-height:34px;margin:0;padding:5px 9px;border:1px solid var(--v3-line-strong);border-radius:6px;background:#fff;color:var(--ui-accent);font:13px/1.6 'Microsoft YaHei UI',sans-serif;white-space:nowrap;box-shadow:none}
+body.has-shell #context-rail-launcher #context-rail-toggle.workspace-entry{background:#e7f3f0;border-color:#b6d8ce}
+body.has-shell #context-rail-launcher .workspace-entry>span{display:inline}
+body.has-shell #context-rail-launcher .workspace-entry:hover{background:#f0f5ff;border-color:#91add7}
+body.has-shell #context-rail-launcher #context-rail-toggle[aria-expanded=true]{background:#dfeee8;border-color:#80b4a3}
+body.has-shell #quick-note-open.workspace-entry::before{content:none!important}
+body.has-shell #quick-note-open .unified-note-icon{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;flex:none}
+#context-quick-actions:empty{display:none}
+body.has-shell.context-rail-wide:has(.resume-editor-page){padding-right:260px}
+body.has-shell:has(.resume-editor-page)>#context-rail{width:260px}

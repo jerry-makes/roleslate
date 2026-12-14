@@ -1,0 +1,16 @@
+/* Native details retains keyboard and accessibility semantics in the editor and offline. */
+@supports (interpolate-size:allow-keywords) and selector(details::details-content) {
+  @media (prefers-reduced-motion:no-preference) {
+    html:not([data-reduce-motion=true]) :is(.document-question,.assistant-qa details)::details-content {
+      interpolate-size:allow-keywords;
+      block-size:0;
+      opacity:0;
+      overflow:clip;
+      transition:block-size 200ms ease,opacity 160ms ease,content-visibility 200ms allow-discrete;
+    }
+    html:not([data-reduce-motion=true]) :is(.document-question,.assistant-qa details)[open]::details-content {
+      block-size:auto;
+      opacity:1;
+    }
+  }
+}
