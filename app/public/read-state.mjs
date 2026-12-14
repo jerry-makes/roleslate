@@ -1,0 +1,58 @@
+// Presentation lifecycle only. Domain controllers own requests, errors and data.
+const regions=new WeakMap();
+const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.dataset.reduceMotion==='true';
+function indicator(label){const n=document.createElement('span');n.className='read-indicator';n.role='status';const glyph=document.createElement('span');glyph.className='read-spinner';glyph.setAttribute('aria-hidden','true');const text=document.createElement('span');text.className='visually-hidden';text.textContent=label;n.append(glyph,text);return n;}
+// Inline reads share the regional spinner. Updating textContent removes the entire indicator.
+export function showReadPlaceholder(host, label) {
+  const notice = indicator(label);
+  notice.className = 'inline-read-indicator';
+  if (host.getAttribute('role') === 'status') notice.removeAttribute('role');
+  // A short read should not flash a spinner between two usable states.
+  notice.hidden=true;
+  host.replaceChildren(notice);
+  setTimeout(()=>{if(notice.parentNode===host)notice.hidden=false},140);
+}
+export function beginRegionRead(root,{label='正在读取内容',retain=false}={}){
+ if(!root)return()=>{};regions.get(root)?.();
+ const priorBusy=root.getAttribute('aria-busy'),hadClass=root.classList.contains('read-region'),n=indicator(label);
+ root.classList.add('read-region');root.dataset.regionRead=retain?'refresh':'initial';root.setAttribute('aria-busy','true');root.append(n);
+ let finished=false;const done=()=>{if(finished)return;finished=true;n.remove();if(regions.get(root)!==done)return;regions.delete(root);delete root.dataset.regionRead;if(!hadClass)root.classList.remove('read-region');if(priorBusy===null)root.removeAttribute('aria-busy');else root.setAttribute('aria-busy',priorBusy);};
+ regions.set(root,done);return done;
+}
+let pageFinished=false,timer,pendingMainFocus,timeoutToast,timeoutPending=false;
+function focusMain(){const main=document.querySelector('main');if(!main||main.inert)return;main.tabIndex=-1;main.dataset.skipFocus='true';main.focus({preventScroll:true});main.scrollIntoView({block:'start',behavior:'instant'});main.addEventListener('blur',()=>delete main.dataset.skipFocus,{once:true});}
+// Give the route's read the first connection and store slots. Secondary
+// controls remain live while it loads, and a slow route cannot hold them up.
+export function afterPrimaryRead(start){
+ if(!document.querySelector('main[data-page-read=loading]')){start();return;}
+ const controller=new AbortController(),options={once:true,signal:controller.signal};
+ const release=()=>{
+  if(controller.signal.aborted)return;
+  clearTimeout(deadline);controller.abort();start();
+ };
+ const deadline=setTimeout(release,220);
+ document.addEventListener('page-read-settled',()=>requestAnimationFrame(release),options);
+ addEventListener('pagehide',()=>{clearTimeout(deadline);controller.abort();},options);
+}
+export function settlePageRead(paths){
+ if(paths&&!paths.includes(document.body.dataset.route))return;
+ timeoutPending=false;timeoutToast?.dismiss?.();timeoutToast=null;
+ const main=document.querySelector('main[data-page-read]');if(!main||pageFinished)return;
+ const placeholder=document.getElementById('page-read-indicator'),wasVisible=placeholder&&!placeholder.hidden;
+ pageFinished=true;clearTimeout(timer);main.dataset.pageRead='ready';main.inert=false;main.removeAttribute('aria-hidden');main.removeAttribute('aria-busy');
+ placeholder?.remove();
+ // Fast local reads skip both the placeholder and its reveal transition.
+ if(wasVisible&&!reduced()){main.classList.add('page-read-enter');main.addEventListener('animationend',()=>main.classList.remove('page-read-enter'),{once:true});}
+ document.dispatchEvent(new Event('page-read-settled'));
+ if(pendingMainFocus&&document.activeElement===pendingMainFocus)focusMain();pendingMainFocus=null;
+}
+if(typeof document!=='undefined'){
+ const skip=document.querySelector('[data-skip-main]');skip?.addEventListener('click',event=>{event.preventDefault();if(document.querySelector('main')?.inert){pendingMainFocus=skip;return;}focusMain();});
+ const main=document.querySelector('main[data-page-read=loading]');
+ if(main){
+  // Never leave a page inaccessible after a broken module or indefinitely slow read.
+  timer=setTimeout(()=>{if(pageFinished)return;settlePageRead();timeoutPending=true;void import('./ui-surfaces.mjs').then(({showResultToast})=>{if(!timeoutPending)return;timeoutToast=showResultToast('页面读取时间较长，可重新读取或切换板块。',{error:true,retry:()=>location.reload(),retryLabel:'重新读取'});if(timeoutToast)timeoutToast.dataset.pageReadTimeout='true';});},15000);
+  addEventListener('pagehide',()=>clearTimeout(timer),{once:true});
+  addEventListener('pageshow',event=>{if(event.persisted)settlePageRead();});
+ }
+}

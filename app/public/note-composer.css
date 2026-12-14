@@ -1,0 +1,78 @@
+/* Shared nonmodal creation card: existing note persistence/owners remain authoritative. */
+.drawer-heading #floating-note-toolbar.in-business-dialog{position:static;inset:auto;margin:0 0 0 auto;display:flex;flex:none;padding:0;border:0;box-shadow:none;background:none;gap:5px}.drawer-heading #floating-note-toolbar.in-business-dialog button{width:30px;height:30px;min-height:30px;padding:5px;border:1px solid var(--ui-line);background:white;color:var(--ui-accent);font-size:0;box-shadow:none;border-radius:6px}.drawer-heading #floating-note-toolbar button::before{content:none}.drawer-heading #floating-note-toolbar.in-business-dialog button{display:grid;place-items:center;min-width:30px;max-width:30px;background:white;color:var(--ui-accent)}.drawer-heading #floating-note-toolbar button svg{display:block;width:18px;height:18px;flex:none}
+.note-composer{position:absolute;pointer-events:auto;z-index:10;width:320px;max-width:calc(100vw - 24px);overflow:auto;padding:12px;border:1px solid #d6c88b;border-radius:10px;background:#fffcf1;color:var(--v3-ink);box-shadow:0 8px 28px #243e7624;font:14px/1.6 "Microsoft YaHei UI","Microsoft YaHei",sans-serif}.note-composer[hidden]{display:none!important}.note-composer>header{display:flex;align-items:center;justify-content:space-between;gap:8px;border:0;background:none;padding:0;margin:0}.note-composer h2{font-size:15px;margin:0}.note-composer>header button{font-size:20px;min-height:26px;width:28px;padding:0;background:none;color:#385476;border:0;box-shadow:none}.note-composer form{display:block;padding:0;border:0;box-shadow:none;background:none;border-radius:0;margin:0}.note-composer .note-composer-owner{font-size:13px;color:#53667d;margin:5px 0}.note-composer label{font-size:13px;font-weight:400;display:flex;flex-direction:column;gap:5px;margin:8px 0}.note-composer textarea{width:100%;min-height:78px;max-height:150px;font-size:14px;line-height:1.7;padding:8px;border:1px solid #bcb28a;background:#fffef9;border-radius:6px}.note-composer select{font-size:13px;width:100%;padding:7px;min-height:34px;background:#fffef9}.note-composer .note-icon-picker{display:flex;gap:5px;margin:8px 0}.note-composer .note-icon-picker button{padding:4px;min-height:28px;width:29px;box-shadow:none}.note-composer .note-icon-picker svg{height:19px;width:19px;display:block}.note-composer .note-composer-checks{display:flex;gap:12px;flex-wrap:wrap}.note-composer .note-composer-checks label{display:flex;flex-direction:row;align-items:center;gap:4px;font-size:13px}.note-composer .note-composer-checks input{width:auto;margin:0;accent-color:var(--ui-accent)}.note-composer .actions{display:flex;gap:7px;margin:7px 0 0;align-items:center}.note-composer .actions button{font-size:13px;padding:8px 10px;min-height:34px}.note-composer [role=status]{font-size:13px;line-height:1.6;color:#9b3434;margin:5px 0}.note-composer [role=status]:empty{display:none}.note-composer-docked{position:relative;width:100%;max-width:none;margin:10px 0;box-shadow:none}.note-composing-in-rail #context-notes>.context-note-text,.note-composing-in-rail #context-notes>.context-empty,.note-composing-in-rail #context-notes>.context-note-buttons,.note-composing-in-rail #context-notes>.context-note-switch{display:none}.note-composer svg{width:19px;height:19px}.note-composer form .note-icon-picker button[aria-pressed=true]{border-color:#9d883d;background:#fff0bb}
+
+/* Keep creation controls compact despite the shared shell's large form defaults. */
+body.has-shell .note-composer{padding:10px 12px}
+body.has-shell .note-composer>header{height:27px;min-height:0;margin:0;padding:0;line-height:1.4}
+body.has-shell .note-composer>header h2{font-size:15px;line-height:1.5;margin:0}
+body.has-shell .note-composer textarea{margin:0;min-height:66px;max-height:130px;padding:6px 8px}
+body.has-shell .note-composer label{margin:5px 0;gap:3px;line-height:1.5}
+body.has-shell .note-composer select{min-height:32px;padding:5px 6px}
+body.has-shell .note-composer .note-icon-picker button{min-height:29px;height:29px;padding:4px;border-radius:5px}
+body.has-shell .note-composer .note-composer-checks input{min-height:0;padding:0}
+body.has-shell .note-composer .actions button{min-height:33px;padding:6px 9px}
+body.has-shell .note-composer .actions button[type=submit]{background:var(--ui-accent);color:#fff}
+body.has-shell.note-composing-in-rail #context-note-actions{display:none}
+
+/* Time route note tool: paper, one writing surface, independent switches. */
+body.time-route .note-composer{background:#fff9e8;border:1px solid #e2d39a;border-radius:12px;padding:13px;box-shadow:0 8px 28px #29416b1c;max-width:calc(100vw - 24px)}
+body.time-route .note-composer::before{content:'';position:absolute;top:0;right:0;border-top:13px solid #f2e7bf;border-left:13px solid transparent;pointer-events:none}
+body.time-route .note-composer>header{height:27px;margin-bottom:2px}
+body.time-route .note-composer>header h2{font-size:15px;font-weight:700;letter-spacing:.2px}
+body.time-route .note-composer>header button{margin-right:1px;min-height:27px;width:27px;border-radius:50%;color:#647590}
+body.time-route .note-composer>header button:hover{background:#f0e8cf}
+body.time-route .note-composer .note-composer-owner{display:inline-flex;align-items:center;gap:6px;background:#f4edcf;border-radius:5px;padding:2px 6px;font-size:13px;line-height:1.5;margin:3px 0 7px}
+body.time-route .note-composer .note-composer-owner::before{content:'';width:5px;height:5px;background:#7fa98a;border-radius:50%}
+body.time-route .note-composer-caption{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+body.time-route .note-composer .note-composer-content{margin:0 0 7px}
+body.time-route .note-composer .note-composer-content textarea{background:transparent;border:0;border-bottom:1px solid #dccf9f;border-radius:0;box-shadow:none;min-height:90px;max-height:160px;margin:0;padding:6px 1px 10px;line-height:1.8;resize:vertical}
+body.time-route .note-composer .note-composer-content textarea:focus-visible{outline:0;border-bottom-color:#698ba9;box-shadow:0 1px #698ba9}
+body.time-route .note-composer .note-icon-picker{margin:7px 0 10px;gap:7px;justify-content:flex-start}
+body.time-route .note-composer .note-icon-picker button{width:32px;height:32px;min-height:32px;padding:5px;border:1px solid transparent;border-radius:8px;background:transparent;transition:background .15s,box-shadow .15s}
+body.time-route .note-composer .note-icon-picker button svg{width:21px;height:21px}
+body.time-route .note-composer .note-icon-picker button:hover{background:#efe8cc}
+body.time-route .note-composer .note-icon-picker button[aria-pressed=true]{background:#e1efdc;border-color:#87a87c;box-shadow:0 0 0 2px #b4cfa94d}
+body.time-route .note-composer form>label:not(.note-composer-content){display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;margin:8px 0}
+body.time-route .note-composer select{background-color:#fffcf2;border-color:#e2d8b5;border-radius:6px;font-size:13px;padding:5px 7px;min-height:32px}
+body.time-route .note-composer .note-composer-checks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 4px}
+body.time-route .note-composer .note-composer-checks label{display:flex;flex-direction:row;gap:6px;font-size:13px;white-space:nowrap;margin:0}
+body.time-route .note-composer .note-composer-checks input{appearance:none!important;width:29px;height:17px;min-height:17px;flex:none;border:1px solid #a6b2bd;border-radius:20px;background:#d7dfe4;padding:0;position:relative;cursor:pointer;margin:0;transition:background .15s}
+body.time-route .note-composer .note-composer-checks input::after{content:'';position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:white;box-shadow:0 1px 2px #20344e30;transition:transform .15s}
+body.time-route .note-composer .note-composer-checks input:checked{background:var(--ui-accent);border-color:var(--ui-accent)}
+body.time-route .note-composer .note-composer-checks input:checked::after{transform:translateX(12px)}
+body.time-route .note-composer .actions{margin-top:12px;gap:8px;justify-content:flex-end}
+body.time-route .note-composer .actions button{min-height:33px;font-size:13px;margin:0}
+body.time-route .note-composer .actions button.secondary{border:1px solid var(--v3-line-strong);background:#fff;color:#62738b;border-radius:7px}
+body.time-route .note-composer .actions button[type=submit]{background:var(--ui-accent);border:0;border-radius:7px;color:white;padding:7px 12px}
+body.time-route.note-composing-in-rail #context-notes{background:none;border:0;padding:0}
+body.time-route.note-composing-in-rail #context-notes>h3{display:none}
+body.time-route .floating-note{background:#fff9e8;border-color:#dece99;border-radius:11px;box-shadow:0 7px 22px #243e761c}
+body.time-route .floating-note.expanded .floating-note-body textarea{background:transparent;border:0;border-bottom:1px solid #ded2ac;border-radius:0;line-height:1.8;font-size:14px;font-weight:400;color:var(--v3-ink)}
+body.time-route .floating-note .floating-note-body .actions button{background:#fff;color:var(--ui-accent);border:1px solid var(--v3-line-strong);font-weight:500;min-height:29px;font-size:13px;border-radius:7px}
+body.time-route .floating-note .floating-note-handle>button{border:1px solid var(--v3-line-strong);background:#fff;color:var(--ui-muted);min-height:29px;border-radius:6px}
+body.time-route .floating-note .floating-note-handle>button:first-child{width:35px;height:35px;min-height:35px;padding:7px;background:#f5edcf;border:0}
+body.time-route .floating-note .floating-note-handle .note-position-pin[aria-pressed=true],body.time-route .floating-note .floating-note-handle .note-pin[aria-pressed=true]{background:#e2eacf;color:#42613d}
+@media(max-width:370px){body.time-route .note-composer{padding:11px}body.time-route .note-composer form>label:not(.note-composer-content){display:flex;align-items:stretch;gap:3px}body.time-route .note-composer .note-composer-checks{gap:5px}body.time-route .note-composer .note-icon-picker{gap:5px}}
+@media(prefers-reduced-motion:reduce){body.time-route .note-composer *,body.time-route .note-composer *::after{transition:none!important}}
+
+/* All five icon surfaces share the same optical grid, including legacy notes. */
+body.has-shell .note-composer>header{height:auto;min-height:32px}
+body.has-shell .note-composer>header h2{margin-right:auto}
+body.has-shell .note-composer>header>button.note-visibility-toggle{display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;width:32px;height:32px;min-height:32px;padding:5px;margin:0;border:1px solid #9eafd0;border-radius:6px;background:#fffef8;color:var(--ui-accent);font-size:0}
+body.has-shell .note-composer>header>button.note-visibility-toggle svg{display:block;width:19px;height:19px}
+body.has-shell .note-composer>header>button.note-visibility-toggle:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
+body.has-shell .note-icon-picker button.note-symbol,body.has-shell .floating-note .floating-note-handle>button.note-symbol{display:grid;place-items:center;flex:none;box-sizing:border-box;width:40px;height:40px;min-height:40px;padding:0;margin:0;border:1px solid transparent;border-radius:10px;background:transparent;box-shadow:none;transition:background-color .15s,border-color .15s,transform .12s}
+body.has-shell .note-icon-picker button.note-symbol svg,body.has-shell .floating-note .floating-note-handle>button.note-symbol svg{display:block;width:24px;height:24px;margin:0;flex:none}
+body.has-shell .note-icon-picker button.note-symbol:hover:not(:disabled),body.has-shell .floating-note .floating-note-handle>button.note-symbol:hover:not(:disabled){background:#f2eacb;border-color:#e1d2a2}
+body.has-shell .note-icon-picker button.note-symbol[aria-pressed=true]{background:#e1eee7;border-color:#729d88;box-shadow:none;outline:none}
+body.has-shell .note-icon-picker button.note-symbol[aria-pressed=true]:hover:not(:disabled){background:#d5e8dd;border-color:#55876c}
+body.has-shell .note-icon-picker button.note-symbol:focus-visible,body.has-shell .floating-note .floating-note-handle>button.note-symbol:focus-visible{outline:2px solid var(--ui-accent);outline-offset:3px}
+body.has-shell .note-icon-picker button.note-symbol:disabled,body.has-shell .floating-note .floating-note-handle>button.note-symbol:disabled{opacity:.4;cursor:not-allowed;transform:none;background:transparent;border-color:transparent}
+body.has-shell .note-composer .note-icon-picker{gap:4px;justify-content:space-between;align-items:center}
+body.has-shell .note-composer .note-icon-picker button.note-symbol{width:38px;height:38px;min-height:38px}
+body.has-shell .note-composer select{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){body.has-shell .note-composer .note-icon-picker button.note-symbol{width:36px;height:36px;min-height:36px}}
+@media(prefers-reduced-motion:reduce){body.has-shell .note-icon-picker button.note-symbol,body.has-shell .floating-note .floating-note-handle>button.note-symbol{transition:none}}
+.note-composer>header :is(button.note-visibility-toggle,button.note-composer-close){box-sizing:border-box!important;display:inline-flex;align-items:center!important;justify-content:center!important;flex:none!important;width:32px;min-width:32px;height:32px;min-height:32px;padding:0;margin:0;border:1px solid var(--v3-line-strong);border-radius:6px;background:#fff;color:var(--ui-accent);font:22px/1 sans-serif}
+.note-composer>header button.note-visibility-toggle svg{width:18px;height:18px;flex:none}

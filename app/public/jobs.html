@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>发现岗位</title><link rel="stylesheet" href="/styles.css"><script type="module" src="/jobs-client.mjs"></script></head>
+<body><main class="page profile-page"><header><p class="eyebrow">发现岗位</p><h1>找一个真实岗位，再判断是否投入</h1>
+<nav class="actions"><a href="/profile">我的经历</a><a href="/roles">探索方向</a><a href="/profile#profile-job">我的岗位</a></nav></header>
+<section id="jobs-beta" class="beta-access" hidden><h2>受邀测试访问</h2><form id="jobs-beta-form"><label for="jobs-code">测试访问码</label><input id="jobs-code" type="password" required autocomplete="off"><button>进入测试</button></form></section>
+<p id="jobs-status" class="status" role="status" aria-live="polite"></p>
+<div id="jobs-app" hidden>
+<p><a class="workbench-text-link" href="/job-search">搜索岗位与个人适配初筛</a></p>
+<p><a class="workbench-text-link" href="/opportunities">岗位池 / 从岗位链接读取</a></p>
+<p id="jobs-direction" hidden></p><p id="jobs-source" class="hint"></p>
+<form id="jobs-search"><label for="jobs-query">岗位关键词</label><input id="jobs-query" required maxlength="200" placeholder="例如：嵌入式开发">
+<label for="jobs-location">地点（可选填）</label><input id="jobs-location" maxlength="120"><button id="jobs-search-button">查找岗位</button></form>
+<div class="actions"><button id="jobs-refresh" type="button" class="secondary">刷新岗位</button></div>
+<section class="workspace-section"><h2>已有具体岗位？</h2><form id="jobs-url-form"><label for="jobs-url">公开岗位链接</label><input id="jobs-url" type="url" required placeholder="https://…"><button>读取岗位描述</button></form>
+<button id="jobs-paste" type="button" class="secondary">直接粘贴 JD</button></section>
+<section id="jobs-preview" class="workspace-section" hidden><h2>确认岗位描述</h2><p id="jobs-preview-source" class="profile-source-text"></p>
+<p id="jobs-preview-notice" class="hint"></p><form id="jobs-confirm-form"><label for="jobs-title">岗位名称（可选填）</label><input id="jobs-title" maxlength="200"><label for="jobs-company">公司（可选填）</label><input id="jobs-company" maxlength="200"><label for="jobs-jd">岗位描述（可编辑）</label><textarea id="jobs-jd" required maxlength="100000" rows="12"></textarea>
+<div class="actions"><button>确认这份岗位描述</button><button id="jobs-preview-close" type="button" class="secondary">暂不使用</button></div></form></section>
+<section class="workspace-section"><h2 id="jobs-count">已发现 0 个岗位</h2><p id="jobs-results-context" class="hint"></p>
+<div class="actions"><label>地区<select id="jobs-filter-region"><option value="">全部</option></select></label><label>来源<select id="jobs-filter-source"><option value="">全部</option></select></label><label id="jobs-type-filter" hidden>岗位类型<select id="jobs-filter-type"><option value="">全部</option></select></label></div>
+<p id="jobs-source-status" class="hint"></p><div id="jobs-results"></div><button id="jobs-more" type="button" class="secondary" hidden>加载更多</button></section>
+<section class="workspace-section"><h2 id="jobs-saved-heading">已保存岗位机会</h2><div id="jobs-saved"></div></section>
+</div></main></body></html>

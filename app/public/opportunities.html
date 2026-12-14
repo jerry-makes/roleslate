@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>岗位池 · 求职工作台</title><link rel="stylesheet" href="/styles.css"><script type="module" src="/opportunities-client.mjs"></script></head>
+<body><main class="page profile-page pool-page pool-b-page"><header hidden><div class="pool-title-row"><h1>岗位池</h1><p id="pool-total" class="hint">读取本地岗位…</p></div><div class="actions"><button id="pool-add" type="button" class="secondary">新增岗位</button><button id="discovery-refresh" type="button" class="secondary" disabled>获取岗位</button></div></header>
+<section id="opportunity-beta" class="beta-access" hidden><h2>受邀测试访问</h2><form id="opportunity-beta-form"><label for="opportunity-code">测试访问码</label><input id="opportunity-code" type="password" required autocomplete="off"><button>进入测试</button></form></section>
+<p id="opportunity-status" class="status" role="status" aria-live="polite"><span class="inline-read-indicator"><span class="read-spinner" aria-hidden="true"></span><span class="visually-hidden">正在读取岗位…</span></span></p>
+<div id="opportunity-app" hidden>
+<p id="discovery-feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+<button id="discovery-stop" type="button" class="secondary" hidden>停止获取</button>
+<nav class="pool-metric-filters" aria-label="按岗位池指标筛选">
+<button type="button" data-pool-metric="company" aria-controls="opportunity-list" aria-pressed="false" title="查看公司及其岗位"><span>公司数量</span><strong id="pool-company-count">−</strong></button>
+<button type="button" data-pool-metric="all" aria-pressed="true"><span>全部岗位</span><strong>−</strong></button>
+<button type="button" data-pool-metric="deadline" aria-pressed="false" title="只统计有截止日期的岗位"><span>7 天内截止岗位</span><strong>−</strong></button>
+<button type="button" data-pool-metric="recent" aria-pressed="false" title="按首次入池时间统计"><span>近 24 小时新增</span><strong>−</strong></button>
+<button type="button" data-pool-metric="announcements" aria-controls="opportunity-list" aria-pressed="false"><span>招聘公告</span><strong>−</strong></button>
+</nav>
+<p id="pool-count-scope" class="hint">当前筛选范围</p>
+<section id="pool-discovery-panel" class="pool-collection-popover" popover role="dialog" aria-label="采集设置">
+<form id="discovery-preferences">
+<label for="discovery-max-jobs">每轮新增岗位上限</label>
+<input id="discovery-max-jobs" type="number" min="1" step="1" inputmode="numeric" placeholder="不设上限" aria-describedby="discovery-max-jobs-help" autofocus>
+<p id="discovery-max-jobs-help">留空不限。只计去重后新入库的岗位。</p>
+<div class="actions"><button id="discovery-cancel" type="button" class="secondary">关闭</button></div></form>
+</section>
+<details id="pool-import-panel" class="pool-tools"><summary>导入或新增岗位</summary>
+<section id="source-entry" class="workspace-section"><h2>从岗位链接读取</h2><form id="source-inspect"><label for="source-url">公开岗位链接</label><input id="source-url" type="url" required maxlength="2000"><button>读取岗位</button></form>
+<section id="source-preview" hidden><h3>岗位预览</h3><form id="source-save">
+<label for="source-title">岗位名称</label><input id="source-title" required maxlength="200">
+<label for="source-company">公司</label><input id="source-company" required maxlength="200">
+<label for="source-location">地点</label><input id="source-location" maxlength="200">
+<p id="source-info"></p><blockquote id="source-body" class="profile-source-text"></blockquote><button>保存岗位</button></form></section>
+<p id="source-diagnostics" role="status" hidden></p>
+<div class="pool-import-fallback"><span>无法读取？</span><button id="source-manual" type="button" class="secondary">手动粘贴岗位描述</button></div></section>
+<details class="workspace-section"><summary>新增岗位机会</summary><form id="opportunity-create">
+<label for="opportunity-title">岗位名称</label><input id="opportunity-title" required maxlength="200">
+<label for="opportunity-company">公司</label><input id="opportunity-company" maxlength="200">
+<label for="opportunity-location">地点</label><input id="opportunity-location" maxlength="200">
+<label for="opportunity-salary">薪资</label><input id="opportunity-salary" maxlength="200">
+<label for="opportunity-education">学历要求</label><input id="opportunity-education" maxlength="200">
+<label for="opportunity-experience">工作经验</label><input id="opportunity-experience" maxlength="200">
+<label for="opportunity-type">招聘类型</label><input id="opportunity-type" maxlength="100">
+<label for="opportunity-source-name">来源名称</label><input id="opportunity-source-name" maxlength="200" placeholder="例如：企业官网、校招公告、招聘平台">
+<label for="opportunity-url">来源链接</label><input id="opportunity-url" type="url" maxlength="2000">
+<label for="opportunity-external-id">原始岗位 ID</label><input id="opportunity-external-id" maxlength="200">
+<label for="opportunity-published">发布时间</label><input id="opportunity-published" type="date">
+<label for="opportunity-description">职责描述 / 完整 JD</label><textarea id="opportunity-description" maxlength="50000" rows="6"></textarea>
+<label for="opportunity-requirements">要求描述</label><textarea id="opportunity-requirements" maxlength="50000" rows="4"></textarea>
+<button type="submit">保存岗位机会</button></form></details></details>
+<section class="workspace-section pool-search"><h2>搜索与筛选</h2><form id="pool-query">
+<label for="pool-q">岗位、公司、地点或标签</label><input id="pool-q" name="q" type="search" maxlength="200" placeholder="搜索本地岗位，如：产品运营 / 公司名称">
+<div class="pool-fields">
+<label>城市<select id="pool-city" name="city"><option value="">全部城市</option></select></label>
+<label>招聘类型<select id="pool-recruitmentType" name="recruitmentType"><option value="all">全部招聘类型</option><option value="campus">校招</option><option value="internship">实习</option><option value="social">社招</option><option value="unknown">尚未说明</option></select></label>
+<label>来源<select id="pool-source" name="source"><option value="">全部来源</option></select></label>
+<label>排序<select id="pool-sort" name="sort"><option value="recommended">按求职偏好</option><option value="discoveredDesc">最近发现</option><option value="publishedDesc">最近发布</option><option value="updatedDesc">最近同步更新</option><option value="discoveredAsc">最早发现</option><option value="publishedAsc">最早发布</option><option value="titleAZ">岗位名称 A–Z</option></select></label>
+</div><details id="pool-more-filters"><summary>更多筛选</summary><div class="pool-advanced-panel"><div class="pool-fields">
+<label>招聘状态<select id="pool-recruitmentStatus" name="recruitmentStatus"><option value="all">默认</option><option value="unknown">待核实</option><option value="active">在招</option><option value="expired">已过期</option><option value="closed">已关闭</option><option value="paused">暂停招聘</option></select></label>
+<label>我的关注<select id="pool-userState" name="userState"><option value="all">全部</option><option value="unfollowed">未关注</option><option value="saved">收藏</option><option value="my_jobs">我的岗位</option></select></label>
+<label hidden>历史状态<select id="pool-status" name="status"><option value="active">不含已忽略</option><option value="all">全部</option><option value="discovered">已发现</option><option value="saved">已保存</option><option value="ignored">已忽略</option><option value="converted">已进入工作区</option></select></label>
+<label hidden>原地点筛选<select id="pool-location" name="location"><option value="">全部地点</option></select></label>
+<label>个人条件与偏好<select id="pool-personalFit" name="personalFit"><option value="all">全部岗位</option><option value="aligned">有相关偏好或条件线索</option><option value="review">有条件需要核对</option><option value="unknown">个人匹配信息不足</option></select></label>
+<label>新发现<select id="pool-newOnly" name="newOnly"><option value="any">全部岗位</option><option value="yes">近24小时发现</option></select></label>
+<label>公司<select id="pool-company" name="company"><option value="">全部公司</option></select></label>
+<label>行动计划<select id="pool-hasPlan" name="hasPlan"><option value="any">不限</option><option value="yes">有计划</option><option value="no">无计划</option></select></label>
+<label>我的标签（多选，匹配任一）<select id="pool-tag" name="tag" multiple size="3"></select><small id="pool-tags-empty" hidden>暂无标签，可在岗位详情中添加。</small></label>
+<label>发布时间<select id="pool-publishedWithin" name="publishedWithin"><option value="any">不限</option><option value="24h">近24小时</option><option value="3">最近 3 天</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option><option value="older">30 天前</option><option value="unknown">未知</option></select></label>
+<label>发现时间<select id="pool-discoveredWithin" name="discoveredWithin"><option value="any">不限</option><option value="24h">近24小时</option><option value="3">最近 3 天</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option><option value="older">30 天前</option></select></label>
+<label>每页<select id="pool-pageSize" name="pageSize"><option value="20">20 条</option><option value="50">50 条</option><option value="100">100 条</option></select></label>
+</div><div class="actions"><button type="button" id="pool-advanced-reset" class="secondary">重置更多条件</button><button type="button" id="pool-advanced-cancel" class="secondary">取消</button><button type="button" id="pool-advanced-apply" class="secondary">应用筛选</button></div></div></details><div class="actions pool-search-actions"><button class="secondary" type="submit">搜索 / 筛选</button><button id="pool-clear" class="secondary" type="button">清空筛选</button></div><div id="pool-filter-chips" aria-label="当前筛选条件"></div></form>
+<form id="pool-announcement-query" aria-label="搜索招聘公告" hidden>
+<input id="pool-announcement-q" type="search" maxlength="200" aria-label="搜索公告标题" placeholder="搜索公告标题">
+<select id="pool-announcement-source" aria-label="公告来源"><option value="">全部来源</option></select>
+<button type="submit" class="secondary">搜索</button>
+<button id="pool-announcement-clear" type="button" class="secondary">清空筛选</button>
+</form></section>
+<section id="pool-results" class="workspace-section"><div class="pool-results-heading"><div><h2 id="opportunity-count">0 个岗位机会</h2><p id="pool-result-info" role="status" aria-live="polite"></p></div><div class="actions"><button id="pool-compare" type="button" disabled>比较岗位</button><span id="compare-count">已选 0 / 4</span><button id="compare-clear" class="secondary" type="button">清空选择</button></div></div><div id="opportunity-list"></div>
+<nav class="actions" aria-label="岗位池分页"><button id="pool-previous" class="secondary" type="button">上一页</button><span id="pool-page-info"></span><button id="pool-next" class="secondary" type="button">下一页</button></nav></section>
+<section id="job-comparison" class="workspace-section" hidden><h2>岗位事实比较</h2><button id="compare-close" class="secondary" type="button">关闭比较</button><div class="job-comparison-scroll" tabindex="0" aria-label="岗位比较表"><table id="comparison-table"></table></div></section>
+<dialog id="opportunity-dialog" class="opportunity-dialog" aria-labelledby="opportunity-detail-title" data-note-context="opportunity"><div class="opportunity-dialog-heading"><strong>岗位详情</strong><button id="opportunity-back" type="button" class="secondary">关闭岗位详情</button></div><p id="opportunity-dialog-status" role="status"></p><div class="opportunity-dialog-scroll"><section id="opportunity-detail" class="workspace-section" hidden>
+<h2 id="opportunity-detail-title"></h2><p id="opportunity-detail-info"></p><p id="opportunity-detail-source"></p>
+<dl id="opportunity-facts" class="pool-detail-facts"></dl><div id="opportunity-detail-actions" class="actions"></div>
+<section id="opportunity-risk-section" class="pool-risk-detail" aria-labelledby="opportunity-risk-heading" hidden><h3 id="opportunity-risk-heading">疑似风险岗位</h3><div id="opportunity-risk"></div></section>
+<section><h3>岗位职责</h3><p id="opportunity-detail-description" class="pool-job-text"></p><h3>任职要求</h3><p id="opportunity-detail-requirements" class="pool-job-text"></p></section>
+<details id="opportunity-pending-risk" hidden><summary>来源新内容的风险提示（尚未采用）</summary><div id="opportunity-pending-risk-content"></div></details>
+</section></div></dialog>
+</div></main></body></html>

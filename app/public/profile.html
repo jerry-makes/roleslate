@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>我的经历 · 求职事实档案</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/profile-client.mjs"></script>
+</head>
+<body>
+<main class="page profile-page">
+  <header>
+    <p class="eyebrow">我的经历</p>
+    <h1>把真实经历留给下一份岗位</h1>
+    <a href="/">返回单次简历分析</a>
+    <a href="/roles">探索方向</a>
+    <a href="/jobs">发现岗位</a>
+    <a href="#profile-job">我的岗位</a>
+  </header>
+
+  <section id="profile-beta" class="beta-access" hidden>
+    <h2>受邀测试访问</h2>
+    <form id="profile-beta-form">
+      <label for="profile-beta-code">测试访问码</label>
+      <input id="profile-beta-code" type="password" autocomplete="off" required>
+      <button>进入测试</button>
+    </form>
+    <p id="profile-beta-status" class="status" role="status"></p>
+  </section>
+
+  <div id="profile-app" hidden>
+    <p id="profile-status" class="status" role="status" aria-live="polite"></p>
+    <button id="profile-task-retry" type="button" class="secondary" hidden>重试未完成的操作</button>
+    <section id="profile-import" class="workspace-section" hidden>
+      <h2>建立我的经历</h2>
+      <div class="profile-start-grid">
+      <section class="input-card">
+      <h3>导入简历</h3>
+      <p>粘贴简历，或选择可复制文字的 PDF。扫描件暂不支持。</p>
+      <input id="profile-pdf" type="file" accept=".pdf,application/pdf" aria-label="上传文本型 PDF 简历">
+      <label for="profile-resume">简历原始文字</label>
+      <textarea id="profile-resume" rows="8" placeholder="请检查并修改要导入的文字"></textarea>
+      <label class="radio-option"><input id="profile-confirm-source" type="checkbox">我已检查这份简历原文</label>
+      <aside class="notice"><h3>提交前请了解</h3>
+        <p>简历、职位描述和补充事实会发送给第三方 AI 服务。本机将保存求职事实档案；第三方服务可能按自身规则处理数据。请移除无关的电话、邮箱、住址、身份证号等信息。</p>
+      </aside>
+      <button id="profile-import-submit" type="button">整理经历</button>
+      </section>
+      <section class="input-card manual-start">
+      <h3>从一段经历开始</h3>
+      <label for="profile-manual-title">经历名称</label>
+      <input id="profile-manual-title" placeholder="经历名称，例如课程项目">
+      <button id="profile-start-manual" type="button" class="secondary">先手动新增经历</button>
+      </section>
+      </div>
+    </section>
+
+    <section id="profile-dashboard" hidden>
+      <div class="profile-heading">
+        <div><h2>我的经历</h2><p id="profile-count" class="hint"></p></div>
+        <div><button id="profile-show-all" type="button" class="secondary">查看全部经历</button>
+          <button id="profile-delete" type="button" class="profile-delete-action secondary danger">删除档案</button></div>
+      </div>
+      <div id="profile-summary-grid" class="summary-grid" aria-label="经历概览"></div>
+      <div id="profile-experiences"></div>
+      <section id="profile-exceptions" class="workspace-section">
+        <h3>需要确认</h3><div id="profile-pending"></div>
+      </section>
+      <section class="workspace-section">
+        <details id="profile-add-experience"><summary>新增经历</summary>
+          <form id="profile-experience-form">
+            <label for="profile-experience-title">经历名称</label>
+            <input id="profile-experience-title" required>
+            <label for="profile-experience-kind">类型</label>
+            <select id="profile-experience-kind"><option value="project">项目</option><option value="internship">实习</option><option value="work">工作</option><option value="education">教育</option><option value="organization">组织</option><option value="campus">校园</option><option value="other">其他</option></select>
+            <button>保存经历</button>
+            <p id="profile-experience-status" class="status" role="status"></p>
+          </form>
+        </details>
+        <details><summary>技能与工具声明</summary>
+          <form id="profile-skill-form"><label for="profile-skill-name">技能或工具</label>
+            <input id="profile-skill-name" required>
+            <label for="profile-skill-evidence">关联经历事实（可选填）</label>
+            <select id="profile-skill-evidence"><option value="">独立声明</option></select>
+            <button>保存声明</button></form>
+          <ul id="profile-skills"></ul>
+        </details>
+      </section>
+      <section id="profile-detail" class="workspace-section" hidden>
+        <button id="profile-close-detail" type="button" class="secondary" hidden>返回经历列表</button>
+        <h3 id="profile-detail-title"></h3>
+        <div id="profile-experience-metadata"></div>
+        <p id="profile-detail-status" class="status" role="status"></p>
+        <details open><summary>事实与来源</summary><div id="profile-facts"></div></details>
+        <form id="profile-add-fact-form"><label for="profile-new-fact">补充真实经历</label>
+          <textarea id="profile-new-fact" rows="3" required></textarea><button>保存事实</button></form>
+        <details id="experience-resume-use"><summary>简历使用</summary><div id="experience-resume-controls"></div></details>
+        <div class="drawer-danger-zone"><button id="profile-delete-experience" type="button" class="profile-delete-action secondary danger">删除经历</button></div>
+      </section>
+    </section>
+    <section id="profile-personal-page" hidden>
+      <p><a class="primary-link" href="/resume">制作通用简历</a></p>
+      <section class="workspace-section personal-data-section">
+        <h3>个人资料</h3>
+        <details><summary>简历个人信息</summary><div id="profile-personal-information"></div>
+          <p id="profile-personal-status" class="status" role="status" aria-live="polite"></p></details>
+        <details><summary>证书与荣誉</summary><div id="profile-certificates"></div></details>
+        <details id="profile-resume-source"><summary>当前简历来源</summary>
+          <pre id="profile-current-resume" class="profile-source-text"></pre>
+          <label for="profile-replace-pdf">更换简历（文本型 PDF 或粘贴文字）</label>
+          <input id="profile-replace-pdf" type="file" accept=".pdf,application/pdf">
+          <textarea id="profile-replace-text" rows="7" placeholder="检查并编辑新简历文字"></textarea>
+          <label class="radio-option"><input id="profile-confirm-replacement" type="checkbox">我已检查新简历原文</label>
+          <div><button id="profile-replace-resume" type="button">更换简历</button>
+            <button id="profile-delete-resume" type="button" class="secondary">删除当前简历</button></div>
+        </details>
+      </section>
+      <section class="workspace-section profile-data-section">
+        <h3>数据与档案</h3>
+        <details><summary>档案数据管理</summary>
+          <p>档案仅保存在当前本机；导出文件需由你自己妥善保管。没有自动云备份。</p>
+          <button id="profile-export" type="button" class="secondary">导出档案</button>
+          <label for="profile-restore">从导出文件恢复</label>
+          <input id="profile-restore" type="file" accept="application/json,.json">
+        </details>
+      </section>
+    </section>
+
+    <section id="profile-job" class="workspace-section" hidden>
+      <h2 class="job-list-heading">我的岗位</h2><div id="profile-workspaces"></div>
+      <details id="profile-job-editor"><summary>添加一个岗位</summary>
+      <h3 id="profile-job-heading">判断新岗位</h3>
+      <section id="profile-application" class="profile-summary" hidden><strong>申请进展</strong><p id="profile-application-summary"></p><button id="profile-application-start" type="button" class="secondary">开始这次申请</button><a class="workbench-text-link" id="profile-application-link" hidden>查看申请进展</a></section>
+      <label for="profile-job-title">岗位名称（自己填写）</label><input id="profile-job-title" placeholder="未命名岗位">
+      <label for="profile-job-company">公司（可选填）</label><input id="profile-job-company">
+      <button id="profile-job-save-metadata" type="button" class="secondary">保存岗位信息</button>
+      <form id="profile-job-form"><label for="profile-jd">职位描述</label>
+        <textarea id="profile-jd" rows="8" required placeholder="粘贴当前想投递的具体 JD"></textarea>
+        <button>分析这份岗位</button></form>
+      <p id="profile-job-status" class="status" role="status"></p>
+      </details>
+      <div id="profile-job-result" hidden>
+        <label for="profile-switch-job">切换岗位</label><select id="profile-switch-job"></select>
+        <div id="profile-current-job" class="profile-summary" hidden>
+          <strong>本次岗位分析</strong>
+          <details><summary>查看职位描述</summary><pre id="profile-current-jd" class="profile-source-text"></pre></details>
+        </div>
+        <div id="profile-job-stale" class="notice" hidden>
+          <strong>档案已保存，当前岗位判断仍基于旧事实，需要更新。</strong>
+          <button id="profile-job-refresh" type="button">更新当前判断</button>
+        </div>
+        <h3 id="profile-advice"></h3>
+        <p>下一步：<span id="profile-next-action"></span></p>
+        <button id="profile-primary-action" type="button" hidden>补充关键信息</button>
+        <a id="profile-prepare-link" class="profile-prepare-link" href="/preparation">编辑简历</a>
+        <div id="profile-reasons"></div>
+        <details><summary>查看资格与判断状态</summary>
+          <p>申请资格：<span id="profile-eligibility"></span></p>
+          <p>判断信息：<span id="profile-sufficiency"></span></p>
+        </details>
+        <div id="profile-other-unresolved"></div>
+        <section id="profile-followups" class="workspace-section"><h4>补充关键信息</h4>
+          <div id="profile-followup-list"></div></section>
+        <section id="profile-save-answer" class="workspace-section" hidden>
+          <h4>把新事实留在我的经历</h4>
+          <div id="profile-applied-answers"></div>
+        </section>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

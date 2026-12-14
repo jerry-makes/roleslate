@@ -1,0 +1,153 @@
+/* Scoped pool feedback and the selected A header placement. Existing control paint remains authoritative. */
+body[data-route="/opportunities"] #opportunity-status{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.pool-waiting-notice{position:fixed;inset:auto;left:var(--notice-x,50%);top:var(--notice-y,50%);transform:translate(-50%,-50%);box-sizing:border-box;min-width:min(260px,var(--notice-max-width,calc(100vw - 32px)));max-width:min(440px,var(--notice-max-width,calc(100vw - 32px)));width:max-content;margin:0;padding:15px 20px;display:none;align-items:center;justify-content:center;gap:10px;border:1px solid #d6c9e4;border-radius:10px;background:#faf7ff;color:#453559;box-shadow:0 6px 22px #36264318;font-size:14px;line-height:1.6;overflow-wrap:anywhere;pointer-events:none}
+.pool-waiting-notice:popover-open{display:flex}.pool-waiting-notice::backdrop{background:transparent;pointer-events:none}.pool-waiting-notice.is-error{pointer-events:auto;border-color:#d8a7af;background:#fff7f8;color:#8a3748}.pool-waiting-notice>button{flex:none;min-width:28px;min-height:28px;padding:0 5px}.pool-waiting-spinner{flex:none;width:14px;height:14px;border:2px solid #d8cbe7;border-top-color:#73589a;border-radius:50%;animation:pool-notice-spin .8s linear infinite}@keyframes pool-notice-spin{to{rotate:360deg}}
+#opportunity-import-dialog .pool-entry-field>label{font-size:13px}#opportunity-import-dialog .pool-entry-grid{gap:16px 18px}#opportunity-import-dialog #opportunity-title:required{border-color:#b8a7cb}
+#pool-ai-match{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px}#pool-ai-match svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+body[data-route="/opportunities"] #opportunity-dialog .opportunity-dialog-heading{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:14px 18px;border-bottom:1px solid var(--line)}
+body[data-route="/opportunities"] #opportunity-dialog .opportunity-dialog-heading>strong{flex:1;min-width:82px}body[data-route="/opportunities"] #opportunity-dialog [data-agent-slot]{display:flex;align-items:center}
+body[data-route="/opportunities"] #opportunity-dialog :is(#agent-open,.dialog-note-entry){box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;min-height:34px;padding:6px 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--selection-text);font-size:13px;line-height:1.4;white-space:nowrap}
+body[data-route="/opportunities"] #opportunity-dialog :is(#agent-open,.dialog-note-entry) svg{display:block;flex:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+body[data-route="/opportunities"] #opportunity-dialog #floating-note-toolbar{position:static;display:flex;align-items:center;gap:0;margin:0;padding:0;background:none;border:0;box-shadow:none;width:auto;height:auto}
+body[data-route="/opportunities"] #opportunity-dialog #opportunity-back{flex:none;width:32px;height:32px;min-height:32px;padding:6px;display:inline-flex;align-items:center;justify-content:center}
+body[data-route="/opportunities"] #opportunity-dialog .pool-detail-footer{flex:none;padding:12px 18px;border-top:1px solid var(--line)}
+body[data-route="/opportunities"] #opportunity-detail-actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px;margin:0}
+body[data-route="/opportunities"] #opportunity-detail-actions :is(button,.pool-my-jobs-link){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;margin:0;padding:6px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:#453559;font-size:13px;line-height:1.4;white-space:nowrap}
+:where(:root[data-color-mode=dark]) body[data-route="/opportunities"] #opportunity-detail-actions :is(button,.pool-my-jobs-link){color:var(--ink)}
+body[data-route="/opportunities"] #opportunity-detail-actions .pool-joined{display:flex;align-items:center;gap:8px;margin:0}body[data-route="/opportunities"] #opportunity-detail-actions .pool-my-jobs-link{width:34px;padding:6px}
+@media(max-width:760px){body[data-route="/opportunities"] #workspace-topbar .local-nav,body[data-route="/roles"] #workspace-topbar .local-nav,body[data-route="/crawler"] #workspace-topbar .local-nav{display:flex!important;flex:none;margin-left:auto;width:34px;min-width:34px;overflow:visible}body[data-route] #workspace-topbar .local-nav:has([data-source-navigation])>.local-item:not([data-source-navigation]){display:none}#workspace-topbar .local-item[data-source-navigation]{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;min-height:34px;padding:7px;font-size:0;gap:0}#workspace-topbar .local-item[data-source-navigation] svg{width:17px;height:17px;flex:none}body[data-route="/opportunities"] #workspace-topbar .top-actions{margin-left:0;gap:5px}}
+@media(max-width:540px){body[data-route="/opportunities"] #opportunity-dialog .opportunity-dialog-heading{padding:10px;gap:6px}body[data-route="/opportunities"] #opportunity-dialog :is(#agent-open,.dialog-note-entry){font-size:12px;padding:5px 8px}body[data-route="/opportunities"] #opportunity-dialog .pool-detail-footer{padding:10px}body[data-route="/opportunities"] #opportunity-detail-actions{gap:6px}body[data-route="/opportunities"] #opportunity-detail-actions :is(button,.pool-my-jobs-link){font-size:12px;padding:6px 9px}}
+body[data-route="/opportunities"] #opportunity-dialog.pool-coordinated-dialog{--pool-agent-width:360px;--pool-detail-base:min(1040px,calc(100vw - 404px));--pool-agent-progress:0;box-sizing:border-box;width:calc(var(--pool-detail-base) + 372px * var(--pool-agent-progress));max-width:calc(100vw - 32px);padding:0;border:0;background:transparent;box-shadow:none;overflow:hidden;
+  transition:var(--dialog-surface-transition, opacity 0s), --pool-agent-progress 240ms cubic-bezier(.2,.7,.2,1);
+}
+body[data-route="/opportunities"] #opportunity-dialog.pool-detail-agent-open{--pool-agent-progress:1}
+body[data-route="/opportunities"] #opportunity-dialog.pool-coordinated-dialog{height:min(860px,calc(100dvh - 32px));max-height:calc(100dvh - 32px)}
+body[data-route="/opportunities"] #opportunity-dialog .opportunity-dialog-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+body[data-route="/opportunities"] #opportunity-dialog .pool-detail-surface{box-sizing:border-box;display:flex;flex-direction:column;flex:none;width:var(--pool-detail-base);height:100%;min-height:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+body[data-route="/opportunities"] #opportunity-dialog>.pool-agent-viewport{position:absolute;inset:0 0 0 auto;width:360px;max-width:100%;overflow:clip;pointer-events:none}
+body[data-route="/opportunities"] #opportunity-dialog #job-agent.pool-agent-sidebar{position:absolute;inset:0 0 0 auto;box-sizing:border-box;width:360px;height:100%;max-width:100%;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:none;transform:translateX(calc((1 - var(--pool-agent-progress))*100%))}
+body[data-route="/opportunities"] #opportunity-dialog #job-agent.pool-agent-sidebar{transition:visibility 240ms}
+#pool-manual-edit-dialog .pool-entry-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px}#pool-manual-edit-dialog .pool-entry-field{display:flex;flex-direction:column;gap:7px;min-width:0}#pool-manual-edit-dialog .pool-entry-wide{grid-column:1/-1}#pool-manual-edit-dialog :is(input,textarea){box-sizing:border-box;width:100%;max-width:100%;margin:0}
+@media(max-width:1111px){body[data-route="/opportunities"] #opportunity-dialog.pool-coordinated-dialog{--pool-detail-base:calc(100vw - 32px);width:var(--pool-detail-base)}body[data-route="/opportunities"].pool-agent-overlay #opportunity-dialog .pool-detail-surface{visibility:hidden}body[data-route="/opportunities"] #opportunity-dialog>.pool-agent-viewport{width:min(420px,100%)}body[data-route="/opportunities"] #opportunity-dialog #job-agent.pool-agent-sidebar{width:min(420px,100%);border-radius:12px}}
+@media(max-width:600px){body[data-route="/opportunities"] #opportunity-dialog.pool-coordinated-dialog{--pool-detail-base:calc(100vw - 16px);width:var(--pool-detail-base);max-width:var(--pool-detail-base)}body[data-route="/opportunities"] #opportunity-dialog>.pool-agent-viewport{width:100%}body[data-route="/opportunities"] #opportunity-dialog #job-agent.pool-agent-sidebar{width:100%}#pool-manual-edit-dialog .pool-entry-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.pool-waiting-spinner{animation:none}body[data-route="/opportunities"] #opportunity-dialog.pool-coordinated-dialog{transition:none}}
+html[data-reduce-motion=true] body[data-route="/opportunities"] #opportunity-dialog.pool-coordinated-dialog{transition:none}
+
+/* Header A: search and main actions / basic filters / the existing scope and risk tools. */
+#opportunity-app[data-header-layout=a] .pool-search{container-type:inline-size}
+#opportunity-app[data-header-layout=a] #pool-query{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 14px;align-items:center}
+#opportunity-app[data-header-layout=a] #pool-q{grid-column:1;grid-row:1;min-width:0}
+#opportunity-app[data-header-layout=a] .pool-header-primary-actions{grid-column:2;grid-row:1;display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
+#opportunity-app[data-header-layout=a] .pool-header-primary-actions .pool-gallery-heading{margin:0;min-width:0;flex:none}
+#opportunity-app[data-header-layout=a] .pool-header-primary-actions>#pool-ai-match{min-height:30px;font-size:12px;padding:5px 8px}
+#opportunity-app[data-header-layout=a] #pool-query>.pool-gallery-fields{grid-column:1;grid-row:2;display:flex;gap:8px;min-width:0;align-items:center}
+#opportunity-app[data-header-layout=a] .pool-gallery-fields>label{flex:1 1 90px;min-width:0}
+#opportunity-app[data-header-layout=a] #pool-query>.pool-search-actions{grid-column:2;grid-row:2;display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0;flex-wrap:wrap}
+#opportunity-app[data-header-layout=a] #pool-filter-chips{grid-column:1/-1;grid-row:3}
+#opportunity-app[data-header-layout=a] .pool-search>.pool-results-heading{margin:14px 0 0;gap:12px}
+#opportunity-app[data-header-layout=a] .pool-search>.pool-results-heading>.pool-gallery-risks{margin:0}
+@container(max-width:920px){#opportunity-app[data-header-layout=a] #pool-query{grid-template-columns:minmax(0,1fr)}#opportunity-app[data-header-layout=a] #pool-q{grid-column:1;grid-row:1}#opportunity-app[data-header-layout=a] .pool-header-primary-actions{grid-column:1;grid-row:2;flex-wrap:wrap}#opportunity-app[data-header-layout=a] #pool-query>.pool-gallery-fields{grid-column:1;grid-row:3;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}#opportunity-app[data-header-layout=a] .pool-gallery-fields>label{max-width:none;width:100%}#opportunity-app[data-header-layout=a] #pool-query>.pool-search-actions{grid-column:1;grid-row:4}#opportunity-app[data-header-layout=a] #pool-filter-chips{grid-row:5}}
+@container(max-width:560px){#opportunity-app[data-header-layout=a] #pool-query>.pool-gallery-fields{grid-template-columns:repeat(2,minmax(0,1fr))}#opportunity-app[data-header-layout=a] .pool-header-primary-actions .pool-gallery-heading{flex:0 1 auto}#opportunity-app[data-header-layout=a] .pool-search>.pool-results-heading{row-gap:10px}}
+
+/* Compact persistent update surface; primary risk filters and four read-only batch metrics. */
+.pool-update-card{container:pool-updates / inline-size;padding:10px 12px;margin:0 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.pool-update-card>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px}.pool-update-card>header>div:first-child{display:flex;align-items:baseline;gap:10px;min-width:0;flex-wrap:wrap}.pool-update-card h2{font-size:13px;line-height:1.5;margin:0;font-weight:600;white-space:nowrap}.pool-update-subtitle{display:flex;align-items:baseline;gap:9px;min-width:0}.pool-update-scope{font-size:var(--text-caption-size,12px);line-height:1.4;color:var(--muted)}.pool-update-actions{display:flex;align-items:center;gap:8px;flex:none}.pool-update-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;white-space:nowrap}.pool-update-actions svg{width:16px;height:16px;flex:none}
+
+.pool-update-card .pool-update-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:8px;margin:0;padding:0;border:0}
+.pool-update-card .pool-update-metrics>.pool-update-metric{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:2px;min-width:0;min-height:76px;margin:0;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--subtle);text-align:left;font-weight:400;white-space:normal;transition:background-color 180ms,border-color 180ms}
+.pool-update-card .pool-update-metrics>button.pool-update-metric:hover{background:color-mix(in srgb,var(--accent) 8%,var(--subtle))}
+.pool-update-card .pool-update-metrics>.pool-update-metric[aria-pressed=true]{border-color:var(--selection-border);background:var(--selection-bg)}
+.pool-update-card .pool-update-metrics>button.pool-update-metric[aria-pressed=true]:hover{background:color-mix(in srgb,var(--accent) 10%,var(--selection-bg))}
+.pool-update-card .pool-update-metric>span{font-size:12px;line-height:1.5;min-height:18px;color:var(--muted);overflow-wrap:anywhere}.pool-update-card .pool-update-metric>strong{font-size:24px;line-height:1.1;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}.pool-update-card .pool-update-metric .pool-update-delta{display:block;margin-block:2px -2px;font-size:var(--text-caption-size,12px);line-height:1.4;color:var(--muted);overflow-wrap:anywhere}.pool-update-card .pool-update-delta.up{color:var(--pool-growth-ink,var(--info-teal))}.pool-update-card .pool-update-delta.down{color:var(--pool-decline-ink,#9b5a42)}.pool-update-card [data-risk-group=high] .pool-update-delta.up{color:var(--danger)}.pool-update-card [data-risk-group=high] .pool-update-delta.down{color:var(--pool-growth-ink,var(--info-teal))}
+
+
+
+.pool-update-card :is(button):focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}
+
+@container(max-width:520px){.pool-update-card .pool-update-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.pool-update-card>header{align-items:flex-start}.pool-update-card>header>div:first-child{gap:2px;flex-direction:column}.pool-update-subtitle{flex-direction:row;align-items:baseline;gap:8px;font-size:var(--text-caption-size,12px);line-height:1.4;min-block-size:1lh}.pool-update-card .pool-update-metrics{gap:5px}.pool-update-card .pool-update-metrics>.pool-update-metric{padding:6px 7px;min-height:72px}.pool-update-card .pool-update-metric>span{min-height:18px;font-size:var(--text-caption-size,12px)}.pool-update-card .pool-update-metric>strong{font-size:22px}.pool-update-card .pool-update-metric .pool-update-delta{font-size:var(--text-caption-size,12px)}.pool-update-actions{gap:6px}.pool-update-actions button{font-size:12px;padding:6px}}
+@container(max-width:300px){.pool-update-subtitle{flex-direction:column;align-items:flex-start;gap:0}.pool-update-card .pool-update-metric>span{min-height:30px}}
+@container(max-width:365px){.pool-update-card>header{flex-wrap:wrap;row-gap:5px}.pool-update-card .pool-update-actions{margin-left:auto}}
+.pool-fetch-actions{display:inline-flex;align-items:center;gap:4px}
+.pool-update-actions .pool-collection-settings{padding:0;width:32px;min-width:32px}
+.pool-collection-popover form{display:grid;gap:8px}
+.pool-collection-popover input{width:100%;min-width:0;box-sizing:border-box}
+.pool-collection-popover p{margin:0;color:var(--muted);font-size:var(--text-caption-size,12px)}
+.pool-collection-popover .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:3px}
+@container(max-width:410px){.pool-update-card>header{flex-wrap:wrap}.pool-update-card .pool-update-actions{margin-left:auto;max-width:100%;flex-wrap:wrap;justify-content:flex-end}}
+@media(prefers-reduced-motion:reduce){.pool-update-card .pool-update-metrics>.pool-update-metric{transition:none}}
+.pool-update-card .pool-company-metric{cursor:default}
+
+/* Current surfaces own risk indicator dimensions; legacy body classes are not required. */
+body[data-route='/opportunities'] :is(#opportunity-list,#opportunity-dialog) .pool-high-risk{display:inline-flex;align-items:center;gap:5px;max-width:100%;color:#9f4242;font-size:12px;font-weight:500;line-height:1.5}
+body[data-route='/opportunities'] :is(#opportunity-list,#opportunity-dialog) .pool-high-risk svg{display:block;width:14px;height:14px;min-width:14px;max-width:14px;max-height:14px;flex:0 0 14px}
+.pool-risk-card-evidence{min-width:0;margin-top:-8px;padding:7px 9px;border-radius:7px;background:#fdf6f6;color:#67494e;font-size:var(--text-caption-size,12px);line-height:1.6;overflow-wrap:anywhere}.pool-risk-card-evidence p{margin:0}.pool-risk-card-evidence .pool-risk-reason{font-weight:500}.pool-risk-card-evidence .pool-risk-excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:3px}
+#opportunity-risk-section,#opportunity-pending-risk{min-width:0;border:1px solid #ead9df;border-radius:9px;padding:12px 14px;background:#fffafb}#opportunity-risk-heading{margin:0 0 10px}#opportunity-risk .pool-risk-finding,#opportunity-pending-risk-content .pool-risk-finding{display:grid;gap:6px;padding:10px 0;border-bottom:1px solid #eee4e7}#opportunity-risk .pool-risk-finding:first-child,#opportunity-pending-risk-content .pool-risk-finding:first-child{padding-top:0}.pool-risk-finding :is(h4,p,blockquote){margin:0;font-size:12px;line-height:1.65;overflow-wrap:anywhere}.pool-risk-finding h4{font-size:13px}.pool-risk-finding blockquote{white-space:pre-wrap;padding:8px 10px;border-left:2px solid #d7afb9;background:var(--surface);max-width:100%}#opportunity-risk>p,#opportunity-pending-risk-content>p{font-size:var(--text-caption-size,12px);line-height:1.6;margin:9px 0 0;overflow-wrap:anywhere}
+
+/* Metric icons span the label, count and delta rows. */
+.pool-update-card .pool-update-metrics>.pool-update-metric{display:grid;grid-template-columns:48px minmax(0,1fr);grid-template-rows:auto auto auto;align-items:center;align-content:center;justify-content:stretch;column-gap:12px;row-gap:2px}
+.pool-update-card .pool-update-metrics>.pool-update-metric>:is(span,strong,small){grid-column:2;min-width:0}
+.pool-update-card .pool-update-metrics>.pool-update-metric>span{grid-row:1;min-height:0}
+.pool-update-card .pool-update-metrics>.pool-update-metric>strong{grid-row:2;max-inline-size:100%;overflow-wrap:anywhere;white-space:normal}
+.pool-update-card .pool-update-metrics>.pool-update-metric>small{grid-row:3}
+.pool-update-card .pool-update-metrics>.pool-update-metric::before,.pool-update-card .pool-update-metrics>.pool-update-metric::after{content:"";grid-area:1/1/4/2;place-self:center;pointer-events:none}
+.pool-update-card .pool-update-metrics>.pool-update-metric::before{inline-size:100%;aspect-ratio:1;border-radius:10px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.pool-update-card .pool-update-metrics>.pool-update-metric::after{inline-size:25px;block-size:25px;background:var(--ink);mask:var(--metric-symbol) center/contain no-repeat}
+@container pool-updates (max-width:850px){.pool-update-card .pool-update-metrics>.pool-update-metric{grid-template-columns:36px minmax(0,1fr);column-gap:8px}.pool-update-card .pool-update-metrics>.pool-update-metric::after{inline-size:21px;block-size:21px}.pool-update-card .pool-update-metrics>.pool-update-metric>strong{font-size:19px}}
+@container pool-updates (min-width:521px) and (max-width:775px){.pool-update-card .pool-update-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.pool-update-card .pool-update-metric[data-pool-metric=company]{--metric-symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2021h18M5%2021V7a1%201%200%200%201%201-1h7a1%201%200%200%201%201%201v14m0-11h4a1%201%200%200%201%201%201v10M8%2010h3m-3%204h3m-3%204h3m6-4h.01m-.01%204h.01%22%2F%3E%3C%2Fsvg%3E")}
+.pool-update-card .pool-update-metric[data-pool-metric=all]{--metric-symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%227%22%20width%3D%2218%22%20height%3D%2214%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M8%207V5a2%202%200%200%201%202-2h4a2%202%200%200%201%202%202v2M3%2013h18m-11%200v2h4v-2%22%2F%3E%3C%2Fsvg%3E")}
+.pool-update-card .pool-update-metric[data-pool-metric=deadline]{--metric-symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%225%22%20width%3D%2218%22%20height%3D%2216%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M8%203v4m8-4v4M3%2010h18m-9%203v3m0%202h.01%22%2F%3E%3C%2Fsvg%3E")}
+.pool-update-card .pool-update-metric[data-pool-metric=recent]{--metric-symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Cpath%20d%3D%22M12%207v5h4%22%2F%3E%3C%2Fsvg%3E")}
+.pool-update-card .pool-update-metric[data-pool-metric=announcements]{--metric-symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2010v4a1%201%200%200%200%201%201h4l8%204V5l-8%204H4a1%201%200%200%200-1%201Zm5%205%202%205h3m6-11%202-1m-2%204h2m-2%203%202%201%22%2F%3E%3C%2Fsvg%3E")}
+@media(max-width:550px){.pool-a-page .pool-update-card .pool-update-metrics{display:flex;flex-wrap:nowrap;overflow-x:auto}.pool-a-page .pool-update-card .pool-update-metrics>.pool-update-metric{min-inline-size:146px;flex:0 0 146px}}
+
+/* Job clicks open the final surface first; there is no detached loading toast. */
+body[data-route="/opportunities"] #opportunity-dialog[data-detail-read] :is(.pool-detail-footer,[data-agent-slot],#floating-note-toolbar){display:none}
+#opportunity-dialog .pool-detail-read{padding:0 calc(var(--pool-detail-section-inset,16px) + 1px);color:var(--ink);min-width:0}
+#opportunity-dialog .pool-detail-read h2{margin:-3px 0 3px;font-size:23px;line-height:1.5;overflow-wrap:anywhere}
+.pool-detail-read-company,.pool-detail-read-status{color:var(--muted);margin:5px 0 0}
+.pool-detail-read-status{margin-top:16px;font-size:13px}
+.pool-detail-read-shapes{display:grid;gap:11px;margin-top:18px}
+#opportunity-dialog .pool-detail-read-shapes>.skeleton-shape{background-color:color-mix(in srgb,var(--ink) 9%,var(--surface));background-image:linear-gradient(105deg,transparent 35%,color-mix(in srgb,var(--accent) 16%,transparent) 50%,transparent 65%);background-size:260% 100%;animation:pool-detail-shimmer 1.6s ease-in-out infinite}
+@keyframes pool-detail-shimmer{from{background-position:100% 0}to{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){#opportunity-dialog .pool-detail-read-shapes>.skeleton-shape{animation:none;background-image:none}}
+html[data-reduce-motion=true] #opportunity-dialog .pool-detail-read-shapes>.skeleton-shape{animation:none;background-image:none}
+.pool-detail-read-facts{height:76px;border-radius:12px;margin-bottom:10px}
+.pool-detail-read-line{height:12px;border-radius:6px;width:84%}
+.pool-detail-read-line:nth-child(3){width:69%}
+.pool-detail-read-line:nth-child(4){width:46%}
+.pool-detail-read>button{margin-top:12px}
+@media(max-width:540px){#opportunity-dialog .pool-detail-read h2{font-size:21px}}
+
+/* One primary action and lightweight contextual controls. */
+html:root #opportunity-app #pool-query button[type=submit][hidden],
+html:root #opportunity-app #pool-clear[hidden],
+html:root #opportunity-app .pool-comparison-tools[hidden]{display:none!important}
+html:root #opportunity-app .pool-header-primary-actions #pool-ai-match{background:var(--action-secondary-bg,var(--surface));border-color:var(--action-secondary-border,var(--line-strong));color:var(--action-secondary-text,var(--ink))}
+html:root .pool-update-more{position:relative;flex:none}
+html:root .pool-update-more>button{gap:4px}
+html:root .pool-update-more>button .ui-chevron{width:12px;height:12px}
+html:root .pool-update-settings-position{position:absolute;inset:0;pointer-events:none}
+html:root .pool-update-more-choices:popover-open{display:grid;gap:3px}
+html:root .pool-update-more-choices>button{box-sizing:border-box;width:100%;text-align:start;justify-content:flex-start}
+/* Keep a disabled action row visually neutral while collection is running. */
+#pool-update-more-choices>.pool-collection-settings:disabled:not([aria-pressed=true],[aria-selected=true],[aria-checked=true]){background-color:transparent!important}
+
+/* Search + actions and the filter actions size independently. A visible
+   clear button must not open a gap between Match and New job. */
+@media (width > 1170px) and (height > 830px){
+@container (min-width:921px){
+ #opportunity-app[data-header-layout=a] .pool-search #pool-query:not([hidden]){
+  grid-template-columns:minmax(0,1fr) auto max-content;
+  column-gap:8px;
+ }
+ #opportunity-app[data-header-layout=a] #pool-query>.pool-search-line{grid-column:1/3}
+ #opportunity-app[data-header-layout=a] #pool-query>.pool-header-primary-actions{grid-column:3}
+ #opportunity-app[data-header-layout=a] #pool-query>.pool-search-actions{grid-column:2/4;justify-self:end;width:max-content}
+ #opportunity-app[data-header-layout=a] #pool-query>.pool-gallery-fields{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));max-width:882px}
+ #opportunity-app[data-header-layout=a] #pool-query>.pool-gallery-fields>label{max-width:none}
+}
+}
+@container (min-width:561px) and (max-width:920px){
+ #opportunity-app[data-header-layout=a] .pool-search #pool-query>.pool-gallery-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

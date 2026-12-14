@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>智能匹配兼容入口</title><script>location.replace('/opportunities#match')</script><link rel="stylesheet" href="/styles.css"><script type="module" src="/job-search-client.mjs"></script></head>
+<body><main class="page profile-page"><header><h1>搜索岗位</h1><p>先查看真实岗位，再选择需要正式分析的机会。</p></header>
+<section id="search-auth" hidden><h2>本机测试访问</h2><form id="search-auth-form"><label>访问码<input id="search-code" type="password" required></label><button>进入</button></form></section>
+<p id="search-status" role="status" aria-live="polite"></p>
+<div id="search-app" hidden>
+<section class="workspace-section"><h2>求职条件</h2>
+<p>先从可核验的公开招聘看板导入岗位，或手动粘贴岗位链接 / JD；本页只搜索你已导入的岗位，不会让 AI 编造招聘信息。</p>
+<form id="search-form"><label>岗位关键词（多个用逗号分隔）<input id="search-keywords" maxlength="500" placeholder="AI 产品经理, AI 运营"></label>
+<label>地区（明确城市，多个用逗号分隔）<input id="search-locations" maxlength="500"></label>
+<label>招聘类型（可选填）<select id="search-type"><option value="">不限</option><option>校招</option><option>应届</option><option>实习</option><option>全职</option></select></label>
+<label>发布时间<select id="search-period"><option value="any">不限</option><option value="3">近 3 天</option><option value="7">近 7 天</option><option value="30">近 30 天</option></select></label>
+<button>搜索已有岗位</button></form>
+<div class="actions"><a href="/opportunities">打开岗位池 / 添加岗位</a><a href="/crawler">岗位来源</a></div>
+<details><summary>当前可用来源</summary><p>本页使用已导入岗位；在岗位池更新来源和查看原始招聘链接。</p></details></section>
+<section id="screen-settings" class="workspace-section" hidden><h2>发送前核对</h2>
+<p>仅用于初筛分组，不是正式申请建议。确认后会向 DeepSeek 发送必要经历证据和岗位摘录；费用为估算，实际 usage 以服务商返回为准。</p>
+<p id="screen-routing">Web Dev 使用服务端模型；桌面使用现有 LIGHTWEIGHT 配置。跟随 MAIN 不一定节省费用；不会自动升级模型。</p>
+<section id="local-consent" class="notice" hidden aria-labelledby="local-consent-title">
+<h3 id="local-consent-title">本机 AI 授权</h3>
+<p id="local-consent-status" role="status" aria-live="polite"></p>
+<div class="actions"><button id="local-consent-prepare" type="button" class="secondary">查看请求与费用</button><button id="local-consent-confirm" type="button" disabled>原生确认并开始</button><button id="local-consent-revoke" type="button" class="secondary" hidden>撤销本次授权</button></div>
+<div id="local-consent-plan" hidden></div>
+</section>
+<form id="screen-form"><label>覆盖策略<select id="screen-mode"><option value="economy">省 Token</option><option value="balanced" selected>平衡</option><option value="coverage">高覆盖</option></select></label>
+<label>本地请求长度提醒（粗略字符估算）<input id="screen-budget" type="number" min="100" max="100000" value="10000" required></label>
+<label><input id="screen-consent" type="checkbox" required>我已了解：初筛会把必要经历证据和岗位摘录发送给 DeepSeek</label><button>开始初筛</button></form></section>
+<section id="search-preview" class="workspace-section" hidden><h2>岗位预览</h2><p id="search-counts" role="status" aria-live="polite"></p><p id="screen-progress"></p><details><summary>来源与筛选统计</summary><p id="search-source-counts"></p></details>
+<label>查看分组<select id="search-group"><option value="all">全部岗位</option><option value="potential_fit">值得进一步分析</option><option value="needs_verification">需要核验</option><option value="lower_priority">暂不优先</option><option value="not_screened">未初筛</option><option value="screening_failed">初筛失败</option></select></label>
+<div id="search-results"></div><button id="search-import" class="secondary">导入所选岗位</button><p>已有岗位不会重复写入。正式分析仍需检查并确认 JD。</p></section>
+</div></main></body></html>

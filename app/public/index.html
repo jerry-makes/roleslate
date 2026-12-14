@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>分析材料</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/client.mjs"></script>
+  </head>
+  <body>
+    <main class="page">
+      <header id="input-header">
+        <p class="eyebrow">投递前决策</p>
+        <h1>先看清这份岗位，再决定投入多少</h1>
+        <p><a class="workbench-text-link" href="/profile">我的经历：复用已保存的事实</a></p>
+        <p><a class="workbench-text-link" href="/roles">探索方向</a></p>
+        <p class="intro">准备你的简历和目标岗位 JD。系统会区分申请门槛、已有支持和仍需确认的信息。</p>
+      </header>
+
+      <section id="beta-access-panel" class="beta-access" aria-label="受邀测试访问">
+        <h2>受邀测试访问</h2>
+        <p class="hint">请输入收到的测试访问码。访问码只用于开启本次短期测试访问。</p>
+        <form id="beta-access-form" novalidate>
+          <label for="beta-access-code">测试访问码</label>
+          <input id="beta-access-code" type="password" required autocomplete="off">
+          <p id="beta-access-status" class="status" role="status" aria-live="polite"></p>
+          <button id="beta-access-submit" type="submit">进入测试</button>
+        </form>
+      </section>
+
+      <form id="analysis-form" novalidate hidden>
+        <section class="input-card">
+        <label for="resume">材料文本</label>
+        <p class="hint">直接粘贴文字，或上传可选择文字的 PDF。扫描件暂不支持。</p>
+        <textarea id="resume" name="resume" rows="8" autocomplete="off" placeholder="留空时使用我的经历的材料进行分析，也可粘贴补充材料"></textarea>
+        <input id="resume-pdf" type="file" accept=".pdf,application/pdf" aria-label="上传 PDF 材料">
+
+        <section id="pdf-review" class="pdf-review" hidden aria-label="检查 PDF 提取文字">
+          <h2>检查 PDF 提取结果</h2>
+          <p class="hint">请完整检查并修改文字。只有点击确认后，这段文本才会用于分析。</p>
+          <label for="pdf-preview">可编辑的完整提取文本</label>
+          <textarea id="pdf-preview" rows="12"></textarea>
+          <button id="confirm-pdf" type="button">确认使用这份材料</button>
+        </section>
+
+        </section>
+        <section class="input-card">
+        <label for="jd">职位描述</label>
+        <p class="hint">建议包含：岗位职责、任职要求和加分项。</p>
+        <textarea id="jd" name="jd" rows="8" required autocomplete="off" placeholder="粘贴岗位原文"></textarea>
+        </section>
+
+        <aside class="notice" aria-label="提交前说明">
+          <h2>提交前请了解</h2>
+          <p>本工具用于辅助求职者本人做投递判断，最终决定由你自己作出。分析材料、职位描述和补充信息会发送给第三方 AI 服务进行分析。产品自身默认不长期保存本次输入和完整分析内容；第三方服务可能按照其自身规则处理请求数据。建议删除手机号、邮箱、详细住址、身份证号等与岗位判断无关的信息。不要提交账号密码、金融信息等无关敏感信息。</p>
+        </aside>
+
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+        <div class="actions">
+          <button id="analyze" type="submit">开始分析</button>
+          <button id="clear" class="secondary" type="button">清除本次分析</button>
+        </div>
+      </form>
+      <section id="workspace" class="analysis-result" hidden aria-label="投递决策页">
+        <p class="eyebrow">投递决策页</p>
+        <h2 id="advice" tabindex="-1"></h2>
+        <p id="advice-detail" class="hint" hidden></p>
+        <div class="judgment-pair">
+          <div><h3>申请资格</h3><p id="eligibility"></p></div>
+          <div><h3>主要要求匹配情况</h3><p id="core-fit"></p></div>
+        </div>
+        <p class="sufficiency">判断信息：<strong id="sufficiency"></strong></p>
+        <p id="follow-up-lifecycle" class="hint" hidden></p>
+        <section id="verify-later" hidden>
+          <h3>如果以后想让判断更确定，可以优先核实：</h3>
+          <ul id="verify-later-list"></ul>
+        </section>
+        <h3 id="key-reasons-heading">判断依据</h3>
+        <div id="key-reasons" tabindex="-1"></div>
+        <div class="primary-action"><p>下一步：<strong id="next-action"></strong></p>
+          <button id="primary-cta" type="button"></button></div>
+        <p id="workspace-status" class="status" role="status" aria-live="polite"></p>
+        <section id="blocking-gates" class="workspace-section" tabindex="-1" hidden>
+          <h3>不符合哪些申请条件</h3><div id="blocking-gate-list"></div>
+        </section>
+        <section id="core-gaps" class="workspace-section" tabindex="-1" hidden>
+          <h3>主要差距</h3><div id="core-gap-list"></div>
+        </section>
+        <section id="follow-ups" class="workspace-section" tabindex="-1">
+          <h3 id="follow-up-heading">补充关键信息</h3><div id="follow-up-list"></div>
+        </section>
+        <section id="next-actions" class="workspace-section" tabindex="-1">
+          <h3>下一步行动</h3><ul id="next-action-list"></ul>
+        </section>
+        <section id="suggestions" class="workspace-section" tabindex="-1">
+          <details><summary>简历呈现建议</summary><div id="suggestion-list"></div></details>
+        </section>
+        <section id="evidence" class="workspace-section" tabindex="-1">
+          <details><summary>查看完整岗位要求</summary>
+            <p class="hint" hidden></p>
+            <div id="evidence-list"></div></details>
+        </section>
+        <button id="back-to-input" class="secondary" type="button">返回输入页</button>
+      </section>
+    </main>
+  </body>
+</html>
