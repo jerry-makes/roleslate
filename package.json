@@ -1,0 +1,91 @@
+{
+  "name": "ai-job-assistant-prototypes",
+  "private": true,
+  "version": "0.4.5",
+  "main": "desktop/main.mjs",
+  "description": "本机求职工作台 — 非商业 Beta",
+  "author": "Career Workbench",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev:web": "node --env-file-if-exists=.env scripts/dev-web.mjs",
+    "dev:desktop": "npm run desktop:dev",
+    "desktop:dev": "electron .",
+    "desktop:package": "electron-builder --win nsis --x64",
+    "test:desktop": "node --test desktop/*.test.mjs",
+    "check:desktop": "node scripts/check-desktop.mjs",
+    "test:desktop-browser": "node desktop/browser-smoke.mjs",
+    "app": "node --env-file-if-exists=.env app/server.mjs",
+    "test:app": "node --test app/*.test.mjs",
+    "check:app": "node scripts/check-app.mjs",
+    "prototype:ux": "node scripts/serve-prototype.mjs",
+    "prototype:model": "node --env-file-if-exists=.env prototypes/model-feasibility/start.mjs",
+    "eval:phase2b-provider": "node --env-file-if-exists=.env app/resume-variant-live-probe.mjs --run-provider",
+    "eval:roles-local": "node app/role-exploration-live-probe.mjs",
+    "eval:roles-provider": "node --env-file-if-exists=.env app/role-exploration-live-probe.mjs --run-provider"
+  },
+  "dependencies": {
+    "better-sqlite3": "13.0.3",
+    "driver.js": "1.14.0",
+    "html-to-text": "10.0.1",
+    "htmlparser2": "10.1.0",
+    "imapflow": "^2.5.2",
+    "mailparser": "^3.9.40",
+    "pdfjs-dist": "^6.3.289",
+    "playwright-core": "^1.63.0"
+  },
+  "devDependencies": {
+    "electron": "44.5.1",
+    "electron-builder": "26.15.3"
+  },
+  "build": {
+    "npmRebuild": false,
+    "appId": "local.career.workbench",
+    "productName": "求职工作台",
+    "directories": {
+      "output": ".local/desktop-dist"
+    },
+    "files": [
+      "desktop/**/*.mjs",
+      "desktop/preload.cjs",
+      "scripts/web-dev-isolation.mjs",
+      "desktop/assets/**",
+      "app/**",
+      "package.json",
+      "THIRD_PARTY_NOTICES.md",
+      "!**/*.test.mjs",
+      "!app/*live-probe.mjs",
+      "!app/sqlite-storage-probe.mjs",
+      "!app/resume-management-fixture.mjs",
+      "!**/*smoke*",
+      "!**/*e2e*",
+      "!desktop/test-entry.mjs",
+      "!desktop/*test-entry.mjs",
+      "!desktop/acceptance-simulation*.mjs",
+      "!**/*.map",
+      "!**/tests/**",
+      "!**/fixtures/**",
+      "!**/screenshots/**",
+      "!**/.scratch/**",
+      "!**/desktop-dist/**"
+    ],
+    "electronLanguages": [
+      "en-US",
+      "zh-CN"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "desktop/assets/icon.ico",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

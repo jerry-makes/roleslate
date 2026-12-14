@@ -1,0 +1,66 @@
+# Dependencies and caches
+node_modules/
+.pnpm-store/
+__pycache__/
+*.pyc
+
+# Secrets (keep the template)
+.env
+.env.*
+!.env.example
+credentials/
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Local personal data and generated caches
+.local/phase-2a/
+.local/web-dev/
+.local/builder-cache/
+.local/electron-cache/
+.local/npm-cache/
+.local/desktop-dist/
+userData/
+desktop-user-data/
+desktop-dev-data/
+desktop-test-data/
+desktop-dev*/
+desktop-test*/
+CareerWorkbench-desktop-dev/
+%SystemDrive%/
+
+# Reports, logs and temporary files
+.scratch/
+logs/
+*.log
+tmp/
+temp/
+*.tmp
+*.temp
+
+# Build and installer output
+dist/
+build/
+release/
+out/
+*.exe
+*.msi
+*.msix
+*.appx
+*.asar
+*.blockmap
+*.dmg
+*.AppImage
+
+# Local editor/OS artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Generated prototype executions and screenshots
+prototypes/model-feasibility/runs/
+prototypes/model-feasibility/results/
+prototypes/decision-workspace/qa/*.png
+prototypes/phase-2a/screenshots/
