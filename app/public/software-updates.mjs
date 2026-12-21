@@ -195,7 +195,7 @@ export function renderSoftwareUpdates(parent,api,openLog){
   mark.src='/workbench-icon.png';
   const info=add(header,'div',null,'settings-update-info');
   const title=add(info,'div',null,'settings-update-title');
-  const heading=add(title,'h3','求职工作台');
+  const heading=add(title,'h3','RoleSlate 求职工作台');
   heading.id='software-updates-heading';
   heading.tabIndex=-1;
   const versionInfo=add(title,'div',null,'settings-update-meta');

@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id),path=location.pathname;
 const button=(parent,text,run)=>{const b=el('button',text,parent);b.type='button';b.className='secondary';b.onclick=run;return b;};
 const main=document.querySelector('main');main.dataset.suiteRoute=path;
 const names={'/workspace':'岗位判断','/analysis':'单次分析','/jobs':'旧岗位发现','/job-search':'智能匹配兼容入口','/api-config':'AI服务配置','/settings':'设置与帮助'};
-if(names[path]){main.querySelector('h1').textContent=names[path];document.title=names[path]+' · 求职工作台';}
+if(names[path]){main.querySelector('h1').textContent=names[path];document.title=names[path]+' · RoleSlate 求职工作台';}
 main.querySelector(':scope>header>.eyebrow')?.remove();
 if(['/mailbox','/automations'].includes(path)){const a=main.querySelector(':scope>a[href="/assistant"]');if(a){a.className='suite-header-link';main.querySelector('header>.actions').prepend(a);}}
 if(path==='/workspace'){

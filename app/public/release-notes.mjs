@@ -4,6 +4,12 @@
 // The legacy manifests did not carry dates. These dates are the UTC dates of those release records.
 export const publishedReleaseNotes = [
   {
+    version: '1.0.1',
+    changes: [{type:'改进', text:'桌面应用更名为 RoleSlate 求职工作台，窗口标题、欢迎页、关于页及托盘菜单同步更新。'}],
+    publishedAt: '2026-12-22',
+    notes: '【改进】\n• 桌面应用更名为 RoleSlate 求职工作台，窗口标题、欢迎页、关于页及托盘菜单同步更新。',
+  },
+  {
     version: '1.0.0',
     changes: [{type:'改进', text:'更新入口迁至 GitHub 稳定版。仓库公开后，可在「设置 → 关于」检查并下载已签名清单对应的安装包。'}],
     publishedAt: '2026-12-22',

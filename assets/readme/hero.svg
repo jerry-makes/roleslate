@@ -1,36 +1,51 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="324" viewBox="0 0 1200 324" role="img" aria-labelledby="name desc">
-  <title id="name">RoleSlate 求职工作台</title>
-  <desc id="desc">Windows x64 · 1.0.0 · 内测</desc>
-  <defs>
-    <linearGradient id="bg" x2="1" y2=".45">
-      <stop stop-color="#18172f"/><stop offset="1" stop-color="#383163"/>
-    </linearGradient>
-    <linearGradient id="prism" x2=".85" y2="1">
-      <stop stop-color="#fbfbff"/><stop offset="1" stop-color="#aba4ff"/>
-    </linearGradient>
-    <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#d3c9ff" opacity=".3"/>
-    </pattern>
-  </defs>
-  <rect width="1200" height="324" rx="24" fill="url(#bg)"/>
-  <path d="M601 324 817 0H1200V324Z" fill="url(#dots)"/>
-  <g fill="none" stroke="#c8baff" opacity=".24">
-    <path d="M612 324 853 0M810 324 1051 0M1090 324 953 0M655 236 1200 68M749 90 1200 324"/>
-    <path d="M777 220 920 33 1072 220 920 291Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="296" viewBox="0 0 1200 296" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif">
+  <title id="title">RoleSlate 求职工作台</title>
+  <desc id="desc">一份岗位档案关联简历、投递记录和面试安排。进度从关注、准备投递到已投递、笔试、面试和 Offer。</desc>
+  <rect width="1200" height="296" fill="#25214e" rx="22"/>
+  <g id="name" fill="#faf9ff">
+    <text x="54" y="128" font-weight="700" font-size="106" letter-spacing="-4.5">Role<tspan fill="#d9d2ff">Slate</tspan></text>
+    <text x="546" y="120" font-weight="600" font-size="46" letter-spacing="3">求职工作台</text>
   </g>
-  <g transform="translate(940 158)">
-    <path d="M0-117-111 67 0 18Z" fill="url(#prism)"/>
-    <path d="M0-117 111 67 0 18Z" fill="#9a8df9"/>
-    <path d="M0-48-55 41 0 18Z" fill="#383364"/>
-    <path d="M0-48 55 41 0 18Z" fill="#6154a7"/>
-    <path d="M-111 67 0 18V119Z" fill="#dfd9ff"/>
-    <path d="M111 67 0 18V119Z" fill="#7768db"/>
+  <g id="application-progress" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M88 194H214" stroke="#b6a6ff" stroke-width="4"/>
+    <path d="M228 194H755" stroke="#b6a6ff" stroke-opacity=".42" stroke-width="3"/>
+    <circle cx="88" cy="194" r="14" fill="#b6a6ff"/>
+    <path d="M82 194l4 4 8-9" stroke="#25214e" stroke-width="3.6" fill="none"/>
+    <circle cx="220" cy="194" r="22" fill="#7661db" opacity=".42"/>
+    <circle cx="220" cy="194" r="12" stroke="#faf9ff" stroke-width="4" fill="#7661db"/>
+    <g fill="#25214e" stroke="#b6a6ff" stroke-width="3">
+      <circle cx="363" cy="194" r="8"/><circle cx="497" cy="194" r="8"/>
+      <circle cx="625" cy="194" r="8"/><circle cx="755" cy="194" r="8"/>
+    </g>
+    <g font-size="25" font-weight="500" text-anchor="middle" fill="#d9d2ff">
+      <text x="88" y="249">关注</text>
+      <text x="220" y="249" fill="#faf9ff" font-weight="700">准备投递</text>
+      <text x="363" y="249">已投递</text>
+      <text x="497" y="249">笔试</text>
+      <text x="625" y="249">面试</text>
+      <text x="755" y="249" font-size="28">Offer</text>
+    </g>
   </g>
-  <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, sans-serif" fill="white">
-    <text x="70" y="75" fill="#beb8fe" font-size="19" letter-spacing="4">ROLESLATE   /   CAREER WORKBENCH</text>
-    <text x="66" y="167" font-weight="700" font-size="62">RoleSlate</text>
-    <text x="404" y="163" font-weight="500" fill="#ece8ff" font-size="50" letter-spacing="4">求职工作台</text>
-    <path d="M378 115V164" stroke="#8e83c7" stroke-width="2"/>
-    <text x="70" y="249" fill="#e5e2ff" font-size="23" letter-spacing="2">Windows x64　 /　 v1.0.0　 /　 内测版</text>
+  <g id="job-file" transform="translate(860 29)">
+    <path fill="#7661db" opacity=".58" d="M0 64Q0 50 15 50H81L111 76H248Q260 76 260 90V208Q260 225 243 225H17Q0 225 0 208Z"/>
+    <rect x="43" y="25" width="178" height="172" rx="10" transform="rotate(-10 132 111)" fill="#b6a6ff"/>
+    <g transform="translate(82 0) rotate(7 86 95)">
+      <path fill="#faf9ff" d="M12 0H136L172 36V166H0V12Q0 0 12 0Z"/>
+      <path fill="#d9d2ff" d="M136 0V26Q136 36 146 36H172Z"/>
+      <rect x="19" y="24" width="36" height="37" rx="8" fill="#d9d2ff"/>
+      <circle cx="37" cy="37" r="6.5" fill="#7661db"/>
+      <path d="M25 56q2-10 12-10t12 10Z" fill="#7661db"/>
+      <path d="M69 34H116M69 51H141M23 79H143M23 96H115" fill="none" stroke="#b6a6ff" stroke-linecap="round" stroke-width="6"/>
+      <path d="M69 34H116" stroke="#25214e" stroke-linecap="round" stroke-width="7"/>
+    </g>
+    <path fill="#7661db" d="M0 208L16 107Q18 95 33 95H101L122 112H266Q283 112 280 131L267 211Q265 225 248 225H17Q0 225 0 208Z"/>
+    <path d="M24 104H98L117 120H263" stroke="#b6a6ff" stroke-width="3" stroke-opacity=".62" fill="none" stroke-linecap="round"/>
+    <g id="folded-mark" transform="translate(142 169) scale(.535)">
+      <path d="M0-72L72 48 0 80-72 48Z" fill="#faf9ff"/>
+      <path d="M0-72L72 48 0 12 44 32Z" fill="#b6a6ff"/>
+      <path d="M0-31L-29 26 0 12Z" fill="#7661db"/>
+      <path d="M-72 48L0 12 72 48 0 80Z" fill="#d9d2ff"/>
+      <path d="M0 12L72 48 0 80Z" fill="#b6a6ff"/>
+    </g>
   </g>
 </svg>

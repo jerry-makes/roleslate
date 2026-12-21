@@ -78,4 +78,4 @@ export const taskAreas = [
  ['settings','设置','/settings',[['设置与帮助','/settings']]],
 ];
 export function taskArea(route) { const owner=navigationOwner(route);return taskAreas.find(a=>a[3].some(([,path])=>path===owner))??taskAreas[0]; }
-export function routeTitle(route) {return ({'/resume':'简历制作','/resumes':'简历管理','/api-config':'AI 服务配置','/assistant':'求职助理','/crawler':'来源管理','/job-search':'全局求职','/jobs':'岗位列表','/workspace':'岗位分析','/preparation':'岗位简历','/personal-profile':'基本资料'})[route]??taskAreas.flatMap(a=>a[3]).find(([,path])=>path===route)?.[0]??'求职工作台';}
+export function routeTitle(route) {return ({'/resume':'简历制作','/resumes':'简历管理','/api-config':'AI 服务配置','/assistant':'求职助理','/crawler':'来源管理','/job-search':'全局求职','/jobs':'岗位列表','/workspace':'岗位分析','/preparation':'岗位简历','/personal-profile':'基本资料'})[route]??taskAreas.flatMap(a=>a[3]).find(([,path])=>path===route)?.[0]??'RoleSlate 求职工作台';}

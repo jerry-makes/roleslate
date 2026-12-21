@@ -8,7 +8,7 @@ const link=(parent,text,href)=>{const a=n(parent,'a',text,'suite-link workbench-
 // Move the real controls, keeping their IDs, handlers and API contracts intact.
 export function installProfileSuite({personal,openExperience,refresh,resetPersonal,isBusy,saveSkills}){
  const main=document.querySelector('main');main.classList.add('suite-page','suite-data',personal?'suite-personal':'suite-profile');
- const heading=main.querySelector('h1');heading.textContent=personal?'个人资料':'我的经历';document.title=heading.textContent+' · 求职工作台';
+ const heading=main.querySelector('h1');heading.textContent=personal?'个人资料':'我的经历';document.title=heading.textContent+' · RoleSlate 求职工作台';
 
  main.querySelector('.eyebrow')?.remove();
  const drawers=new Map();let query='',kind='',personalDrawer,personalBoundForm;

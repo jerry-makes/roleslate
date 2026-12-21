@@ -89,7 +89,7 @@ const mailWorkspace=isMail?createMailWorkspace({
  onReload:()=>void load().then(()=>{feedback.textContent='';}).catch(e=>{feedback.textContent=e.message;})
 }):null;
 
-$('workbench-heading').textContent=isMail?'招聘邮箱':'自动化任务';document.title=(isMail?'招聘邮箱':'自动化任务')+' · 求职工作台';
+$('workbench-heading').textContent=isMail?'招聘邮箱':'自动化任务';document.title=(isMail?'招聘邮箱':'自动化任务')+' · RoleSlate 求职工作台';
 const api=async(path='',body)=>{let r,d;if(!path)path=isMail?'?'+new URLSearchParams({page,filter,source:mailSource,q:mailWorkspace.query()}):'?page=1&screen=tasks';try{r=await fetch('/api/profile/workbench'+path,{method:body===undefined?'GET':'POST',signal:AbortSignal.timeout(['/account/connect','/account/test','/mail/body'].includes(path)?40000:15000),headers:{'x-profile-key':localStorage.getItem('career-profile-local-key')??'',...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});d=await r.json();}catch{throw Object.assign(Error('暂未收到服务响应，操作结果尚未确认。请检查当前状态，不要重复提交。'),{uncertain:true});}if(!r.ok)throw Object.assign(Error(d.error??'操作未完成，请重试。'),{failure:d.failure});return d;};
 const date=v=>v?new Date(v).toLocaleString('zh-CN'):'未知';
 const field=(parent,label,type='text',value='')=>{const l=el('label',label,parent),n=el(type==='select'?'select':type==='textarea'?'textarea':'input',undefined,l);n.setAttribute('aria-label',label);if(!['select','textarea'].includes(type))n.type=type;n.value=value;return n;};

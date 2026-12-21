@@ -57,7 +57,7 @@ export function mountTimeRoute(root,options){
  const priorPane=pageState('job-pane',()=>({detail:root.classList.contains('managed-show-detail')}));
  const {statuses,onManage,onSelect,onSchedule,onRemove,renderPanel,beforeChange=async()=>true}=options;
  let autoSelectFirst=options.autoSelectFirst!==false;
- document.title='我的岗位 · 求职工作台';root.classList.add('time-route-workspace','managed-jobs-workspace','my-jobs-a');
+ document.title='我的岗位 · RoleSlate 求职工作台';root.classList.add('time-route-workspace','managed-jobs-workspace','my-jobs-a');
  let data,selectedKey=null,selectedTab='概览',changeTicket=0,state={search:'',status:''};const previews=new Map();
  function paintBadge(badge,job){const preview=previews.get(job.key),app=preview?.application??job.application,value=journeyStatus(app);badge.textContent=value.label;badge.dataset.status=app?.status??'following';badge.dataset.outcome=value.state;badge.dataset.pending=String(!!preview);}
  try{const saved=JSON.parse(sessionStorage.getItem('career-time-route-view')||'{}');for(const k of ['search','status'])if(typeof saved[k]==='string')state[k]=saved[k];}catch{}

@@ -216,7 +216,7 @@ export async function installRoadmap(){
    card.dataset.cardTheme=localStorage.getItem(cardThemeKey)==='light'?'light':'dark';
    card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');
    card.setAttribute('aria-labelledby','roadmap-welcome-title');card.setAttribute('aria-describedby','roadmap-welcome-intro');
-   const title=document.createElement('h2');title.className='driver-popover-title';title.id='roadmap-welcome-title';title.textContent='欢迎使用求职工作台';
+   const title=document.createElement('h2');title.className='driver-popover-title';title.id='roadmap-welcome-title';title.textContent='欢迎使用 RoleSlate 求职工作台';
    const intro=document.createElement('p');intro.className='driver-popover-description';intro.id='roadmap-welcome-intro';intro.textContent='从一段经历到一次投递，跟着路线图走一遍。点节点可以跳转，演示不会改动你的资料。';
    const footer=document.createElement('footer');footer.className='driver-popover-footer';card.append(title,intro,footer);
    function skip(){

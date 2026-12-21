@@ -11,7 +11,7 @@ for(const item of archived){const group=item.path.startsWith('node_modules/')?it
 const sum = (items, expression) => items.filter(item=>expression.test(item.path)).reduce((total,item)=>total+item.bytes,0);
 const version=JSON.parse(await (await import('node:fs/promises')).readFile('package.json','utf8')).version;
 const directory=resolve('.scratch/ai-job-assistant-mvp/phase-3b-1-acceptance');await mkdir(directory,{recursive:true});
-const report={stage,version,installerBytes:(await stat(`.local/desktop-dist/求职工作台 Setup ${stage==='before'?'0.3.1':version}.exe`)).size,unpackedBytes:physical.reduce((n,item)=>n+item.bytes,0),asarBytes:(await stat(archive)).size,productionDependencies:groups,
+const report={stage,version,installerBytes:(await stat(`.local/desktop-dist/workbench-${version}-win-x64.exe`)).size,unpackedBytes:physical.reduce((n,item)=>n+item.bytes,0),asarBytes:(await stat(archive)).size,productionDependencies:groups,
   breakdown:{electronRuntime:sum(physical,/^(?!resources\/)/),resources:sum(physical,/^resources\//),locales:sum(physical,/^locales\//),nativeModules:sum(physical,/\.node$/),sourceMaps:sum(archived,/\.map$/),tests:sum(archived,/\.test\.|\/tests\//),fixtures:sum(archived,/fixtures/),docs:sum(archived,/^docs\//),scratch:sum(archived,/^\.scratch\//),screenshots:sum(archived,/screenshots/),nestedOutput:sum(archived,/desktop-dist/),repoMetadata:sum(archived,/^\.git\//)},
   largestPhysical:[...physical].sort((a,b)=>b.bytes-a.bytes).slice(0,20),largestArchived:[...archived].sort((a,b)=>b.bytes-a.bytes).slice(0,20),paths:archived.map(item=>item.path)};
 await writeFile(join(directory,`packaging-${stage}.json`),JSON.stringify(report,null,2));console.log(JSON.stringify({...report,paths:undefined},null,2));

@@ -49,6 +49,8 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
   if((acceptance&&isolatedFixtures)||acceptance?.modelRuntime)throw Error('acceptance_mode_conflict');
   // Fixtures swap data and service transports, not the product edition or tutorial.
   const simulation=isolatedFixtures??acceptance;
+  // Keep the launcher identity independent of the user-facing window title.
+  const displayTitle = simulation?.title ?? 'RoleSlate 求职工作台';
   if(pilotPreparationOnly&&pilotExecutionOnly)throw Error('pilot_mode_conflict');
   if(pilotLiveExecutionOnly&&!pilotExecutionOnly)throw Error('pilot_mode_conflict');
   if((pilotSessionReused||budgetMaterialsPresent)&&!pilotExecutionOnly)throw Error('pilot_mode_conflict');
@@ -95,8 +97,8 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
         if(image.isEmpty())throw Error('tray_icon_unavailable');
         const tray=new Tray(image);
         try{
-          tray.setToolTip(simulation?.title??'求职工作台');tray.on('click',restore);
-          tray.setContextMenu(Menu.buildFromTemplate([{label:'打开求职工作台',click:restore},{type:'separator'},{label:'退出',click:exit}]));
+          tray.setToolTip(displayTitle);tray.on('click',restore);
+          tray.setContextMenu(Menu.buildFromTemplate([{label:'打开 '+displayTitle,click:restore},{type:'separator'},{label:'退出',click:exit}]));
           return tray;
         }catch(error){tray.destroy();throw error;}
       }
@@ -309,9 +311,9 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
     const pinnedSidebar=roadmapTutorial&&!simulation;
     window = new BrowserWindow({ width: 1480, height: 960, ...normalMinimum,...initialBounds,show:false,
       backgroundColor:windowThemeColor(appearance,nativeTheme.shouldUseDarkColors),
-      title: simulation?.title??'求职工作台', icon: join(here, 'assets', 'icon.png'),
+      title: displayTitle, icon: join(here, 'assets', 'icon.png'),
       webPreferences: { ...windowPreferences, preload: join(here, 'preload.cjs'), session: isolatedSession, additionalArguments: [...(pinnedSidebar?['--career-pinned-sidebar']:[]),...(roadmapTutorial?['--career-roadmap='+(roadmapSeen?'seen':'new')]:[]),...(roadmapPracticeAvailable?['--career-roadmap-practice']:[]),'--career-tours='+tours.initial.join(','), '--career-presentation='+encodeURIComponent(JSON.stringify(presentation.initial))] } });
-    if(simulation)window.on('page-title-updated',event=>{event.preventDefault();window.setTitle(simulation.title);});
+    if(simulation)window.on('page-title-updated',event=>{event.preventDefault();window.setTitle(displayTitle);});
     nativeTheme.on('updated',paintFrame);
     window.once('closed',()=>nativeTheme.off('updated',paintFrame));
     window.removeMenu();
@@ -479,7 +481,7 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
       },
       'backup-inspect': async () => {
         backup.cancel();
-        const selection = await fileDialogs.showOpenDialog(window, { title: '选择求职工作台备份', properties: ['openFile'], filters: [{ name: '求职工作台备份', extensions: [BACKUP_EXTENSION] }] });
+        const selection = await fileDialogs.showOpenDialog(window, { title: '选择 RoleSlate 求职工作台备份', properties: ['openFile'], filters: [{ name: '求职工作台备份', extensions: [BACKUP_EXTENSION] }] });
         if (selection.canceled) return { canceled: true };
         if (selection.filePaths.length !== 1) throw new Error('backup_preview_required');
         return backup.inspect(selection.filePaths[0]);
@@ -633,7 +635,7 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
     logEvent({ event: 'desktop_fatal', errorCategory: category });
     server?.close(); server?.closeAllConnections();ai?.consentRuntime?.close();
     if(!showWindow||simulation&&error.message!=='profile_selection_required')throw error;
-    const result = await dialog.showMessageBox({ type: 'error', title: '求职工作台启动失败',
+    const result = await dialog.showMessageBox({ type: 'error', title: 'RoleSlate 求职工作台启动失败',
       message: '无法打开本机工作台',
       detail: error.message==='profile_selection_required'
         ? '发现本机已有资料，但当前设置无法对应到原档案。未新建档案。请核对使用的工作台入口，或从同一份本机备份恢复与原档案配套的设置后再启动。'

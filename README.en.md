@@ -10,15 +10,15 @@
 
 ## Start with one job
 
-Save a role in the job pool, build a tailored résumé from your experience and export it as a PDF. Add the role to your tracked jobs to record applications, interviews and follow-ups. The desktop UI is in Chinese. The screenshot uses fictional jobs and companies. It shows version 1.0.0, which still uses the original name 求职工作台.
+Save a role in the job pool, build a tailored résumé from your experience and export it as a PDF. Add the role to your tracked jobs to record applications, interviews and follow-ups. The desktop UI is in Chinese.
 
-![Two tracked jobs and the application timeline](assets/readme/progress.png)
+![Application progress and linked records for the selected job](assets/readme/progress.png)
 
 ## Install or upgrade
 
-Sign in to GitHub with repository access. Download the Windows x64 installer and compare its SHA-256 digest with `SHA256SUMS.txt`. Close the older desktop app before installing. The 0.4.x channel does not move to GitHub automatically.
+Download the [Windows x64 installer](https://github.com/jerry-makes/job-search-workbench/releases/download/v1.0.1/workbench-1.0.1-win-x64.exe) and [SHA256SUMS.txt](https://github.com/jerry-makes/job-search-workbench/releases/download/v1.0.1/SHA256SUMS.txt). Compare the file's SHA-256 digest with the matching entry. Close the app before upgrading.
 
-Version 1.0.0 checks the latest stable GitHub release anonymously. While the repository is private, download updates manually. The client checks the signed manifest, file size and digest before offering installation. No account credentials or external search catalog are bundled.
+RoleSlate checks GitHub Releases for stable updates. It verifies the manifest signature, file size and digest before offering installation. No account credentials or external search catalog are bundled.
 
 ## Run the source
 
