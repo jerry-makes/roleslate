@@ -1,10 +1,10 @@
 import {showReadPlaceholder} from './read-state.mjs';
-import {showResultToast} from './ui-surfaces.mjs';
+import {detachedElement as node,showResultToast} from './ui-surfaces.mjs';
 import {openExperienceOrganizer} from './experience-organizer.mjs';
 import {isReusableAnalysisAnswer} from './analysis-organization-origin.mjs';
 const takeFeedbackTrigger=installFeedbackTriggers(document);
 import {confirmAction} from './ui-surfaces.mjs';
-import {analysisConsent,renderAnalysisRisk} from './analysis-risk-view.mjs';
+import {renderAnalysisRisk} from './analysis-risk-view.mjs';
 import { extractPdfText } from "/pdf.mjs";
 import {emptyState} from './ui-surfaces.mjs';
 import { createDrawer } from '/workbench-drawer.mjs';
@@ -45,7 +45,7 @@ const backToAll = button('← 全部经历', () => { selectedExperience = null; 
 backToAll.classList.add('drawer-back');
 experienceDrawer.header.append(backToAll, addDrawerExperience);
 const supplementDrawer = createDrawer('补充相关经历', () => {}, $('profile-job-status'),{unsavedCopyId:"P115"});
-let loadedWorkspaceId = null;
+let loadedWorkspaceId = null, savedJob = null;
 let applicationsPresent = false;
 let workspaceId = new URLSearchParams(location.search).get("job") ?? (location.pathname==='/workspace'?null:localStorage.getItem("career-workspace-id"));
 if (workspaceId) localStorage.setItem("career-workspace-id", workspaceId);
@@ -53,12 +53,6 @@ const workspacePaths = new Set(["/api/profile", "/api/profile/edit", "/api/profi
 let retryTask = null;
 const dismissedArchiveEvidenceIds = new Set(JSON.parse(sessionStorage.getItem("dismissed-profile-archive-ids") ?? "[]"));
 
-function node(tag, value, className) {
-  const item = document.createElement(tag);
-  if (value != null) item.textContent = value;
-  if (className) item.className = className;
-  return item;
-}
 function button(label, onClick, className = "secondary") {
   const item = node("button", label, className);
   item.type = "button";
@@ -120,7 +114,7 @@ async function api(path, data, scope = workspaceId) {
     }
   }
   return requestJson(path, { method: data === undefined ? "GET" : "POST",
-    headers: { "x-profile-key": key, ...(scope && workspacePaths.has(path) ? { "x-job-workspace-id": scope } : {}), ...(data === undefined ? {} : { "content-type": "application/json" }) },
+    headers: { "x-profile-key": key, ...(scope && workspacePaths.has(path.split('?')[0]) ? { "x-job-workspace-id": scope } : {}), ...(data === undefined ? {} : { "content-type": "application/json" }) },
     ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
 }
 async function edit(operation, data) {
@@ -727,6 +721,8 @@ async function load() {
   profile = result.profile;
   workspace = result.job?.workspace ?? null; stale = !!result.job?.stale;
   jobContext = result.job?.context ?? null;
+  const active=result.activeWorkspace;
+  savedJob=active?{id:active.id,title:active.title,company:active.company,jdText:active.confirmed_job_text??active.jdText}:null;
   if (result.activeWorkspace) {
     workspaceId = result.activeWorkspace.id;
     localStorage.setItem("career-workspace-id", workspaceId);
@@ -781,9 +777,9 @@ async function recoverTask() {
   // import task belongs to its original editor, not the follow-up workbench.
   if(location.pathname==='/my-jobs')return;
   let scope = ['/profile','/personal-profile'].includes(location.pathname) ? null : workspaceId;
-  let { task } = await api("/api/profile/tasks", undefined, scope);
+  let { task } = await api("/api/profile/tasks?scope=profile", undefined, scope);
   if (scope && !["pending", "running"].includes(task?.status)) {
-    const globalTask = (await api("/api/profile/tasks", undefined, null)).task;
+    const globalTask = (await api("/api/profile/tasks?scope=profile", undefined, null)).task;
     if (["pending", "running"].includes(globalTask?.status)) { task = globalTask; scope = null; }
   }
   if (!task) return;
@@ -802,7 +798,7 @@ async function recoverTask() {
     profileSuite?.recover(task);
     await action(async () => { await waitForTask(task, (route, body) => api(route, body, scope), (text) => message(text));profileSuite?.committed(task.task_type==='/api/profile/import'?'import':'replace_resume'); await load();
       message("操作已完成。"); }, "profile-status", taskLabel(task.task_type));
-    const latest = (await api("/api/profile/tasks", undefined, scope)).task;
+    const latest = (await api("/api/profile/tasks?scope=profile", undefined, scope)).task;
     if (["failed", "interrupted"].includes(latest?.status)) {
       retryTask = latest; $("profile-task-retry").hidden = false;
     }
@@ -889,15 +885,19 @@ $("profile-skill-form").addEventListener("submit", (event) => { event.preventDef
     evidenceId: $("profile-skill-evidence").value || null });
 }); });
 $("profile-job-form").addEventListener("submit", (event) => { event.preventDefault(); action(async () => {
-  if(!await confirmAction(analysisConsent,{copyId:"P035",title:'开始岗位分析？',confirmLabel:'确认分析'}))return;
+  const input={title:$('profile-job-title').value,company:$('profile-job-company').value,jdText:$('profile-jd').value};
+  const changed=!workspaceId||savedJob?.id!==workspaceId||Object.keys(input).some(k=>input[k]!==savedJob[k]);
+  if(changed&&!await confirmAction(workspaceId?'保存更改后的岗位信息？':'将这个岗位保存到我的岗位？',{title:'保存岗位',confirmLabel:'保存并分析',danger:false}))return;
   if (!workspaceId) {
-    const created = await api("/api/profile/workspaces", { jdText: $("profile-jd").value, title: $("profile-job-title").value, company: $("profile-job-company").value });
+    const created = await api("/api/profile/workspaces",input);
     workspaceId = created.workspace.id; localStorage.setItem("career-workspace-id", workspaceId);
     history.replaceState(null, "", `${['/workspace','/my-jobs'].includes(location.pathname) ? '/workspace' : '/profile'}?job=${encodeURIComponent(workspaceId)}`);
   }
-  await api("/api/profile/workspaces/edit", { workspace_id: workspaceId, title: $("profile-job-title").value,
-    company: $("profile-job-company").value, jdText: $("profile-jd").value, confirmed: true });
-  const result = await api("/api/profile/analyze", { jd_text: $("profile-jd").value });
+  if(changed){
+    await api("/api/profile/workspaces/edit",{workspace_id:workspaceId,...input,confirmed:true});
+    savedJob={id:workspaceId,...input};
+  }
+  const result=await api("/api/profile/analyze",{jd_text:input.jdText});
   workspace = result.workspace; stale = false; jobContext = result.context ?? { jdText: $("profile-jd").value }; renderWorkspace();
   await load();
   message("岗位判断已更新。", "profile-job-status");

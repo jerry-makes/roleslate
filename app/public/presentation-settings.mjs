@@ -1,11 +1,10 @@
-import {watchActionFeedback} from './action-feedback.mjs';
 import {safeErrors} from './support-diagnostics.mjs';
-import {settingsPanel,settingsRow,settingsButton,settingsEntry} from './settings-layout.mjs';
+import {settingsPanel,settingsEntry} from './settings-layout.mjs';
 const prefKey='career-presentation-v1',errorKey='career-safe-errors-v1';
 const read=(key,fallback)=>{const native=key===prefKey?globalThis.desktopAPI?.presentation?.initial:null,base=native?{...native}:fallback;try{const value=JSON.parse(localStorage.getItem(key));return key===prefKey?value&&typeof value==='object'&&!Array.isArray(value)?value:base:value??fallback;}catch{return base;}};
 const write=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true;}catch{return false;}};
 const errors=()=>safeErrors(read(errorKey,[]));
-export function applyPresentation(){const p=read(prefKey,{}),root=document.documentElement,mode=['light','dark','system'].includes(p.colorMode)?p.colorMode:'light',dark=mode==='dark'||mode==='system'&&matchMedia('(prefers-color-scheme: dark)').matches;root.dataset.fontSize=['compact','standard','large'].includes(p.fontSize)?p.fontSize:'compact';root.dataset.colorMode=dark?'dark':'light';root.dataset.colorPreference=mode;root.dataset.theme=dark?'dark':'white';const accent=p.defaultAccent===true?'purple':p.accent;root.toggleAttribute('data-picked-purple',p.defaultAccent===false&&accent==='purple');const custom=typeof accent==='string'&&/^#[0-9a-f]{6}$/i.test(accent);root.dataset.accent=custom?'custom':['purple','blue','teal'].includes(accent)?accent:'purple';if(custom)root.style.setProperty('--user-accent',accent);else root.style.removeProperty('--user-accent');root.dataset.reduceMotion=String(p.reduceMotion===true);document.dispatchEvent(new Event('presentation-change'));}
+export function applyPresentation(){const p=currentPresentation(),root=document.documentElement,mode=['light','dark','system'].includes(p.colorMode)?p.colorMode:'light',dark=mode==='dark'||mode==='system'&&matchMedia('(prefers-color-scheme: dark)').matches;root.dataset.fontSize=p.fontSize;root.dataset.colorMode=dark?'dark':'light';root.dataset.colorPreference=mode;root.dataset.theme=dark?'dark':'white';const accent=p.defaultAccent===true?'purple':p.accent;root.toggleAttribute('data-picked-purple',p.defaultAccent===false&&accent==='purple');const custom=typeof accent==='string'&&/^#[0-9a-f]{6}$/i.test(accent);root.dataset.accent=custom?'custom':['purple','blue','teal'].includes(accent)?accent:'purple';if(custom)root.style.setProperty('--user-accent',accent);else root.style.removeProperty('--user-accent');root.dataset.reduceMotion=String(p.reduceMotion===true);document.dispatchEvent(new Event('presentation-change'));}
 let safeLogInstalled=false;
 export function installSafeErrorLog(){
  if(safeLogInstalled){applyPresentation();return;}safeLogInstalled=true;
@@ -17,34 +16,28 @@ export function installSafeErrorLog(){
 }
 export const readSafeErrors=errors;
 let saveQueue=Promise.resolve();
-export const currentPresentation=()=>read(prefKey,{});
+export function currentPresentation(){return {...read(prefKey,{}),fontSize:'compact'};}
 export function savePresentation(patch){
  const p={...currentPresentation(),...patch};
- const snapshot={fontSize:['compact','standard','large'].includes(p.fontSize)?p.fontSize:'compact',reduceMotion:p.reduceMotion===true,colorMode:['light','dark','system'].includes(p.colorMode)?p.colorMode:'light',
+ const snapshot={fontSize:'compact',reduceMotion:p.reduceMotion===true,colorMode:['light','dark','system'].includes(p.colorMode)?p.colorMode:'light',
    accent:['purple','blue','teal'].includes(p.accent)||typeof p.accent==='string'&&/^#[0-9a-f]{6}$/i.test(p.accent)?p.accent:'purple',
+   ...(['areas','tree'].includes(p.sidebarMode)?{sidebarMode:p.sidebarMode}:{}),
+   ...(typeof p.treeFolded==='boolean'?{treeFolded:p.treeFolded}:{}),
    ...(typeof p.defaultAccent==='boolean'?{defaultAccent:p.defaultAccent}:{})};
  if(!write(prefKey,snapshot))return Promise.reject(Error('presentation_save_failed'));
- applyPresentation();
+ // Sidebar controls have applied their own state. Do not repaint the
+ // appearance editor or reapply unrelated theme attributes on each fold.
+ const keys=Object.keys(patch);
+ if(!keys.length||keys.some(k=>k!=='sidebarMode'&&k!=='treeFolded'))applyPresentation();
  const api=globalThis.desktopAPI?.presentation;
  if(!api?.save)return Promise.resolve();
  const work=saveQueue.then(async()=>{if(!(await api.save(snapshot))?.ok)throw Error('presentation_save_failed');});
  saveQueue=work.catch(()=>{});return work;
 }
-export function renderPresentationSettings(section,openChoice,open){
+export function renderPresentationSettings(section,open){
  const body=settingsPanel(section,'界面与阅读');
  const appearance=settingsEntry(body,'主题与外观','accent',event=>open('appearance',event.currentTarget));
  appearance.id='settings-tab-appearance';
- const options=[['compact','紧凑（13 px）'],['standard','标准（14 px）'],['large','宽松（16 px）']];
- const current=()=>options.find(([id])=>id===currentPresentation().fontSize)??options[0];
- const status=document.createElement('p');status.className='status';status.role='status';
- let pending;
- const save=()=>savePresentation({fontSize:pending}).catch(()=>{status.textContent='外观未保存到本机，请重试。';});
- const font=settingsEntry(body,'界面字号','font',()=>openChoice({title:'界面字号',name:'fontSize',options,value:current()[0],apply:value=>{pending=value;status.textContent='';void save();}}));
- font.setAttribute('aria-haspopup','dialog');
- const value=document.createElement('span');value.className='settings-current-value';font.lastElementChild.before(value);
- const sync=()=>{value.textContent=current()[1];};sync();document.addEventListener('presentation-change',sync);
- addEventListener('pagehide',()=>document.removeEventListener('presentation-change',sync),{once:true});
- body.append(status);watchActionFeedback(status,{retry:save});
 }
 
 export function renderSafeSupport(root){

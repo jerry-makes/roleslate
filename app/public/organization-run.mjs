@@ -6,8 +6,9 @@ const phases = {
   reviewing: ['正在读取整理结果', .92, .95],
 };
 const cancelled = 'task_cancelled';
+export const emptyMaterialMessage = '未提取到可记录的经历，请补充你实际做过的事。';
 
-export function organizationRun(parent, api, confirmLegacySend) {
+export function organizationRun(parent, api) {
   parent.querySelectorAll(':scope > .analysis-run-progress').forEach(old => old.remove());
   const authorization = new AbortController();
   const progress = installAnalysisRunProgress(null, {parent, phases, completeLabel:'整理已完成'});
@@ -21,18 +22,18 @@ export function organizationRun(parent, api, confirmLegacySend) {
   }
   async function extract(input) {
     const response = await api('/api/profile/tasks', {action:'/api/profile/organization/extract', input}, {
-      confirmLegacySend, authorizationSignal:authorization.signal,
+      verifyLegacyRecipient:true, authorizationSignal:authorization.signal,
       fetchRequest(path, options) {
         check();
-        progress.set('organizing');
         return fetch(path, options);
       },
     }).catch(error => { check(); throw error; });
     task = response.task;
     if (stopped) { await stop(); check(); }
+    progress.set('organizing');
     const result = await waitForTask(task, api).catch(error => { check(); throw error; });
     check();
-    progress.set('reviewing');
+    if(!result?.empty)progress.set('reviewing');
     return result;
   }
   return {extract, stop, check, reset:progress.reset, complete(host) {

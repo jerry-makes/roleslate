@@ -1,9 +1,8 @@
 import {careerPanelSymbol} from './time-route-view.mjs';
 import {showJobPanelRead} from './job-panel-read.mjs';
 import {showReadPlaceholder} from './read-state.mjs';
-import {emptyState} from './ui-surfaces.mjs';
+import {appendElement as node,emptyState} from './ui-surfaces.mjs';
 
-const node=(p,t,text,cls)=>{const n=document.createElement(t);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;p.append(n);return n;};
 const action=(p,text,press)=>{const b=node(p,'button',text,'secondary');b.type='button';b.onclick=press;return b;};
 const format=value=>value?new Date(value).toLocaleString('zh-CN'):'接收时间未提供';
 

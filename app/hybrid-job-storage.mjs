@@ -108,29 +108,44 @@ export function createHybridJobStorage(directory,{pathFor,writeJson,empty,valida
   }),
   commitBase:(key,value)=>use(key,async()=>{if(fields.some(field=>(value[field]?.length??0)!==0))throw Error('invalid_base_commit');const next=validate(value);await writeJson(key,base(next));return next;}),
   // Profile, resume and navigation reads do not need a full SQLite job snapshot.
-  readBase(key,include=[]){
+  readBase(key,include=[],select){
+   // Store-owned, synchronous selectors run after validation. Always detach
+   // their result; neither cached nor coalesced reads may share mutable data.
+   const deliver=({value,cached},shared)=>select?structuredClone(select(value)):
+     cached||shared?structuredClone(value):value;
    // Only overlapping, consecutive reads can share a snapshot. Any queued store operation is a barrier.
    const mask=Number(include.includes('agent'))+2*Number(include.includes('assistantData'));
    if(pendingBase?.key===key&&pendingBase.mask===mask){
     pendingBase.shared=true;
-    return pendingBase.promise.then(({value})=>structuredClone(value));
+    return pendingBase.promise.then(result=>deliver(result,true));
    }
    const promise=use(key,async()=>{
     const bytes=await rawBytes(key);
     // Compare actual bytes within the read barrier, including same-size edits and restores.
-    if(bytes?.length>=16384&&bytes.length<=4*1024*1024){
+    if(bytes?.length>=16384&&bytes.length<=16*1024*1024){
      if(baseMemo?.key!==key||!baseMemo.bytes.equals(bytes))baseMemo={key,bytes,views:new Map()};
     }else baseMemo=null;
     const cached=baseMemo?.views.get(mask);if(cached)return {value:cached,cached:true};
     const selected=parseBytes(bytes)??empty();
     for(const field of ['assistantData','agent'])if(!include.includes(field))delete selected[field];
     const value=validate(selected.data_schema_version===DATA_SCHEMA_VERSION?selected:migrateData(selected).data);
-    baseMemo?.views.set(mask,value);return {value,cached:!!baseMemo};
+    if(baseMemo){
+     // Masks differ only by the optional assistant/agent domains. Keep one
+     // copy of the large histories, never reuse them across bytes or keys.
+     const prior=baseMemo.views.values().next().value;
+     if(prior&&selected.data_schema_version===DATA_SCHEMA_VERSION){
+      for(const field of ['globalMatches','opportunityDiscovery']){
+       if(Object.hasOwn(prior,field)&&Object.hasOwn(value,field))value[field]=prior[field];
+      }
+     }
+     baseMemo.views.set(mask,value);
+    }
+    return {value,cached:!!baseMemo};
    },{metadataOnly:true});
    const batch={key,mask,promise,shared:false};pendingBase=batch;
    const finish=()=>{if(pendingBase===batch)pendingBase=null;};
    promise.then(finish,finish);
-   return promise.then(({value,cached})=>cached||batch.shared?structuredClone(value):value);
+   return promise.then(result=>deliver(result,batch.shared));
   },
   async replace(key,value){
    // Restore validates an isolated temporary database before activating its logical rows.

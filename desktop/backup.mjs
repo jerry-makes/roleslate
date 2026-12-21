@@ -155,6 +155,9 @@ export const backupCounts = state => ({ experiences: state.profile.experiences.l
   opportunities: new Set([...state.discovery.saved, ...(state.discovery.latest?.results ?? []), ...(state.jobOpportunities ?? [])].map(row => row.id)).size,
   jobs: state.workspaces.length + (state.job && !state.workspaces.some(row => row.id === 'legacy') ? 1 : 0),
   variants: state.workspaces.filter(row => row.variant).length + (state.variant && !state.workspaces.some(row => row.id === 'legacy') ? 1 : 0), applications: state.applications.length,
+  libraryItems: state.resumeLibrary?.items.length ?? 0,
+  libraryVersions: (state.resumeLibrary?.items ?? []).reduce((total, item) =>
+    total + (item.versions?.length ?? (item.savedAt ? 1 : 0)), 0),
   savedResumes:state.career?.resumes.length??0,todos:state.career?.todos.length??0,notes:state.career?.notes.length??0 });
 const activeTasks = state => [state.task, ...state.workspaces.map(row => row.task)].some(task => ['pending','running'].includes(task?.status));
 async function readBounded(path) {

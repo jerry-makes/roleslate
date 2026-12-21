@@ -246,14 +246,27 @@ html[data-reduce-motion=true]{--motion-fast:0ms;--motion-panel:0ms}html[data-red
 @media(prefers-reduced-motion:reduce){.tabs button,.shelf-tabs button,.round2-job-stages button,.settings-section-nav button,.live-template-grid button,.live-zoom-modes button,.ai-tabs button,.ai-service-row,.managed-job-row,.time-all-row,.center-session,.job-stage-node,.agent-session-item,.pool-session-row,.v3-select-panel button,.choice-options button{transition:none}}
 
 /* Same-origin document navigation. Only the workspace scrollport crossfades. */
+[data-panel-pending]{cursor:progress}
+/* The automation tab strip has its own sliding underline and keyboard focus dot. */
+[data-panel-pending]:where(:not(.automation-view-tab)){outline:1px solid var(--selection-border);outline-offset:-2px}
+.read-indicator[data-panel-placeholder]{
+  position:relative;inset:auto;animation:none;
+  --bar:linear-gradient(color-mix(in srgb,var(--ink) 10%,transparent) 0 0);
+  min-height:124px;pointer-events:none;
+  background:var(--bar) 12px 20px/38% 14px,var(--bar) 12px 58px/78% 10px,var(--bar) 12px 84px/60% 10px;
+  background-repeat:no-repeat;
+}
+@keyframes panel-wait-in{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:no-preference) {
+  html:not([data-reduce-motion=true]) .read-indicator[data-panel-placeholder]{animation:panel-wait-in 150ms ease-out}
   @view-transition {navigation:auto;types:workbench-route}
   html:is(:active-view-transition-type(workbench-route),:active-view-transition-type(workbench-screen)){view-transition-name:none}
   html:is(:active-view-transition-type(workbench-route),:active-view-transition-type(workbench-screen)) #main-scroll{view-transition-name:workbench-page}
   html:is(:active-view-transition-type(workbench-route),:active-view-transition-type(workbench-screen))::view-transition{pointer-events:none}
   /* Keep in-page screen transitions; the native page swap has already
      captured the previous frame before a route starts painting. */
-  html:active-view-transition-type(workbench-route){--route-blend:90ms}
+  /* Scope the changing duration to the snapshot, not every row on the page. */
+  html:active-view-transition-type(workbench-route)::view-transition-group(workbench-page){--route-blend:90ms}
   ::view-transition-group(workbench-page){animation-duration:var(--route-blend,180ms);animation-timing-function:var(--motion-ease)}
   ::view-transition-old(workbench-page),::view-transition-new(workbench-page){animation-duration:var(--route-blend,180ms);animation-timing-function:var(--motion-ease);pointer-events:none}
 }

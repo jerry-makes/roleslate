@@ -2,29 +2,30 @@ import {autoSaveSetting,gearPreferences} from './gear-preferences.mjs';
 import {pageState,returningToPage} from './session-navigation.mjs';
 import {updateTourInventory} from './product-tour-examples.mjs';
 import {tutorialPreview} from './product-tour-topics.mjs';
+import {holdPanel,panelPlaceholder,revealPanelContent} from './panel-motion.mjs';
 import {settlePageRead} from './read-state.mjs';
 import {readViewState,writeViewState} from './view-state.mjs';
 import {dialogCopy} from './dialog-copy.mjs';
-import {createAutomationWorkspace,automationCount} from './automation-workspace.mjs';
+import {createAutomationWorkspace,automationCount,automationResultSummary} from './automation-workspace.mjs';
 import {setNotificationView} from './notification-center.mjs';
 import {removeSurface,reducedSurfaceMotion} from './surface-motion.mjs';
-import {effortLabel} from './ai-model-options.mjs';
+import {openAISettings} from './ai-settings-surface.mjs';
 import {createMailSyncPanel} from './mail-sync-panel.mjs';
 import {createMailWorkspace} from './mail-workspace.mjs';
-import {taskNames,nextSchedule,triggerSummary,systemTimeZone,effectiveZone} from './automation-schedule.mjs';
+import {taskNames,nextSchedule,systemTimeZone,effectiveZone} from './automation-schedule.mjs';
 import {createDrawer,drawerFormAction} from './workbench-drawer.mjs';
 import {requestJson} from './request-json.mjs';
 import {aiError} from './ai-models-client.mjs';
-import {emptyState,confirmAction,anchoredPopover,showResultToast,pagerAtListEnd} from './ui-surfaces.mjs';
+import {node as el,emptyState,confirmAction,anchoredPopover,showResultToast,pagerAtListEnd} from './ui-surfaces.mjs';
 import {withOperationFeedback} from './operation-feedback.mjs';
 const $=id=>document.getElementById(id),root=$('workbench-content'),feedback=$('workbench-feedback'),isMail=location.pathname==='/mailbox';
-const el=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent?.append(n);return n;};
 const types={applied:'投递成功通知',screening:'简历筛选',assessment:'测评邀请',written_test:'笔试邀请',interview:'面试邀请',offer:'Offer通知',rejection:'拒信',recruitment:'招聘提醒',unknown:'待判断'};
-const states={waiting_authorization:'等待独立 AI 授权',never:'尚未执行',untested:'尚未测试',connecting:'正在连接',connected:'连接成功',connection_failed:'连接失败',reauthorize:'需要重新授权',syncing:'正在同步',sync_failed:'同步失败',running:'正在运行',completed:'已完成',partial:'部分完成',failed:'未完成',cancelled:'已停止',interrupted:'上次执行中断',missed:'已错过，可手动运行',deduplicated:'触发已合并，未重复执行',account_removed:'邮箱已移除'};
+const states={waiting_authorization:'未执行',never:'尚未执行',untested:'尚未测试',connecting:'正在连接',connected:'连接成功',connection_failed:'连接失败',reauthorize:'需要重新授权',syncing:'正在同步',sync_failed:'同步失败',running:'正在运行',completed:'已完成',partial:'部分完成',failed:'未完成',cancelled:'已停止',interrupted:'上次执行中断',missed:'已错过',deduplicated:'触发已合并，未重复执行',account_removed:'邮箱已移除'};
 const resumedMail=pageState('mail',()=>isMail?{source:mailSource,filter,page}:null);
 const savedMailView=returningToPage()?{...readViewState('mailbox'),...resumedMail}:readViewState('mailbox');
 let data,busy=false,polling=false,wizard=null,selected=new URLSearchParams(location.search).get('mail'),filter=isMail&&(!selected||returningToPage())&&['all','relevant','unread','read','ignored','actions'].includes(savedMailView.filter)?savedMailView.filter:'all',page=isMail&&(!selected||returningToPage())&&Number.isSafeInteger(savedMailView.page)&&savedMailView.page>0?savedMailView.page:1,detail=null;
 let mailSource=resumedMail.source??'',validateReturnedMail=isMail&&returningToPage();
+let assistantVisit=isMail&&new URLSearchParams(location.search).get('from')==='assistant';
 let openingMail=0,mailRead=0,loadRead=0,mailReadError=false,mailAccountsPanel=null;
 let accountFormOpener=null,mailOptionSaving=null;
 function paintMailOption(){
@@ -80,7 +81,9 @@ const mailWorkspace=isMail?createMailWorkspace({
  root,get:()=>({data,detail,selected,filter,page,busy,readError:mailReadError}),
  controls:{el,field:(...args)=>field(...args),options:(...args)=>options(...args),localButton:(...args)=>localButton(...args)},types,date:value=>date(value),
  render:()=>render(),onSelect:id=>openMail(id),
- onSource:value=>{if(mailSource===value)return;++mailRead;openingMail=0;selected=null;detail=null;mailReadError=false;mailSource=value;page=1;mailWorkspace.showReader(false);void loadMailPage();},onFilter:value=>{filter=value;page=1;writeViewState('mailbox',{filter,page});void loadMailPage();},onPage:value=>{page=value;writeViewState('mailbox',{page});void loadMailPage();},
+ onSource:value=>{if(mailSource!==value)changeMailPage(value,filter,1);},
+ onFilter:value=>changeMailPage(mailSource,value,1),
+ onPage:(value,search)=>changeMailPage(mailSource,filter,value,search),
  hasSyncPending:()=>syncPanel?.pending()??false,onReadBody:id=>void action(()=>api('/mail/body',{id,confirmed:true}),true),onManage:()=>manageMailbox(),onAdd:()=>openConnection(),onPaste:()=>openPastedMail(),onSync:()=>syncMailbox(),run:(...args)=>action(...args),perform:(...args)=>perform(...args),initialReader:!!selected,
  readAssociation:id=>api('/mail/association?id='+encodeURIComponent(id)),
  onReload:()=>void load().then(()=>{feedback.textContent='';}).catch(e=>{feedback.textContent=e.message;})
@@ -108,13 +111,14 @@ async function action(fn,local=false,trigger,notice){
  finally{busy=false;mailWorkspace?.setBusy(false);const current=key?root.querySelector('[data-control-key="'+CSS.escape(key)+'"]'):trigger;if(current?.isConnected){current.disabled=false;current.removeAttribute('aria-busy');if(restore&&document.activeElement===document.body&&!document.querySelector('dialog[open]'))current.focus({preventScroll:true});}}
 }
 let mailMutations=Promise.resolve();
-function perform(action,args){
- if(!isMail)return performAction(action,args);
- const result=mailMutations.then(()=>performAction(action,args));
+function perform(action,args,targetVersion){
+ if(!isMail)return performAction(action,args,targetVersion);
+ if(action!=='read_mail'&&detail?.id===args.mailId)targetVersion??=detail.targetVersion;
+ const result=mailMutations.then(()=>performAction(action,args,targetVersion));
  mailMutations=result.catch(()=>{});
  return result;
 }
-async function performAction(action,args){const proposal=await api('/preview',{action,args});if(action==='mail_todo'&&args.stageId&&args.timePurpose==='start'&&proposal.preview.原时间!=='未设置'&&proposal.preview.原时间!==proposal.preview.新时间&&!await confirmAction('将'+proposal.preview.轮次+'由 '+date(proposal.preview.原时间)+' 改为 '+date(proposal.preview.新时间)+'。岗位进度和日程将一起更新。',{copyId:"P079",copyValues:{context:[['轮次',proposal.preview.轮次],['原时间',date(proposal.preview.原时间)],['新时间',date(proposal.preview.新时间)]]},title:'更新本轮时间？',confirmLabel:'更新本轮时间',danger:false}))return false;if(action==='delete_automation'&&!await confirmAction('将删除此任务及其执行计划，无法恢复。已有邮件、岗位和日程不会删除。',{copyId:"P080",title:'删除自动化任务？',confirmLabel:'确认删除任务'}))return false;const result=await api('/action',{action,args,expectedRevision:proposal.revision,confirmed:true});document.dispatchEvent(new Event('career-data-changed'));if(['correct_mail','handle_mail','mail_todo','ignore_mail'].includes(action))document.dispatchEvent(new Event('mail-events-updated'));return withOperationFeedback(action,args,result);}
+async function performAction(action,args,targetVersion){const proposal=await api('/preview',{action,args,targetVersion});if(proposal.scheduleConfirmation&&!await confirmAction('将按计划通过 '+proposal.preview.汇总模型+' 汇总岗位。发送岗位编号、标题、公司和城市，可能产生费用。',{title:'启用这项计划？',confirmLabel:'启用计划',danger:false}))return false;if(action==='mail_todo'&&args.stageId&&args.timePurpose==='start'&&proposal.preview.原时间!=='未设置'&&proposal.preview.原时间!==proposal.preview.新时间&&!await confirmAction('将'+proposal.preview.轮次+'由 '+date(proposal.preview.原时间)+' 改为 '+date(proposal.preview.新时间)+'。岗位进度和日程将一起更新。',{copyId:"P079",copyValues:{context:[['轮次',proposal.preview.轮次],['原时间',date(proposal.preview.原时间)],['新时间',date(proposal.preview.新时间)]]},title:'更新本轮时间？',confirmLabel:'更新本轮时间',danger:false}))return false;if(action==='delete_automation'&&!await confirmAction('将删除此任务及其执行计划，无法恢复。已有邮件、岗位和日程不会删除。',{copyId:"P080",title:'删除自动化任务？',confirmLabel:'确认删除任务'}))return false;const result=await api('/action',{action,args,expectedRevision:proposal.revision,confirmed:true,scheduleConfirmation:proposal.scheduleConfirmation});document.dispatchEvent(new Event('career-data-changed'));if(['correct_mail','handle_mail','mail_todo','ignore_mail'].includes(action))document.dispatchEvent(new Event('mail-events-updated'));return withOperationFeedback(action,args,result);}
 const providerNames={gmail:'Gmail',qq:'QQ 邮箱','163':'网易 163 邮箱','126':'网易 126 邮箱',custom:'其他邮箱'};
 const stages={input:'正在检查邮箱信息…',dns:'正在查找邮箱服务器…',server:'正在连接邮箱服务器…',tls:'正在建立 TLS 安全连接…',greeting:'正在等待邮箱服务器欢迎消息…',authentication:'正在协商并验证邮箱授权…',readonly:'正在验证收件箱只读访问…',list:'正在读取邮件列表…',metadata:'正在读取邮件信息…',body:'正在读取邮件正文…',parsing:'正在整理邮件正文…',reading:'正在读取邮件…',saving:'正在保存…',stopping:'正在取消…'};
 const localButton=(parent,label,fn)=>{const b=el('button',label,parent);b.type='button';b.onclick=fn;return b;};
@@ -261,7 +265,7 @@ function openPastedMail(){
 }
 let readWrites=Promise.resolve();
 function markVisibleMailRead(value){
- if(value&&!tutorialPreview&&!document.documentElement.hasAttribute('data-roadmap-practice')&&selected===value.id&&mailWorkspace.showsMessage(value.id))void markRead(value);
+ if(value&&!assistantVisit&&!tutorialPreview&&!document.documentElement.hasAttribute('data-roadmap-practice')&&selected===value.id&&mailWorkspace.showsMessage(value.id))void markRead(value);
 }
 if(isMail)matchMedia('(max-width: 760px)').addEventListener('change',event=>{
  if(!event.matches&&!openingMail)markVisibleMailRead(detail);
@@ -280,7 +284,7 @@ function markRead(value){
    value.readAt=result.readAt;
    if(detail?.id===value.id)detail.readAt=result.readAt;
   }catch(e){showResultToast('已读状态未保存：'+e.message,{error:true,retry:()=>markRead(value)});return;}
-  if(data.mailPage)await loadMailPage('read');
+  if(data.mailPage&&!changingPage)await loadMailPage('read');
  };
  readWrites=readWrites.then(write,write);
  return readWrites;
@@ -296,36 +300,66 @@ function rememberMail(message) {
  recentMail.set(key, message);
  if (recentMail.size > 8) recentMail.delete(recentMail.keys().next().value);
 }
+let waitingReader,changingPage;
+function cancelReader(){
+  ++mailRead;
+  openingMail=0;
+  waitingReader?.();
+  waitingReader=null;
+}
 async function openMail(id) {
  const row = data.messages.find(message => message.id === id);
- if (!row || mailSource !== (data.mailPage?.source ?? '')) return;
- const key = mailKey(row), version = ++mailRead;
+ if (changingPage || !row || mailSource !== (data.mailPage?.source ?? '')) return;
+ assistantVisit=false; // A user selected a message in the mailbox.
+ cancelReader();
+ const key = mailKey(row), version = mailRead;
  openingMail = version;
- selected = id;
- detail = recentMail.get(key) ?? null;
- mailReadError = false;
- mailWorkspace.showReader();
+ const current = () => version === mailRead;
+ const cached=recentMail.get(key);
+ let shown=false;
+ function present(message,error=false){
+   if(!current())return;
+   waitingReader?.();waitingReader=null;
+   if(!message&&!error){
+     // A slow placeholder is not a committed message. Cancelling it must
+     // leave a complete record for a later list redraw or failed filter.
+     mailWorkspace.showReader(true,id);
+     shown=true;
+     return;
+   }
+   selected=id;
+   detail=message;
+   mailReadError=error;
+   if(shown)mailWorkspace.paintReader();
+   else mailWorkspace.showReader();
+   shown=true;
+   mailWorkspace.revealReader();
+ }
+ // Keep the visible record and its action targets together until handoff.
+ if(cached)present(cached);
+ else waitingReader=holdPanel(root.querySelector('.mail-reading-pane'),
+   root.querySelector('[data-mail-id="'+CSS.escape(id)+'"]'),()=>present(null));
  feedback.textContent = '';
- const current = () => version === mailRead && selected === id;
  try {
    const value = await api('/mail?id=' + encodeURIComponent(id));
    if (!current()) return;
    if (mailKey(value) !== key) throw Error('这封邮件暂时无法读取');
-   const changed = !detail || JSON.stringify(detail) !== JSON.stringify(value);
-   detail = value;
+   const changed = !cached || JSON.stringify(cached) !== JSON.stringify(value);
    rememberMail(value);
    const url = new URL(location.href);
    url.searchParams.set('mail', id);
    history.replaceState(history.state, '', url);
-   if (changed) mailWorkspace.paintReader();
+   if(!cached)present(value);
+   else{
+     detail=value;
+     if(changed)mailWorkspace.paintReader();
+   }
    if (value.readAt) lastMailView = mailViewSignature();
    else markVisibleMailRead(value);
  } catch (error) {
    if (current()) {
      recentMail.delete(key);
-     detail = null;
-     mailReadError = true;
-     mailWorkspace.paintReader();
+     present(null,true);
      feedback.textContent = error.message;
    }
  } finally {
@@ -380,27 +414,7 @@ const zoneNames={'Asia/Shanghai':'北京时间','Asia/Tokyo':'东京时间','Asi
 const zoneLabels=new Map();
 const zoneLabel=z=>{if(!zoneLabels.has(z))zoneLabels.set(z,(zoneNames[z]??new Intl.DateTimeFormat('zh-CN',{timeZone:z,timeZoneName:'long'}).formatToParts(new Date()).find(p=>p.type==='timeZoneName')?.value??z)+'（'+z+'）');return zoneLabels.get(z);};
 const modelAPI=async input=>{try{return await requestJson('/api/profile/ai-models',{method:input===undefined?'GET':'POST',headers:{'x-profile-key':localStorage.getItem('career-profile-local-key')??'',...(input===undefined?{}:{'content-type':'application/json'})},...(input===undefined?{}:{body:JSON.stringify(input)})});}catch(e){throw Error(aiError(e));}};
-async function authorizeAutomation(task){
-  const info=await modelAPI({action:'automationInfo',taskId:task.id});
-  const simulated=document.documentElement.hasAttribute('data-acceptance-edition');
-  const conditions=task.conditions??{};
-  const displayList=values=>values?.length?values.join('、'):'不限';
-  const scope=[
-    ['首次检查','最近 '+(conditions.lookbackDays??7)+' 天新增的岗位'],
-    ['岗位方向',displayList(conditions.directions)],
-    ['城市',displayList(conditions.cities)],
-    ['招聘类型',conditions.recruitmentType||'不限']
-  ].map(([label,value])=>label+'：'+value).join('\n');
-  const context=[['任务',task.title],
-    ['模型',simulated?info.model.name:info.model.name+'（'+info.model.provider+' / '+info.model.modelId+'）'],
-    ['强度',simulated?null:effortLabel(info.model.reasoningEffort??'default')],
-    ['接收地址',simulated?null:info.model.baseUrl],
-    [simulated?'模拟处理范围':'发送范围','符合任务条件的新增岗位标题、公司、城市'],
-    ['筛选条件','\n'+scope],
-    ['执行计划',triggerSummary(task)+'（'+task.timeZone+'）']];
-  if(!await confirmAction('',{copyId:'P081',copyValues:{context,simulatedAutomation:simulated}}))return false;
-  await modelAPI({action:'authorizeAutomation',taskId:task.id,configurationSignature:info.configurationSignature,planSignature:info.planSignature,confirmed:true});return {message:'已授权此任务的 AI 调用。'};
-}
+
 function automationForm(parent,task){
  const f=el('form',undefined,parent);f.className='workbench-form automation-editor';
  const identity=el('section',undefined,f);identity.className='automation-editor-section';el('h3','任务设置',identity);
@@ -436,13 +450,17 @@ function automationForm(parent,task){
   const optionalNumber=(key,label,placeholder,max)=>{const n=field(config,label,'number',c[key]??'');n.min='1';n.max=String(max);n.step='1';n.placeholder=placeholder;conditionFields[key]=n;return n;};
   if(type.value==='search_public_jobs'){
    const q=field(config,'岗位关键词（可选）','text',c.query??'');q.placeholder='例如：软件测试；留空则不限岗位';q.maxLength=120;conditionFields.query=q;
+   if(c.cities?.length){
+    const city=field(config,'工作城市','text',c.cities[0]);
+    city.readOnly=true;conditionFields.cities=city;
+   }
    const daysField=optionalNumber('recentDays','最近发布天数','不限制发布时间',Number.MAX_SAFE_INTEGER);
    number('searchLimit','本次入库岗位上限',10,1,500000);
    const limitField=conditionFields.searchLimit;
    const copy=localButton(config,'复制搜索设置',()=>void action(async()=>{
     const gear=await gearPreferences(localStorage.getItem('career-profile-local-key')??'').read();
     if(!copy.isConnected)return;
-    daysField.value=gear.searchDaysEnabled?gear.searchDays??'':'';
+    daysField.value=gear.searchFiltersEnabled!==false&&gear.searchDaysEnabled?gear.searchDays??'':'';
     const maximum=Number(gear.searchLimit??10);
     if(Number.isSafeInteger(maximum)&&maximum>0&&maximum<=500000)limitField.value=String(maximum);
     f.dispatchEvent(new Event('input',{bubbles:true}));
@@ -458,7 +476,7 @@ function automationForm(parent,task){
   range.hidden=!config.childElementCount;accountVisibility();paintAI();previewTime();
  };
  account.onchange=accountVisibility;type.onchange=typeChange;for(const t of triggers)t.check.onchange=previewTime;when.onchange=weeklyWhen.onchange=zone.onchange=previewTime;for(const day of weekdays)day.check.onchange=previewTime;typeChange();
- const save=el('button',task?'保存任务':'创建任务',f);save.type='submit';f.onsubmit=event=>{event.preventDefault();void action(async()=>{let currentModelId;if(type.value==='summarize_jobs'&&aiModel.value){const s=await modelAPI();if(!s.models.some(m=>m.id===s.defaultId))throw Error('请先在 AI 配置选择当前模型。');currentModelId=s.defaultId;}const result=await perform('save_automation',{...(task?{id:task.id}:{}),title:title.value,type:type.value,...(currentModelId?{aiModelId:currentModelId}:{}),...schedule(),conditions:readConditions(),enabled:enabled.checked,...(requiresAccount()?{accountId:account.value}:{})});if(result?.saved===true&&!result.error)automationDrawer.close();return result;});};
+ const save=el('button',task?'保存任务':'创建任务',f);save.type='submit';f.onsubmit=event=>{event.preventDefault();void action(async()=>{let currentModelId;if(type.value==='summarize_jobs'&&aiModel.value){const s=await modelAPI();if(!s.models.some(m=>m.id===s.defaultId))throw Error('请先在 AI 配置选择当前模型。');currentModelId=s.defaultId;}const result=await perform('save_automation',{...(task?{id:task.id}:{}),title:title.value,type:type.value,...(currentModelId?{aiModelId:currentModelId}:{}),...schedule(),conditions:readConditions(),enabled:enabled.checked,...(requiresAccount()?{accountId:account.value}:{})},task?.targetVersion);if(result?.saved===true&&!result.error)automationDrawer.close();return result;});};
 }
 
 function openAutomation(task){const panel=document.createElement('section');panel.dataset.noteObject=task?.id??'new-automation';automationForm(panel,task);automationDrawer.open(panel,task?'编辑任务':'新建任务');drawerFormAction(automationDrawer,panel.querySelector('form'),panel.querySelector('button[type=submit]'));automationDrawer.footer.querySelector('[data-form-primary]').classList.add('primary');}
@@ -540,20 +558,21 @@ function groupJobObservations(ai, jobs) {
   return {byJob, unassigned};
 }
 
-function renderJobSummary(parent, jobs, total, ai) {
+function renderJobSummary(parent, jobs, total, ai, caption='新增岗位') {
   const {byJob, unassigned} = groupJobObservations(ai, jobs);
-  const heading = el('h4', '新增岗位', parent);
+  const heading = el('h4', caption, parent);
   heading.className = 'automation-job-count';
+  if(caption==='匹配岗位')heading.hidden=true;
   el('span', String(total), heading);
   if (jobs.length === total && byJob.size && byJob.size < total && !unassigned.length) {
     el('span', '已汇总 ' + byJob.size, heading).className = 'automation-count-secondary';
   }
   if (unassigned.length) appendObservations(summaryDisclosure(parent, parent, 'AI 汇总', 'AI 汇总'), unassigned);
   const port=el('div',undefined,parent);
-  port.className='automation-job-scroll';port.tabIndex=0;port.role='region';port.setAttribute('aria-label','新增岗位列表');
+  port.className='automation-job-scroll';port.tabIndex=0;port.role='region';port.setAttribute('aria-label',caption+'列表');
   const list = el('ul', undefined, port);
   list.className = 'automation-result-items automation-summary-jobs';
-  list.setAttribute('aria-label','新增岗位明细');
+  list.setAttribute('aria-label',caption+'明细');
   const compact = total > 5;
   if (compact) list.addEventListener('keydown',event=>{
     const keys=['ArrowDown','ArrowUp','Home','End'];
@@ -576,24 +595,80 @@ function renderJobSummary(parent, jobs, total, ai) {
   if (ai?.skipped) el('p', ai.skipped, parent);
   return port;
 }
-function renderResult(parent,run){
-  const v=run.result;if(!v)return;const summary=el('div',undefined,parent);summary.className='automation-result';const counts=v.counts??{};
-  const jobSummary = run.type === 'summarize_jobs' && v.jobs?.length;
-  if(run.type==='update_jobs')el('p',`新增 ${automationCount(v.added,'个岗位')}、更新 ${automationCount(v.updated,'个岗位')}、处理 ${automationCount(v.sourceCount,'个来源')}、失败来源 ${automationCount(v.failedSources?.length,'个')}`,summary);
-  else if(run.type==='search_public_jobs'){
+function renderRunMetrics(summary,run,jobSummary){
+  const v=run.result;
+  const metric=(text,detail)=>{
+    el('p',text,summary).className='automation-run-lead';
+    if(detail)el('p',detail,summary).className='automation-run-note';
+  };
+  const has=n=>Number.isSafeInteger(n)&&n>=0;
+  const stats=items=>items.filter(([,value])=>has(value)).map(([label,value,unit])=>label+' '+automationCount(value,unit)).join(' · ');
+  if(run.type==='update_jobs'){
+    if(v.status==='disabled')return metric(automationResultSummary(run));
+    const changes=stats([['新增',v.added,'个岗位'],['更新',v.updated,'个岗位']]);
+    const sources=stats([['处理',v.sourceCount,'个来源'],['未执行',v.unexecutedSources?.length||undefined,'个来源']]);
+    if(changes||sources)metric(changes||sources,changes&&sources);
+  }else if(run.type==='search_public_jobs'){
+    if(Array.isArray(v.jobs)){
+      const head=el('section',undefined,summary);head.className='automation-search-summary';
+      const match=el('div','匹配岗位',head);
+      el('strong',String(v.jobs.length),match);
+      if(has(v.searchLimit))el('span','/ '+v.searchLimit,match);
+      const statsLine=stats([['新增',v.added,'个'],['更新',v.updated,'个'],['重复',v.duplicates,'个'],['已核验',v.checked,'个链接']]);
+      if(statsLine)el('p',statsLine,head);
+      const terms=[v.query,v.city,v.recentDays===1?'近 24 小时发布':v.recentDays?'近 '+v.recentDays+' 天发布':''].filter(Boolean);
+      if(terms.length)el('p','筛选条件　'+terms.join(' · '),head).className='automation-run-note';
+      if(v.incomplete&&!v.rateLimitedBoard&&!v.failedSources?.length)el('p','部分来源未能读取。',head).className='automation-run-warning';
+      if(!v.jobs.length&&!v.incomplete)el('p','未找到符合条件的岗位。',head);
+    }else{
+      const results=stats([['新增',v.added,'条岗位'],['确认在招',v.active,'条']]);
+      const checks=stats([['已核验',v.checked,'个链接'],['重复',v.duplicates,'条']]);
+      if(results||checks)metric(results||checks,results&&checks);
+      if(has(v.searchLimit)||v.recentDays)el('p',[(v.recentDays?'最近 '+v.recentDays+' 天发布':'不限发布时间'),has(v.searchLimit)?'入库上限 '+automationCount(v.searchLimit,'条'):''].filter(Boolean).join(' · '),summary);
+    }
     if(v.rateLimitedBoard)el('p','SmartRecruiters / '+v.rateLimitedBoard+' 限制了读取频率，仍可使用本轮已核验的结果。可稍后重试。',summary);
-    el('p','已核验 '+automationCount(v.checked,'个链接')+'，新增 '+automationCount(v.added,'条岗位')+'，确认在招 '+automationCount(v.active,'条')+'，重复 '+automationCount(v.duplicates,'条'),summary);
-    el('p',(v.recentDays?'最近 '+v.recentDays+' 天发布':'不限发布时间')+' · 入库上限 '+automationCount(v.searchLimit,'条'),summary);
-  }
-  else if(run.type==='sync_mail'||v.processed!==undefined&&!v.counts)el('p',`已检查 ${automationCount(v.processed,'封')}、新增 ${automationCount(v.added,'封')}、招聘通知 ${automationCount(v.recruitment,'封')}、重复跳过 ${automationCount(v.duplicates,'封')}`,summary);
-  else {
+  }else if(run.type==='sync_mail'||v.processed!==undefined&&!v.counts){
+    const mail=stats([['新增',v.added,'封邮件'],['招聘通知',v.recruitment,'封']]);
+    const checked=stats([['已检查',v.processed,'封'],['跳过重复邮件',v.duplicates,'封']]);
+    if(mail||checked)metric(mail||checked,mail&&checked);
+  }else{
+    const counts=v.counts??{};
     const labels={newJobs:'新增岗位',newMail:'新增招聘通知',mail:'待处理招聘邮件',dueSoon:'近期或逾期日程',overdue:'其中已逾期',staleApplications:'长期未跟进的申请'};
-    const visibleCounts=Object.entries(counts).filter(([key])=>labels[key]&&!(jobSummary&&key==='newJobs'));
-    const list=visibleCounts.length?el('ul',undefined,summary):null;for(const [key,value]of visibleCounts)el('li',`${labels[key]}：${value}`,list);
-    if(Object.keys(counts).length&&Object.values(counts).every(n=>n===0))el('p','本次没有发现需要处理的事项。',summary);
+    const rows=Object.entries(counts).filter(([key,n])=>Object.hasOwn(labels,key)&&has(n)&&!(jobSummary&&key==='newJobs'));
+    if(!rows.length)return;
+    const empty=run.status==='completed'&&!run.error&&Object.values(counts).every(n=>n===0)&&![v.jobs,v.dueSoon,v.mail,v.staleApplications].some(items=>items?.length);
+    if(empty){
+      const zero={
+        summarize_jobs:counts.newJobs===0&&'新增岗位 0 个',
+        check_mail:counts.mail===0&&'没有待处理的招聘邮件',
+        check_calendar:counts.dueSoon===0&&'没有临近或逾期的日程',
+        check_applications:counts.staleApplications===0&&'没有长期未跟进的申请',
+        check_followups:counts.mail===0&&counts.dueSoon===0&&counts.staleApplications===0&&'没有待处理的求职事项',
+        daily_overview:counts.newJobs===0&&counts.newMail===0&&counts.mail===0&&counts.dueSoon===0&&counts.staleApplications===0&&'没有新增岗位、招聘通知或待处理事项'
+      };
+      if(Object.hasOwn(zero,run.type)&&zero[run.type]){metric(zero[run.type]);return;}
+    }
+    const list=el('ul',undefined,summary);list.className='automation-run-counts';
+    for(const [key,value] of rows){const item=el('li',labels[key]+' ',list);el('strong',String(value),item);}
   }
+}
+function renderResult(parent,run){
+  if(run.status==='missed'){
+    const task=Object.hasOwn(taskNames,run.type)?taskNames[run.type]:'';
+    const action=run.type==='daily_overview'?'生成每日求职概览':run.type==='check_followups'?'检查待处理的求职事项':task||'执行任务';
+    const message='本次未'+action+'，没有运行结果。';
+    el('p',message,parent).className='automation-run-absence';
+    return;
+  }
+  const v=run.result??{},counts=v.counts??{};
+  const summary=el('div',undefined,parent);summary.className='automation-result';
+  const jobSummary = run.type === 'summarize_jobs' && v.jobs?.length;
+  if(run.result)renderRunMetrics(summary,run,jobSummary);
   if (v.ai && !jobSummary) {
-    if (v.ai.skipped) { el('h4', 'AI 汇总', summary); el('p', v.ai.skipped, summary); }
+    if (v.ai.skipped) {
+      const zeroJobs=run.type==='summarize_jobs'&&counts.newJobs===0&&v.ai.skipped==='没有新增岗位，未调用 AI';
+      el('p',zeroJobs?'未调用 AI 汇总':v.ai.skipped,summary).className='automation-run-note';
+    }
     const notes = groupJobObservations(v.ai, []).unassigned;
     if (notes.length) appendObservations(summaryDisclosure(summary, summary, 'AI 汇总', 'AI 汇总'), notes);
   }
@@ -609,7 +684,7 @@ function renderResult(parent,run){
       region.replaceChildren();
       const pageCount=Math.ceil(total/size);
       region.classList.toggle('is-paged',pageCount>1);
-      const port=renderJobSummary(region,items,total,jobSummary?v.ai:null);
+      const port=renderJobSummary(region,items,total,jobSummary?v.ai:null,run.type==='search_public_jobs'?'匹配岗位':'新增岗位');
       if(pageCount<2)return;
       const pager=el('nav',undefined,port);
       pager.className='automation-job-pager';
@@ -643,40 +718,68 @@ function renderResult(parent,run){
     }
     drawPage(v.jobs.slice(0,size),1,remote?(counts.newJobs??v.jobs.length):v.jobs.length);
   }
-  if(v.failedSources?.length)el('p','未完成来源：'+v.failedSources.join('、')+'。已有岗位保留。',summary);
-
+  if(Array.isArray(v.failedSources)&&v.failedSources.length){
+    const issue=el('section',undefined,summary);issue.className='automation-source-issues';
+    el('strong','未完成来源（'+v.failedSources.length+'）',issue);
+    const list=el('ul',undefined,issue);
+    for(const source of v.failedSources)el('li',source,list);
+    el('p','已有岗位保留。',issue);
+  }
+  if(!summary.childElementCount){
+    summary.remove();
+    if(!run.error){
+      const fallback={failed:'任务未能完成，未记录具体原因。',partial:'只有部分步骤完成，未记录具体结果。',running:'正在执行，结果尚未生成。',cancelled:'任务已停止，没有保存结果。',interrupted:'运行中断，没有保存结果。',waiting_authorization:'运行时的 AI 配置不可用。',deduplicated:'本次触发已合并，没有单独的运行结果。',account_removed:'原邮箱已移除，没有可显示的同步结果。'};
+      el('p',fallback[run.status]??'这条记录没有保存结果明细。',parent).className='automation-run-absence';
+    }
+  }
 }
-const automationWorkspace=!isMail?createAutomationWorkspace({root,controls:{el,localButton,btn,options,field,emptyState},actions:{
+const automationWorkspace=!isMail?createAutomationWorkspace({root,automationLogs,controls:{el,localButton,btn,options,field,emptyState},actions:{
  history:params=>api('/history?'+params),error:text=>{feedback.textContent=text;},
- create:()=>openAutomation(),edit:task=>openAutomation(task),toggle:task=>perform('toggle_automation',{id:task.id,enabled:!task.enabled}),remove:task=>perform('delete_automation',{id:task.id}),
- run:task=>runAutomation(task),stop:()=>api('/stop',{}),result:run=>openAutomationHistory(run),authorize:task=>authorizeAutomation(task),
- revoke:async task=>{await modelAPI({action:'revokeAutomation',taskId:task.id});return {message:'已撤回此任务的 AI 授权。'};},
+ create:()=>openAutomation(),edit:task=>openAutomation(task),toggle:task=>perform('toggle_automation',{id:task.id,enabled:!task.enabled},task.targetVersion),remove:task=>perform('delete_automation',{id:task.id},task.targetVersion),
+ run:task=>runAutomation(task),stop:runId=>api('/stop',{runId}),result:run=>openAutomationHistory(run),configureAI:()=>openAISettings(),
  clean:async (count,revision)=>{if(!await confirmAction('删除全部 '+count+' 条已错过记录？任务计划与其他状态记录保留。',{copyId:"P082",copyValues:{context:[['本次清理',count+' 条已错过记录']]},title:'清理已错过记录',confirmLabel:'确认删除 '+count+' 条'}))return false;return perform('delete_missed_runs',{count,revision});}
 }}):null;
 async function runAutomation(task){
- if(task.aiModelId&&!await confirmAction('现在运行“'+task.title+'”一次？将按此任务的独立预授权调用 AI，可能产生费用。',{copyId:"P083",copyValues:{context:[['任务',task.title]]},title:'运行 AI 任务一次？',confirmLabel:'开始运行'}))return false;
- await api('/run',{id:task.id,confirmed:true,localOnly:!task.aiModelId});return {message:'任务已启动。'};
+ await api('/run',{id:task.id,confirmed:true,localOnly:!task.aiModelId,confirmedRevision:task.revision,...(task.aiModelId?{confirmedDestination:task.runDestination}:{})});return {message:'任务已启动。'};
 }
 function automationRunDetails(container,run){
  const content=el('div',undefined,container);content.className='automation-run-content';
- const meta=el('div',undefined,content);meta.className='automation-run-meta';const state=el('span',run.status==='failed'?'运行失败':states[run.status]??run.status,meta);state.className='automation-status';state.dataset.status=run.status;
- const triggers=run.triggerSources?.length?run.triggerSources.map(v=>({startup:'启动应用',schedule:'定时计划',daily:'每天',weekly:'每周'})[v]??'未记录').join('、'):run.scheduled===false?'手动运行':run.scheduled===true?'自动触发':'未记录';el('time',(run.startedAt?date(run.startedAt):'—')+'（'+triggers+'）',meta);
- if(run.error){const error=el('div',undefined,content);error.className='automation-run-error';el('p',run.error,error);if(run.failure?.nextAction)el('p',run.failure.nextAction,error);}
+ const title=automationLogs.header.querySelector('.drawer-title-copy');
+ title.querySelector('.automation-run-meta')?.remove();
+ const meta=el('div',undefined,title);meta.className='automation-run-meta';
+ const state=el('span',run.status==='failed'?'运行失败':states[run.status]??run.status??'状态未记录',meta);
+ state.className='automation-status';state.dataset.status=run.status;
+ const triggers=run.triggerSources?.length?run.triggerSources.map(v=>({once:'仅一次',startup:'启动应用',schedule:'定时计划',daily:'每天',weekly:'每周'})[v]??'未记录').join('、'):run.scheduled===false?'手动运行':run.scheduled===true?'自动触发':'';
+ const stamp=run.startedAt&&Number.isFinite(Date.parse(run.startedAt))?date(run.startedAt):'';
+ if(stamp||triggers)el('time',[stamp,triggers].filter(Boolean).join(' · '),meta);
+ const task=data.automations.find(t=>t.id===run.taskId);
+ const blocked=task?.runBlocked??!!data.running;
+ const canRetry=task&&task.frequency!=='once'&&run.status!=='running'&&!blocked&&(!task.aiModelId||task.aiReady);
+ if(run.error){
+   const error=el('div',undefined,content);error.className='automation-run-error';
+   const message=run.status==='waiting_authorization'?'本次未执行，运行时的 AI 配置不可用。':canRetry?run.error:String(run.error).replace('，可手动重试。','。').replace('后手动重试。','。');
+   el('p',message,error);
+   const next=String(run.failure?.nextAction??'');
+   const hint=canRetry?next:next.replace('后，手动重试；已有记录不会删除。','。');
+   if(hint&&hint!==message)el('p',hint,error);
+ }
  renderResult(content,run);
- const actions=el('div',undefined,content);actions.className='automation-detail-actions';const task=data.automations.find(t=>t.id===run.taskId);
- if(task&&run.status!=='running'){const recovery=el('div',undefined,actions);recovery.className='automation-recovery-actions';const retry=btn(recovery,'重新运行',()=>runAutomation(task));retry.className='primary small';retry.disabled=!!data.running||!!task.aiModelId&&!task.aiAuthorized;if(retry.disabled)retry.title=data.running?'已有任务正在运行':'先授权 AI 调用';localButton(recovery,'修改任务',()=>{automationLogs.close();openAutomation(task);}).className='small';}
- if(!actions.childElementCount)actions.remove();
  const footer=automationLogs.footer;
+ footer.querySelector('.automation-recovery-actions')?.remove();
  footer.querySelector('[data-delete-run]')?.remove();
  const close=footer.lastElementChild;
- const del=btn(footer,'删除这条记录',async()=>{if(!await confirmAction('',{copyId:'P084',danger:true,parent:automationLogs.dialog}))return false;const result=await perform('delete_run',{id:run.id});automationLogs.close();return result;});del.className='danger';del.disabled=run.status==='running'||run.id===data.running;
+ if(task&&task.frequency!=='once'&&run.status!=='running'){
+   const recovery=el('div',undefined,footer);recovery.className='automation-recovery-actions';footer.insertBefore(recovery,close);
+   const retry=btn(recovery,'重新运行',()=>runAutomation(task));retry.className='primary small';retry.disabled=!canRetry;
+   if(retry.disabled)retry.title=blocked?'已有任务正在运行':'请前往 AI 配置检查当前模型';
+   localButton(recovery,'修改任务',()=>{automationLogs.close();openAutomation(task);}).className='small';
+ }
+ const del=btn(footer,'删除这条记录',async()=>{if(!await confirmAction('',{copyId:'P084',danger:true,parent:automationLogs.dialog}))return false;const result=await perform('delete_run',{id:run.id});automationLogs.close();return result;});del.className='danger';del.disabled=run.status==='running'||(data.runningIds??[data.running]).includes(run.id);
  del.dataset.deleteRun='';footer.insertBefore(del,close);
 }
 function openAutomationHistory(run){
  if(!run)return automationWorkspace.showHistory();
  const panel=document.createElement('section');panel.className='automation-run-history';automationRunDetails(panel,run);setNotificationView(panel,'automation:'+run.id);
- automationLogs.header.querySelector('.automation-run-meta')?.remove();
- if(run.type==='summarize_jobs')automationLogs.header.querySelector('.drawer-title-copy').append(panel.querySelector('.automation-run-meta'));
  automationLogs.open(panel,run.title+'的运行明细');
 }
 function renderAutomations(){
@@ -684,10 +787,12 @@ function renderAutomations(){
 }
 
 
-function render(refreshContent=true){
+function render(refreshContent=true,priorView){
  const reopenAccounts=accountDrawer?.dialog.open&&accountDrawer.dialog.id==='mail-account-dialog'&&!wizard;
  if(isMail&&refreshContent){
-  const view=mailWorkspace.capture();
+  // A paging button loses focus when its old layout becomes inert.
+  // Restore it to the list unless the user already focused another control.
+  const view=priorView&&document.activeElement===document.body?priorView:mailWorkspace.capture();
   accountDrawer.release();root.replaceChildren();renderMail(refreshContent==='receipt');mailWorkspace.restore(view);
  }else if(!isMail){renderAutomations();}
  if(wizard){
@@ -718,15 +823,35 @@ function acceptWorkbenchView(value){
  }
  data=value;
 }
-async function loadMailPage(refreshContent=true){
+function changeMailPage(source,scope,number,search=false){
+ if(!search&&!changingPage&&source===mailSource&&scope===filter&&number===page)return;
+ cancelReader();
+ const prior=changingPage?.prior??{source:data.mailPage.source,page:data.mailPage.page,filter};
+ const view=mailWorkspace.capture();
+ changingPage?.finish();
+ mailSource=source;filter=scope;page=number;
+ const layout=root.querySelector('.mail-reading-layout');
+ const trigger=root.querySelector('[data-mail-filter="'+CSS.escape(scope)+'"]');
+ const release=search?null:holdPanel(layout,trigger,()=>{
+   for(const tab of root.querySelectorAll('[data-mail-filter]'))tab.setAttribute('aria-pressed',String(tab===trigger));
+   panelPlaceholder(layout,'正在读取邮件列表');
+ });
+ changingPage={prior,search,view,finish(){
+   if(changingPage===this)changingPage=null;
+   release?.();
+ }};
+ void loadMailPage(true,changingPage);
+}
+async function loadMailPage(refreshContent=true,change){
  const version=++loadRead;
  try{
   const value=await api();
   if(version!==loadRead)return;
   if(page>1&&!value.messages.length){
    page=Math.max(1,Math.ceil(value.mailPage.total/30));
-   return loadMailPage(refreshContent);
+   return loadMailPage(refreshContent,change);
   }
+  if(change)change.finish();
   // A read receipt usually changes only badges. Rebuild when membership or another visible field changed.
   const previous=data;
   const rowSignature=view=>JSON.stringify(view.messages.map(({readAt,...row})=>row));
@@ -739,10 +864,19 @@ async function loadMailPage(refreshContent=true){
    mailWorkspace.updateReadBadges();
    lastMailView=mailViewSignature();
   }
-  else if(refreshContent===true||(refreshContent==='read'&&root.querySelector('.mail-reading-list')))render(refreshContent==='read'&&filter==='unread'&&root.querySelector('[data-mail-filter=unread][aria-pressed=true]')?'receipt':true);
+  else if(refreshContent===true||(refreshContent==='read'&&root.querySelector('.mail-reading-list')))render(refreshContent==='read'&&filter==='unread'&&root.querySelector('[data-mail-filter=unread][aria-pressed=true]')?'receipt':true,change?.view);
+  if(change){
+   feedback.textContent='';
+   writeViewState('mailbox',{filter,page});
+   if(!change.search)revealPanelContent(root.querySelector('.mail-reading-layout'));
+  }
  }catch(error){
   if(version!==loadRead)return;
-  if(data?.mailPage&&mailSource!==data.mailPage.source){
+  if(change){
+   change.finish();
+   ({source:mailSource,filter,page}=change.prior);
+   render(true,change.view);
+  }else if(data?.mailPage&&mailSource!==data.mailPage.source){
    mailSource=data.mailPage.source;
    page=data.mailPage.page;
    render();
@@ -750,7 +884,11 @@ async function loadMailPage(refreshContent=true){
   feedback.textContent=error.message;
  }
 }
+if(!isMail)document.addEventListener('ai-configuration-changed',()=>{
+ if(root.isConnected&&!busy)void load().catch(error=>{feedback.textContent=error.message;});
+});
 async function load(){
+ if(isMail){changingPage?.finish();cancelReader();}
  recentMail.clear();
  const previewOnly=tutorialPreview;
  updateTourInventory(isMail?'mail':'automations',undefined);
@@ -761,20 +899,39 @@ async function load(){
    selected=null;const url=new URL(location.href);url.searchParams.delete('mail');history.replaceState(history.state,'',url);
   }
  }
- if(isMail&&!selected&&document.documentElement.hasAttribute('data-roadmap-practice')){
+ // An assistant handoff opens management, without selecting or marking a message read.
+ const destination=new URL(location.href);
+ const management=destination.search===(isMail?'?view=accounts':'?view=history');
+ if(management){
+  selected=null;detail=null;
+  destination.searchParams.delete('view');
+  history.replaceState(history.state,'',destination);
+ }else if(isMail&&!selected&&document.documentElement.hasAttribute('data-roadmap-practice')){
   selected=mailWorkspace.filtered().find(m=>m.subject.includes('笔试通知'))?.id??null;
   mailWorkspace.showReader(false);
- }else if(isMail&&!selected&&!previewOnly){
+ }else if(isMail&&!selected&&!previewOnly&&!assistantVisit){
   selected=mailWorkspace.filtered()[0]?.id??null;
   mailWorkspace.showReader(false);
  }
  if(selected){const id=selected,ticket=++mailRead;try{const value=await api('/mail?id='+encodeURIComponent(id));if(ticket===mailRead&&selected===id){detail=value;rememberMail(value);mailReadError=false;}}catch(e){if(ticket===mailRead&&selected===id){detail=null;mailReadError=true;feedback.textContent=e.message;}}}
  mailWorkspace?.clearRefreshFailure();render();schedulePoll();
+ if(management){
+  if(isMail)manageMailbox();else automationWorkspace.showHistory();
+  return;
+ }
+ if(!isMail){
+  const url=new URL(location.href);
+  if(url.searchParams.has('run')){
+   const id=url.searchParams.get('run');
+   url.searchParams.delete('run');history.replaceState(history.state,'',url);
+   void automationWorkspace.openNotifiedRun(id);
+  }
+ }
  if(isMail&&!previewOnly&&!openingMail)markVisibleMailRead(detail);
 }
 function schedulePoll(){
  if(polling||!data.running&&!data.mailRunning.length&&!data.connections?.length&&!syncPanel?.pending())return;polling=true;
- setTimeout(async()=>{polling=false;try{const version=loadRead,value=await api();if(version!==loadRead){schedulePoll();return;}const progressChanged=isMail&&accountDrawer?.dialog.open&&
+ setTimeout(async()=>{polling=false;try{const version=loadRead,value=await api();if(version!==loadRead||changingPage||waitingReader){schedulePoll();return;}const progressChanged=isMail&&accountDrawer?.dialog.open&&
     (data.mailRunning.join(',')!==value.mailRunning.join(',')||JSON.stringify(data.accounts)!==JSON.stringify(value.accounts));
   acceptWorkbenchView(value);updateMailboxProgress();
   if(progressChanged&&!wizard&&!mailOptionSaving&&accountDrawer?.dialog.id==='mail-account-dialog'&&accountDrawer.dialog.open){

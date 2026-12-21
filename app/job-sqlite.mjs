@@ -3,6 +3,8 @@ import Database from 'better-sqlite3';
 
 import {createHash} from 'node:crypto';
 import {canonicalURL} from './job-source.mjs';
+import {indexRecord} from './public/job-index-links.mjs';
+import {cleanJobLinks,identifiesOpening} from './job-index-adapter.mjs';
 import {buildRecruitmentVerification} from './recruitment-verification.mjs';
 import {dateKey} from './public/automation-schedule.mjs';
 import {validateJobOpportunity,transitionJobOpportunity,JOB_OPPORTUNITY_LIMIT,opportunityView,mergeOpportunityUpdate,normalizeJobOpportunity,opportunityContent,PUBLISHER_RECRUITMENT_STATUSES,JOBRADAR_SOURCE_ID,NOTICE_ROW_SOURCE,publicIdentityConflict,selectPublicDuplicate} from './job-opportunities.mjs';
@@ -137,6 +139,7 @@ export function openJobRepository(path,{verify=true,metadataOnly=false}={}) {
   };
   const byNoticeRow=db.prepare("SELECT body FROM job_opportunities WHERE source=? AND canonical=? AND json_extract(body,'$.noticeRowKey')=? LIMIT 1");
   const duplicate=item=>{
+    if(indexRecord(item))return parsed(byExternal.get(item.source,item.externalId))||indexAlias(item);
     if(item.source===NOTICE_ROW_SOURCE)return parsed(byNoticeRow.get(item.source,item.canonicalUrl,item.noticeRowKey));
     const ext=item.externalId&&byExternal.get(item.source,item.externalId);
     if(ext&&item.source!=='public_url')return parsed(ext);
@@ -155,13 +158,22 @@ export function openJobRepository(path,{verify=true,metadataOnly=false}={}) {
    if(db.prepare('SELECT count(*) n FROM job_opportunities').get().n>JOB_STORAGE_LIMIT)throw new Error('job_capacity_limit');
    return affectedOnly?[...affected].map(get):all('job_opportunities');
   });
+  // A general company listing must not merge distinct jobs with similar names.
+  const indexAlias=item=>{
+   const entry=indexRecord(item),links=cleanJobLinks(item.externalId,entry?.officialUrl,entry?.siteUrl);
+   if(!links)throw Error('invalid_job_opportunity');
+   const direct=links.officialUrl&&!entry.listingOnly&&identifiesOpening(item.canonicalUrl);
+   return (direct&&parsed(byCanonical.get(item.canonicalUrl)))||
+     (links.siteUrl&&parsed(byCanonical.get(canonicalURL(links.siteUrl))));
+  };
   const importNew=db.transaction(items=>{
    if(!Array.isArray(items)||items.length>100)throw new Error('invalid_job_opportunity');
    const imported=[],existing=[],skipped=[];
    const available=Math.max(0,JOB_STORAGE_LIMIT-db.prepare('SELECT count(*) n FROM job_opportunities').get().n);
    for(const item of items){
     validateJobOpportunity(item);if(item.status!=='discovered')throw new Error('invalid_job_opportunity');
-    const old=duplicate(item);if(old){existing.push(old.id);continue;}
+    const old=duplicate(item);
+    if(old){existing.push(old.id);continue;}
     if(get(item.id))throw new Error('invalid_job_opportunity');
     if(imported.length>=available){skipped.push(item.id);continue;}
     put(item);imported.push(item.id);
@@ -181,6 +193,17 @@ export function openJobRepository(path,{verify=true,metadataOnly=false}={}) {
     validateJobOpportunity(item);if(item.status!=='discovered'||!item.externalId)throw Error('invalid_job_opportunity');
     // A shared link alone is insufficient because one announcement can contain several jobs.
     const old=parsed(byExternal.get(item.source,item.externalId));
+    if(indexRecord(item)){
+     const alias=indexAlias(item);
+     if(!old&&alias){result.unchanged.push(alias.id);continue;}
+     if(old&&(old.company!==item.company||alias&&alias.id!==old.id)){
+      result.conflicts.push(old.id);continue;
+     }
+     // A pre-existing hand import can include a full description. Never downgrade it.
+     if(old&&!old.discoverySourceHash){
+      result.unchanged.push(old.id);continue;
+     }
+    }
     if(migration){
      const shadow=item.canonicalUrl&&parsed(byCanonical.get(item.canonicalUrl));
      if((shadow&&shadow.id!==old?.id)||(old&&(old.company!==item.company||old.title!==item.title||old.location!==item.location))||migration.employer!==item.company){
@@ -202,6 +225,10 @@ export function openJobRepository(path,{verify=true,metadataOnly=false}={}) {
     if(previous.contentHash!==item.contentHash&&previous.discoverySourceHash!==previous.contentHash){result.conflicts.push(old.id);continue;}
     const next={...mergeOpportunityUpdate(previous,item),discoverySourceHash:item.contentHash,recruitmentStatus:previous.recruitmentStatus};
     if((item.source===JOBRADAR_SOURCE_ID||previous.recruitmentStatus!=='unknown')&&previous.sourceUrl===item.sourceUrl)next.lastVerifiedAt=previous.lastVerifiedAt;
+    if(indexRecord(item)){
+     next.publishedAt??=previous.publishedAt;
+     indexRecord(next).firstSeenAt??=indexRecord(previous)?.firstSeenAt;
+    }
     const sameDeadline=(previous.sourceDetails?.validThrough??null)===(next.sourceDetails?.validThrough??null);
     save(next,old);result[previous.contentHash===item.contentHash&&sameDeadline?'unchanged':'updated'].push(old.id);
    }

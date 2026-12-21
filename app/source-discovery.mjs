@@ -1,3 +1,4 @@
+import {allowCollection} from './recruitment-search-policy.mjs';
 import {createSourceSyncControls} from './source-sync-control.mjs';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -11,7 +12,7 @@ import { searchCriteria } from './job-screening.mjs';
 
 export const DISCOVERY_ACTION = '/api/profile/job-discovery/run';
 export function createSourceDiscovery({ store, fetcher = createDiscoveryFetcher(), now = Date.now,
-  registry = createSourceRegistry(), limits = DISCOVERY_LIMITS, fixtureMode = false, log = () => {}, beginCollection } = {}) {
+  registry = createSourceRegistry(), limits = DISCOVERY_LIMITS, fixtureMode = false, log = () => {}, beginCollection,sourceReads } = {}) {
   // ponytail: bounded in-memory previews; restarting requires an explicit refresh, never network recovery.
   const previews = new Map(),sourceSync=createSourceSyncControls();
   const prune = () => { for (const [id, row] of previews) if (row.expiresAt <= now()) previews.delete(id); };
@@ -28,11 +29,13 @@ export function createSourceDiscovery({ store, fetcher = createDiscoveryFetcher(
     previews.set(id, { ...value, expiresAt: now() + limits.previewMs });
   };
   const identify=url=>{
+    allowCollection(url);
     let info;try{const automatic=identifyAutomaticSource(url);if(!fixtureMode&&registry.discoveryList().includes(automatic.adapterId))info=automatic;}catch(error){if(error.message!=='discovery_source_unsupported')throw error;}
     info??=detectDiscoverySource(url);registry.discovery(info.adapterId).validateSource(info.sourceUrl);
     return info;
   };
-  const {probe,retryAtFor}=createSourceProbe({fetcher,registry,now});
+  const {probe:sample,retryAtFor}=createSourceProbe({fetcher,registry,now});
+  const probe=(key,source,options)=>sourceReads?sourceReads.probe(key,source,()=>sample(source,options)):sample(source,options);
   // Search checks expire independently of any manual registration token.
   const searchChecks=new Map();
   const searchCheckKey=(key,url)=>JSON.stringify([key,url]);
@@ -48,7 +51,7 @@ export function createSourceDiscovery({ store, fetcher = createDiscoveryFetcher(
     async probeCandidate(key,url,{signal}){
       const source=identify(url);
       if(!supportsPublicSourceProbe(source))return {status:'unsupported',sampleJobs:0};
-      const result=await probe(source,{signal,includeSample:true});
+      const result=await probe(key,source,{signal,includeSample:true});
       if(!signal.aborted&&result.status==='readable')rememberSearchCheck(key,source.sourceUrl,result);
       return result;
     },
@@ -61,10 +64,11 @@ export function createSourceDiscovery({ store, fetcher = createDiscoveryFetcher(
       }else if(typeof input.sourceId==='string'){
         const registered=(await store.readDiscoverySources(key)).find(row=>row.id===input.sourceId);
         source=await target?.(key,input.sourceId,registered?.sourceUrl)??registered;
+        allowCollection(source?.sourceUrl);
         if(registered?.verification?.reason==='source_policy_restricted')throw Error('source_policy_restricted');
       }
       if(!source)throw Error('invalid_discovery_source');
-      const outcome=await probe(source,{signal,includeSample:!!draftEntry});
+      const outcome=await probe(key,source,{signal,includeSample:!!draftEntry});
       if(draftEntry&&!signal?.aborted)draftEntry.probe=outcome;
       return {probe:outcome};
     },
@@ -130,7 +134,7 @@ export function createSourceDiscovery({ store, fetcher = createDiscoveryFetcher(
       if (this.pendingAdapters.includes(source.adapterId)) source.enabled = false;
       const sources = await store.editDiscoverySources(key, rows => {
         if (rows.some(row => row.sourceUrl === source.sourceUrl)) throw new Error('discovery_source_exists');
-        return [...rows, source];
+        source.isNew=true;return [...rows, source];
       }); previews.delete(input.token); return { source, sources };
     },
     async edit(key,id,input){
@@ -148,6 +152,7 @@ export function createSourceDiscovery({ store, fetcher = createDiscoveryFetcher(
       if ('criteria' in input && (!input.criteria || typeof input.criteria !== 'object' || Array.isArray(input.criteria) || Object.keys(input.criteria).some(field => !['keywords','locations','employmentTypes'].includes(field)))) throw new Error('invalid_discovery_source');
       try { searchCriteria(input.criteria ?? {}); } catch { throw new Error('invalid_discovery_source'); }
       const source = await getSource(key, input.sourceId);
+      allowCollection(source.sourceUrl);
       if (registry.discovery(source.adapterId).fixtureOnly && !fixtureMode) throw new Error('discovery_real_source_pending');
       if (!source.enabled) throw new Error('discovery_source_disabled'); return source;
     },
@@ -187,8 +192,9 @@ export function createSourceDiscovery({ store, fetcher = createDiscoveryFetcher(
       const update = async (success, summary) => store.editDiscoverySources(key, rows => rows.map(row => row.id === source.id ? {
         ...row, lastRunAt: startedAt, ...(success ? { lastSuccessAt: new Date(now()).toISOString() } : {}), lastResultSummary: summary,
       } : row));
-      let releaseCollection;
+      let releaseCollection,releaseHost;
       try {
+        releaseHost=await sourceReads?.enter(key,source,signal);
         if(!signal.aborted)releaseCollection=beginCollection?.();
         const captured = await adapter.discover(source, { fetch, signal, retryManaged: true, limit: budget.candidates, criteria: searchCriteria(input.criteria ?? {}) });
         const raw = Array.isArray(captured) ? captured : captured.items, capture = captured.diagnostics;
@@ -232,7 +238,7 @@ export function createSourceDiscovery({ store, fetcher = createDiscoveryFetcher(
         await update(false, { found: 0, new: 0, duplicate: 0, failed: 1 });
         log({ event: 'discovery_failed', sourceId: source.id, adapter: source.adapterId, requests, rateLimited });
         throw error;
-      }finally{releaseCollection?.();sourceSync.finish(key,control);}
+      }finally{releaseHost?.();releaseCollection?.();sourceSync.finish(key,control);}
     },
     async result(key, runId) { const row = entry(key, runId, 'run'); await getSource(key, row.sourceId); return row.result; },
     async import(key, runId, input) {

@@ -1,3 +1,4 @@
+import {revealPanelContent} from './panel-motion.mjs';
 import {setNotificationView} from './notification-center.mjs';
 import {highlightSearch} from './search-highlight.mjs';
 import {pageState} from './session-navigation.mjs';
@@ -85,14 +86,14 @@ export function createMailWorkspace({root,get,controls,types,date,render,onSelec
   submit.disabled=primary.disabled=true;
   form.onsubmit=e=>{e.preventDefault();if(associationChoice===associationInitial||!form.reportValidity())return;void commit(linkDrawer,form,primary,notice,()=>{
    const id=associationChoice;
-   return perform(id?'link_mail':'unlink_mail',{mailId:m.id,...(id?{applicationId:id}:{})});
+   return perform(id?'link_mail':'unlink_mail',{mailId:m.id,...(id?{applicationId:id}:{})},m.targetVersion);
   },associationChoice?'岗位关联已保存':'已解除关联');};submit.dataset.mailWrite='';
  }
  function createFromMail(m){
   associationId=null;
   const form=document.createElement('form');form.className='mail-association-form';const text=m.subject+'\n'+m.body;
   const title=field(form,'岗位名称','text',(m.jobIdentification?.title??text.match(/(?:岗位|职位)(?:名称)?[：:]\s*([^\n，。；]{2,60})/)?.[1]??'').trim()),company=field(form,'公司名称','text',(m.jobIdentification?.company??text.match(/(?:公司|企业)(?:名称)?[：:]\s*([^\n，。；]{2,100})/)?.[1]??'').trim()),body=field(form,'已有资料','textarea',m.body||m.subject);title.required=true;title.maxLength=200;company.maxLength=200;body.required=true;body.maxLength=30000;body.rows=6;
-  const {primary,notice}=formFooter(linkDrawer,form,'创建并关联');form.onsubmit=e=>{e.preventDefault();if(!form.reportValidity())return;void commit(linkDrawer,form,primary,notice,()=>perform('bind_mail_job',{mailId:m.id,title:title.value,company:company.value,body:body.value}),'岗位已创建并关联');};
+  const {primary,notice}=formFooter(linkDrawer,form,'创建并关联');form.onsubmit=e=>{e.preventDefault();if(!form.reportValidity())return;void commit(linkDrawer,form,primary,notice,()=>perform('bind_mail_job',{mailId:m.id,title:title.value,company:company.value,body:body.value},m.targetVersion),'岗位已创建并关联');};
  }
  function schedule(m){
   if(m.todoId){location.href='/organizer?calendar='+encodeURIComponent(m.todoId);return;}
@@ -125,7 +126,7 @@ export function createMailWorkspace({root,get,controls,types,date,render,onSelec
   form.onsubmit=e=>{e.preventDefault();if(!form.reportValidity())return;void commit(scheduleDrawer,form,primary,notice,()=>{
    if(time.value&&!day.value)throw Error('有具体时间时请填写日期。');if(stage.value&&!purpose.value)throw Error('请选择开始时间或截止时间。');if(stage.value&&purpose.value==='start'&&!knownReceived)throw Error('邮件收件时间未记录，暂不能更新轮次开始时间。可选择“只安排日程”。');if(stage.value&&purpose.value==='start'&&(!day.value||!time.value))throw Error('本轮开始时间需选择完整日期和分钟。');
    const choice=(m.stages??[]).find(n=>n.id===stage.value);
-   return perform('mail_todo',{mailId:m.id,title:title.value,type:kind.value,...(stage.value?{stageId:stage.value,timePurpose:purpose.value,timeVersion:choice.time.version,...(m.linkedTodoRevision?{todoRevision:m.linkedTodoRevision}:{})}:purpose.value?{timePurpose:purpose.value}:{}),...(day.value?{dueAt:scheduleDueAt(day.value,time.value,suggestedInstant)}:{}),...(note.value.trim()?{note:note.value.trim()}:{})});
+   return perform('mail_todo',{mailId:m.id,title:title.value,type:kind.value,...(stage.value?{stageId:stage.value,timePurpose:purpose.value,timeVersion:choice.time.version,...(m.linkedTodoRevision?{todoRevision:m.linkedTodoRevision}:{})}:purpose.value?{timePurpose:purpose.value}:{}),...(day.value?{dueAt:scheduleDueAt(day.value,time.value,suggestedInstant)}:{}),...(note.value.trim()?{note:note.value.trim()}:{})},m.targetVersion);
   },stage.value&&purpose.value==='start'?'轮次开始时间已更新':day.value?'日程已安排':'待办已保存');};submit.dataset.mailWrite='';
  }
  let ignoreGeneration=0,undoIgnored=null,undoFeedback=null;
@@ -136,34 +137,35 @@ export function createMailWorkspace({root,get,controls,types,date,render,onSelec
  async function toggleIgnored(mail,trigger,notice){
   if(get().busy||stale)return;
   const generation=ignoreGeneration,scope=mailScope(),id=mail.id,account=mail.accountId??null;
-  let committed=false;
+  let committed=false,undoVersion;
   await run(async()=>{
-   const result=await perform('ignore_mail',{mailId:id,ignored:!mail.ignored});
+   const result=await perform('ignore_mail',{mailId:id,ignored:!mail.ignored},mail.targetVersion);
+   undoVersion=result.targetVersion;
    committed=true;return {...result,message:mail.ignored?'邮件已恢复':''};
   },true,trigger,notice);
   if(!committed||generation!==ignoreGeneration||scope!==mailScope()||!root.isConnected)return;
   discardIgnoreUndo();
-  if(mail.ignored)return;
-  const entry={id,account,scope};undoIgnored=entry;
+  if(mail.ignored||!undoVersion)return;
+  const entry={id,account,scope,undoVersion};undoIgnored=entry;
   undoFeedback=showResultToast('邮件已忽略',{persistent:true,retryLabel:'撤销',retry:async()=>{
    if(undoIgnored!==entry||scope!==mailScope()||!root.isConnected||get().busy)return;
    const current=get().data.messages.find(row=>row.id===id);
    if(current&&(current.accountId??null)!==account){discardIgnoreUndo();return;}
    let restored=false;
    await run(async()=>{
-    const result=await perform('ignore_mail',{mailId:id,ignored:false});
+    const result=await perform('ignore_mail',{mailId:id,ignored:false},entry.undoVersion);
     restored=true;return {...result,message:'邮件已恢复'};
    },true);
    if(restored&&undoIgnored===entry)discardIgnoreUndo();
   }});
  }
- function paintReader(reader,hasRows=true){
+ function paintReader(reader,hasRows=true,pendingId){
   if(!reader)return;
   delete reader.dataset.noteObject;setNotificationView(reader,null);
   reader.removeAttribute('aria-busy');
   const back=reader.querySelector('.mail-reader-back');
   reader.replaceChildren(...(back?[back]:[]));
-  const {selected,detail,readError}=get();
+  const {selected,detail,readError}=pendingId?{selected:pendingId}:get();
   if(!hasRows){
    const placeholder=emptyState(reader,{title:'没有可阅读的邮件',icon:'mail'});
    placeholder.classList.add('mail-reader-unselected','mail-reader-no-messages');
@@ -184,6 +186,9 @@ export function createMailWorkspace({root,get,controls,types,date,render,onSelec
    emptyState(reader,{title:'选择一封邮件',icon:'mail'}).classList.add('mail-reader-unselected');
   }
  }
+ function describeRow(row,m){
+  row.setAttribute('aria-description',[status(m),m.timeElapsed?'时间已过':'',row.querySelector('[data-mail-category]')?.textContent,m.sender,date(m.receivedAt),row.querySelector('.mail-source-name')?.textContent].filter(Boolean).join('，'));
+ }
  function updateReadBadges(){
   const {data,detail}=get();
   const paint=(el,m)=>{if(el&&m){el.textContent=status(m);el.className='mail-status '+tone(m);}};
@@ -191,7 +196,8 @@ export function createMailWorkspace({root,get,controls,types,date,render,onSelec
    const message=data.messages.find(m=>m.id===row.dataset.mailId);
    if(!message)continue;
    row.dataset.unread=String(!message.readAt&&!message.ignored);
-   paint(row.querySelector('.mail-list-meta .mail-status'),message);
+   paint(row.querySelector('[data-mail-state]'),message);
+   describeRow(row,message);
   }
   if(detail)paint(root.querySelector('.mail-reading-pane[data-note-object="'+CSS.escape(detail.id)+'"] .mail-reader-tags .mail-status:nth-child(2)'),detail);
   for(const tab of root.querySelectorAll('[data-mail-filter]')){
@@ -199,40 +205,96 @@ export function createMailWorkspace({root,get,controls,types,date,render,onSelec
    const label=tab.dataset.label+' '+count;tab.textContent=label;tab.setAttribute('aria-label',label);
   }
  }
- function classification(head,tags,m){
-  const opener=button(tags,'更正分类',()=>{
-   box.hidden=!box.hidden;
-   opener.setAttribute('aria-expanded',String(!box.hidden));
-   if(!box.hidden)select.focus();
-  },{quiet:true});
+ // The editor stays open when focus leaves its controls (including a click
+ // on blank reader space). The select consumes its own Escape first.
+ document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||document.querySelector('dialog[open]'))return;
+  const editor=root.querySelector('.mail-classification:popover-open');
+  if(!editor||editor.closest('[inert]'))return;
+  event.preventDefault();
+  closeClassification(editor);
+ });
+ function closeClassification(box){
+  box.hidePopover();
+  box.parentElement.querySelector('.mail-edit-category').focus({preventScroll:true});
+ }
+ function classification(tags,m){
+  const opener=button(tags,'更正分类',null,{quiet:true});
   opener.className='workbench-text-link mail-edit-category';
   opener.dataset.controlKey='correct-mail';
   opener.setAttribute('aria-expanded','false');
-  const box=node('div',undefined,head,'mail-classification');box.hidden=true;
-  const select=options(field(box,'邮件类别','select'),[
+  const box=node('div',undefined,tags,'mail-classification');
+  box.popover='manual';box.role='dialog';box.setAttribute('aria-label','更正分类');
+  opener.popoverTargetElement=box;
+  const select=options(node('select',undefined,box),[
    ['auto','自动识别'],['interview','面试邀请'],['written_test','笔试邀请'],['assessment','测评邀请'],
    ['change','改期 / 变更'],['cancel','取消安排'],['offer','录用通知'],['rejection','拒信'],
    ['review','待确认'],['recruitment','其他招聘邮件'],['ordinary','普通邮件'],
   ],m.correctedKind||'auto');
-  const confirm=button(box,'确认分类',()=>void run(async()=>{
-   const result=await perform('correct_mail',{mailId:m.id,kind:select.value});
-   return {...result,message:'邮件分类已更新'};
-  },true,confirm),{write:true});
-  const close=()=>{select.value=m.correctedKind||'auto';box.hidden=true;opener.setAttribute('aria-expanded','false');opener.focus();};
-  button(box,'取消',close,{quiet:true});
-  box.onkeydown=e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.stopPropagation();close();}};
+  select.setAttribute('aria-label','邮件类别');
+  const actions=node('div',undefined,box,'mail-classification-actions');
+  const confirm=button(actions,'确认分类',async()=>{
+   const focused=document.activeElement===confirm;
+   await run(async()=>{
+    const result=await perform('correct_mail',{mailId:m.id,kind:select.value},m.targetVersion);
+    return {...result,message:'邮件分类已更新'};
+   },true,confirm);
+   // A successful refresh replaces the editor. Never steal focus from
+   // a different message or a control chosen during that refresh.
+   if(focused&&!confirm.isConnected&&document.activeElement===document.body&&get().detail?.id===m.id){
+    root.querySelector('.mail-edit-category')?.focus({preventScroll:true});
+   }
+  },{write:true,primary:true});
+  button(actions,'取消',()=>closeClassification(box),{quiet:true});
+  box.onbeforetoggle=e=>{
+   const opening=e.newState==='open';
+   opener.setAttribute('aria-expanded',String(opening));
+   if(opening){
+    select.value=m.correctedKind||'auto';
+    select.dispatchEvent(new Event('input'));
+   }
+  };
+  box.ontoggle=()=>{if(box.matches(':popover-open'))select.focus({preventScroll:true});};
+ }
+ function eventFacts(head,m){
   if(m.event?.reason)node('p',m.event.reason,head,'mail-helper');
   if(m.event?.kind==='cancel'||m.event?.kind==='change')node('p','请核对原文，已有日程不会自动变更。',head,'mail-helper');
+  if(!['interview','written_test','assessment'].includes(m.event?.kind)||m.timeElapsed)return;
+  // Show only explicit details from this invitation. Never infer a venue
+  // from a link or put display-only text into the calendar form.
+  const facts=[],time=m.timeEvidence;
+  if(time?.time&&!time.zoneNeedsConfirmation&&['start','deadline'].includes(time.purpose)&&Number.isFinite(time.offsetMinutes)){
+   const instant=Date.parse(time.date+'T'+time.time+':00Z')-time.offsetMinutes*60000;
+   if(Number.isFinite(instant))facts.push((time.purpose==='deadline'?'截止':'开始')+' · '+localMinute(new Date(instant).toISOString()).replace('T',' '));
+  }
+  if(m.body&&!m.truncated){
+   const lines=m.body.split(/\r?\n/);
+   const boundary=lines.findIndex(s=>/^\s*(?:>|-{2,}|On .*wrote:|在.*写道[：:]|发件人[：:]|From:)/i.test(s));
+   const fields=lines.slice(0,boundary<0?lines.length:boundary).map(s=>s.trim())
+    .filter(s=>/^(?:面试|笔试|测评)?(?:方式|地点|平台|渠道)[：:]\s*[^\s].{0,39}$/.test(s)&&!/(?:https?:|待定|另行通知|未确定)/i.test(s));
+   for(const keys of [/地点[：:]/,/(?:方式|平台|渠道)[：:]/]){
+    const matching=fields.filter(line=>keys.test(line));
+    if(matching.length===1)facts.push(matching[0]);
+   }
+  }
+  if(!facts.length)return;
+  const strip=node('div',undefined,head,'mail-reader-facts');
+  for(const fact of facts)node('span',fact,strip);
  }
  function reading(reader,m){
   setNotificationView(reader,'mail:message:'+m.id);
   reader.dataset.noteObject=m.id;const head=node('header',undefined,reader,'mail-reader-heading'),tags=node('div',undefined,head,'mail-reader-tags');badge(tags,(m.timeElapsed?m.eventLabel+' · 时间已过':m.eventLabel)||(m.recruitmentRelated?(types[m.type]??'招聘通知'):'普通邮件'),m.event?.kind==='review'?'pending':'type');badge(tags,status(m),tone(m));if(m.origin==='paste')badge(tags,'手动粘贴','quiet');
-  classification(head,tags,m);
-  node('h2',m.subject,head);const metadata=node('dl',undefined,head,'mail-reader-metadata');for(const [label,value]of [['发件人',m.sender||'未提供发件人'],['收件时间',date(m.receivedAt)]]){node('dt',label,metadata);node('dd',value,metadata);}
-  if(m.body?.trim()&&(m.bodyTextVersion??0)<2&&m.mailbox==='INBOX'&&m.uid&&m.uidValidity&&get().data.accounts.some(a=>a.id===m.accountId&&a.authorized)){
-   const retry=button(head,'重新读取正文',()=>onReadBody(m.id),{quiet:true,write:true});
-   retry.title='从原邮箱读取这封邮件';retry.classList.add('mail-reader-repeat');
+  classification(tags,m);
+  const titleRow=node('div',undefined,head,'return-title-row');
+  const back=reader.querySelector('.mail-reader-back');
+  if(back)titleRow.append(back);
+  node('h2',m.subject,titleRow);
+  const metadata=node('dl',undefined,head,'mail-reader-metadata');
+  for(const [label,value]of [['发件人',m.sender||'未提供发件人'],['收件时间',date(m.receivedAt)]]){
+   const pair=node('div',undefined,metadata);node('dt',label,pair);node('dd',value,pair);
   }
+  eventFacts(head,m);
+  const canReread=m.body?.trim()&&(m.bodyTextVersion??0)<2&&m.mailbox==='INBOX'&&m.uid&&m.uidValidity&&get().data.accounts.some(a=>a.id===m.accountId&&a.authorized);
   const hasBody=!!m.body?.trim();
   if(m.truncated&&hasBody)node('p','正文未完整显示，请到原邮箱核对完整内容。',reader,'mail-helper mail-truncated');
   const body=hasBody?node('pre',m.body,reader,'mail-reader-body'):null;
@@ -269,42 +331,51 @@ export function createMailWorkspace({root,get,controls,types,date,render,onSelec
    c.evidence.forEach((quote,i)=>{if(i)line.append('；');addEvidence(line,quote);});
    line.append('（'+(c.confidence==='suggested'?'建议核对关联':'尚不足以确定')+'）');
   }
-  let association;
   if(m.recruitmentRelated){
-   association=node('section',undefined,reader,'mail-reader-relation');
+   const association=node('section',undefined,reader,'mail-reader-relation');
    const heading=node('div',undefined,association,'mail-relation-heading');heading.append(icon('job'));node('strong','关联岗位',heading);
    const current=m.linkedApplication??lookup(m.applicationId),candidates=m.jobCandidates??[];
    if(m.applicationId)node('p',current?[current.company,current.title].filter(Boolean).join(' · '):'原关联申请暂不可用',association,'mail-relation-current');
-   else if(candidates.length){const list=node('div',undefined,association,'mail-relation-candidates');for(const candidate of candidates){const row=node('div',undefined,list,'mail-relation-candidate'),copy=node('div',undefined,row,'mail-relation-copy');node('strong',candidate.title,copy);if(candidate.company)node('small',candidate.company,copy);const why=node('details',undefined,copy,'mail-match-evidence');node('summary','匹配依据',why);for(const quote of candidate.evidence??[])node('p',quote,why);const bind=button(row,'绑定',()=>void run(async()=>({...await perform('bind_mail_job',{mailId:m.id,...(candidate.workspaceId?{workspaceId:candidate.workspaceId}:{opportunityId:candidate.opportunityId})}),message:'岗位已绑定'}),true),{write:true});bind.setAttribute('aria-label','绑定 '+candidate.company+' · '+candidate.title);}}
+   else if(candidates.length){const list=node('div',undefined,association,'mail-relation-candidates');for(const candidate of candidates){const row=node('div',undefined,list,'mail-relation-candidate'),copy=node('div',undefined,row,'mail-relation-copy');node('strong',candidate.title,copy);if(candidate.company)node('small',candidate.company,copy);const why=node('details',undefined,copy,'mail-match-evidence');node('summary','匹配依据',why);for(const quote of candidate.evidence??[])node('p',quote,why);const bind=button(row,'绑定',()=>void run(async()=>({...await perform('bind_mail_job',{mailId:m.id,...(candidate.workspaceId?{workspaceId:candidate.workspaceId}:{opportunityId:candidate.opportunityId})},m.targetVersion),message:'岗位已绑定'}),true),{write:true});bind.setAttribute('aria-label','绑定 '+candidate.company+' · '+candidate.title);}}
    else{const identified=m.jobIdentification;if(identified?.company)node('p',identified.company,association,'mail-relation-current');node('p',identified?.company&&!identified.title?'尚未识别到岗位名称':identified?.title?'未找到与该岗位名称一致的记录':'未找到匹配岗位',association,'mail-relation-empty');}
    const tools=node('div',undefined,association,'mail-relation-tools');
    if(m.applicationId||m.hasApplicationChoices){const choose=button(tools,m.applicationId?'更换岗位':'选择已有申请',()=>void chooseAssociation(m,choose),{write:true});choose.dataset.mailAction='association';}
    if(m.applicationId){if(!current?.removedFromMyJobs)link(tools,'查看岗位','/my-jobs?panel=records&application='+encodeURIComponent(m.applicationId));}else button(tools,'创建并关联岗位',()=>createFromMail(m),{write:true});
   }
-  if(m.recruitmentRelated||m.todoId){
+  reader.append(evidence);
+  if(m.recruitmentRelated||m.todoId||canReread){
   const notice=node('p','',reader,'mail-form-feedback');notice.role='status';notice.dataset.mailFeedback='';
   const actions=node('div',undefined,reader,'mail-reader-actions');
   if(m.todoId){const a=link(actions,'查看关联日程','/organizer?calendar='+encodeURIComponent(m.todoId),'calendar',true);a.dataset.mailAction='schedule';}
-  else if(m.recruitmentRelated){const b=button(actions,'安排日程',()=>schedule(m),{glyph:'calendar',write:true});b.dataset.mailAction='schedule';}
+  else if(m.recruitmentRelated){
+   const upcoming=['interview','written_test','assessment'].includes(m.event?.kind)&&!m.timeElapsed&&!m.ignored&&m.status==='pending';
+   const b=button(actions,'安排日程',()=>schedule(m),{glyph:'calendar',write:true,primary:upcoming});
+   b.dataset.mailAction='schedule';
+  }
   if(m.recruitmentRelated){
-  const handled=button(actions,m.status==='handled'?'标记待处理':'标记已处理',()=>void run(async()=>{const result=await perform('handle_mail',{mailId:m.id,handled:m.status!=='handled'});return {...result,message:m.status==='handled'?'已恢复为待处理':'已标记为已处理'};},true,handled,notice),{glyph:'check',write:true});
+  const handled=button(actions,m.status==='handled'?'标记待处理':'标记已处理',()=>void run(async()=>{const result=await perform('handle_mail',{mailId:m.id,handled:m.status!=='handled'},m.targetVersion);return {...result,message:m.status==='handled'?'已恢复为待处理':'已标记为已处理'};},true,handled,notice),{glyph:'check',write:true});
   handled.dataset.controlKey='mail-handle';handled.setAttribute('aria-pressed',String(m.status==='handled'));
   const ignored=button(actions,m.ignored?'恢复邮件':'忽略邮件',()=>void toggleIgnored(m,ignored,notice),{quiet:true,glyph:'eye',write:true});
   ignored.dataset.controlKey='mail-ignore';ignored.setAttribute('aria-pressed',String(!!m.ignored));
   }
-  const bar=node('div',undefined,reader,'mail-reader-command-bar');bar.append(actions,notice);head.after(bar);if(association)bar.after(association);
+  if(canReread){
+   const retry=button(actions,'重新读取正文',()=>onReadBody(m.id),{quiet:true,write:true});
+   retry.title='从原邮箱读取这封邮件';retry.classList.add('mail-reader-repeat');
+  }
+  const bar=node('div',undefined,reader,'mail-reader-command-bar');bar.append(actions,notice);head.after(bar);
   }
  }
  return {
   filtered,updateReadBadges,
   showsMessage(id){const reader=root.querySelector('.mail-reading-pane');return (mobileReader||!matchMedia('(max-width: 760px)').matches)&&reader?.dataset.noteObject===id&&reader.checkVisibility({visibilityProperty:true});},
   paintReader(){paintReader(root.querySelector('.mail-reading-pane'));},
-  showReader(value=true){
+  revealReader(){revealPanelContent(root.querySelector('.mail-reading-pane'));},
+  showReader(value=true,pendingId){
    mobileReader=value;root.dataset.mailView=value?'reader':'list';
-   const selected=get().selected;shownId=selected;
+   const selected=pendingId??get().selected;shownId=selected;
    for(const row of root.querySelectorAll('[data-mail-id]'))row.setAttribute('aria-pressed',String(row.dataset.mailId===selected));
    const reader=root.querySelector('.mail-reading-pane');
-   if(reader){paintReader(reader);reader.scrollTop=0;}
+   if(reader){paintReader(reader,true,pendingId);reader.scrollTop=0;}
   },
   isEditing(){return linkDrawer.dialog.open||scheduleDrawer.dialog.open;},
   setBusy(value){for(const b of document.querySelectorAll('.mail-workspace-a [data-mail-write],.mail-action-dialog [data-mail-write]')){if((value||stale)&&!b.disabled){b.disabled=true;b.dataset.mailBusyLock='';}else if(!value&&!stale&&b.hasAttribute('data-mail-busy-lock')){b.disabled=false;delete b.dataset.mailBusyLock;}}},
@@ -340,7 +411,7 @@ export function createMailWorkspace({root,get,controls,types,date,render,onSelec
      mobileReader=false;onFilter(value);
     });b.dataset.mailFilter=value;b.dataset.label=label;b.setAttribute('aria-pressed',String(filter===value));
    }
-   const searchLabel=node('label',undefined,filters,'mail-search');const search=node('input',undefined,searchLabel);search.type='search';search.maxLength=500;search.placeholder='搜索主题、发件人或岗位';search.setAttribute('aria-label','搜索招聘邮件');search.value=query;search.oninput=()=>{query=search.value.slice(0,500);search.value=query;writeViewState('mailbox',{query});mobileReader=false;onPage(1);};
+   const searchLabel=node('label',undefined,filters,'mail-search');const search=node('input',undefined,searchLabel);search.type='search';search.maxLength=500;search.placeholder='搜索主题、发件人或岗位';search.setAttribute('aria-label','搜索招聘邮件');search.value=query;search.oninput=()=>{query=search.value.slice(0,500);search.value=query;writeViewState('mailbox',{query});mobileReader=false;onPage(1,true);};
    const rows=filtered(),total=data.mailPage?.total??rows.length,pages=Math.max(1,Math.ceil(total/30)),currentPage=Math.max(1,Math.min(page,pages));
    const layout=node('div',undefined,root,'mail-reading-layout'),column=node('section',undefined,layout,'mail-correspondence');column.setAttribute('aria-label','招聘往来');const caption=node('header',undefined,column,'mail-list-caption');node('span','招聘往来',caption);node('span',total+' 封',caption);
    const actions=data.mailPage?.tabs.actions??0;
@@ -352,10 +423,47 @@ export function createMailWorkspace({root,get,controls,types,date,render,onSelec
     toggle.setAttribute('aria-pressed',String(filter==='actions'));
     toggle.setAttribute('aria-controls','recruitment-messages');
    }
-   const list=node('div',undefined,column,'mail-reading-list');list.id='recruitment-messages';list.setAttribute('role','region');list.setAttribute('aria-label','邮件列表');
+   const list=node('div',undefined,column,'mail-reading-list');list.id='recruitment-messages';
+   list.addEventListener('keydown',event=>{
+    if(event.altKey||event.metaKey||event.ctrlKey||event.shiftKey||event.isComposing||!event.target.matches('.mail-list-row'))return;
+    const step=event.key==='ArrowDown'?1:event.key==='ArrowUp'?-1:0;
+    if(!step)return;
+    event.preventDefault();
+    const next=step>0?event.target.nextElementSibling:event.target.previousElementSibling;
+    if(next?.matches('.mail-list-row')){next.focus({preventScroll:true});next.scrollIntoView({block:'nearest'});}
+   });
+   list.setAttribute('role','region');list.setAttribute('aria-label','邮件列表');
    if(!rows.length){if(!keepReading){mobileReader=false;root.dataset.mailView='list';}const hasMail=(data.mailPage?.tabs.all??data.messages.length)>0,scope=data.mailPage?.source,failed=data.accounts.filter(a=>!scope||scope==='account:'+a.id).some(a=>!a.authorized||['reauthorize','sync_failed','connection_failed','failed'].includes(a.lastStatus));emptyState(list,{title:query?'没有符合条件的邮件':hasMail?'当前分类没有邮件':failed?'邮箱同步未完成':'暂无已保存邮件',icon:'mail',description:!query&&!hasMail&&failed?'查看连接状态与原因，已保存的邮件仍保留。':undefined,primary:query?{label:'清空搜索',onClick:()=>{query='';writeViewState('mailbox',{query});onPage(1);root.querySelector('.mail-search input')?.focus({preventScroll:true});}}:hasMail?{label:'清空筛选',onClick:()=>{onFilter('all');root.querySelector('.mail-search input')?.focus({preventScroll:true});}}:{label:data.accounts.length?'查看同步状态':'添加邮箱',onClick:data.accounts.length?onManage:onAdd}}).classList.add('mail-list-empty-state');}
-   for(const m of (data.mailPage?rows:rows.slice((currentPage-1)*30,currentPage*30))){const row=node('article',undefined,list,'mail-list-row');row.dataset.mailId=m.id;row.dataset.unread=String(!m.readAt&&!m.ignored);rowAction(row,()=>{mobileReader=true;void onSelect(m.id);},m.subject);row.role='button';row.setAttribute('aria-pressed',String(m.id===selected));const mark=node('span',undefined,row,'mail-list-symbol');mark.dataset.mailType=m.type;mark.append(icon(['interview','assessment','written_test'].includes(m.type)?'calendar':'mail'));const content=node('div',undefined,row,'mail-list-copy');highlightSearch(node('span',undefined,content,'mail-list-sender'),m.sender||'未提供发件人',m.sender?query:'');highlightSearch(node('h3',undefined,content),m.subject,query);highlightSearch(node('p',undefined,content,'mail-list-excerpt'),m.bodyPreview,query);const metadata=node('div',undefined,content,'mail-list-meta');if(!data.mailPage?.source&&m.sourceLabel){const address=m.origin==='paste'?m.sourceLabel:addresses.get('account:'+m.accountId)??m.sourceLabel;node('span',address,metadata,'mail-source-name');}badge(metadata,status(m),tone(m));if(m.eventLabel)badge(metadata,m.timeElapsed?'时间已过':m.event?.kind==='review'?'待确认':m.eventLabel,m.event?.kind==='review'?'pending':'type');node('time',date(m.receivedAt),metadata);}
-   const reader=node('section',undefined,layout,'mail-reading-pane');reader.setAttribute('aria-label','邮件原文与处理');const back=button(reader,'返回邮件列表',()=>{mobileReader=false;root.dataset.mailView='list';root.querySelector('[data-mail-id="'+CSS.escape(get().selected??'')+'"]')?.focus({preventScroll:true});},{quiet:true,glyph:'back'});back.classList.add('mail-reader-back');
+   const populated=new Set(data.accounts.filter(a=>a.mailCounts?.all!==0).map(a=>'account:'+a.id));
+   const showAccounts=!data.mailPage?.source&&(data.mailPage?.sources??[])
+    .filter(s=>s.key.startsWith('account:')&&(!addresses.has(s.key)||populated.has(s.key))).length>1;
+   for(const m of (data.mailPage?rows:rows.slice((currentPage-1)*30,currentPage*30))){
+    const row=node('article',undefined,list,'mail-list-row');
+    row.dataset.mailId=m.id;row.dataset.unread=String(!m.readAt&&!m.ignored);
+    rowAction(row,()=>{
+     if(m.id!==get().selected)root.querySelector('.mail-classification:popover-open')?.hidePopover();
+     void onSelect(m.id);
+    },m.subject);row.role='button';row.setAttribute('aria-pressed',String(m.id===selected));
+    const content=node('div',undefined,row,'mail-list-copy'),title=node('div',undefined,content,'mail-list-title');
+    highlightSearch(node('h3',undefined,title),m.subject,query);
+    const category=m.eventLabel||(m.relevant?(types[m.type]??'招聘通知'):'普通邮件');
+    const badges=node('span',undefined,title,'mail-list-badges');
+    badge(badges,status(m),tone(m)).dataset.mailState='';
+    badge(badges,m.event?.kind==='review'?'待确认':category,m.event?.kind==='review'?'pending':'type').dataset.mailCategory='';
+    const metadata=node('div',undefined,content,'mail-list-meta');
+    const sender=node('span',undefined,metadata,'mail-list-sender');
+    highlightSearch(sender,m.sender||'未提供发件人',m.sender?query:'');sender.title=sender.textContent;
+    if(m.timeElapsed)badge(metadata,'时间已过','quiet');
+    const stamp=date(m.receivedAt);
+    const received=node('time',stamp.split(' ')[0],metadata);received.title=stamp;
+    if(m.bodyPreview)highlightSearch(node('p',undefined,content,'mail-list-excerpt'),m.bodyPreview,query);
+    if(showAccounts&&m.origin!=='paste'&&m.sourceLabel){
+     const address=addresses.get('account:'+m.accountId)??m.sourceLabel;
+     node('span',address,content,'mail-source-name').title=address;
+    }
+    describeRow(row,m);
+   }
+   const reader=node('section',undefined,layout,'mail-reading-pane');reader.setAttribute('aria-label','邮件原文与处理');const back=button(reader,'返回邮件列表',()=>{mobileReader=false;root.dataset.mailView='list';revealPanelContent(column);root.querySelector('[data-mail-id="'+CSS.escape(shownId??'')+'"]')?.focus({preventScroll:true});},{quiet:true,glyph:'back'});back.classList.add('mail-reader-back');
    paintReader(reader,Boolean(rows.length||keepReading&&selected));
    if(rows.length&&pages>1){
     const pager=node('nav',undefined,list,'mail-pagination');pager.setAttribute('aria-label','邮件分页');

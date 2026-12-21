@@ -1,11 +1,25 @@
 // A normal shell link may return to a module. Object links, commands and browser
 // reloads have their own meanings. The domain controllers still own all records.
+import {pointerSeed,arrowPalette} from './pointer-palette.mjs';
 import {taskAreas} from './shell-view.mjs';
 import {restoreNotificationBadge} from './notification-badge-state.mjs';
 import {restoreAIStatusChip} from './ai-status-chip.mjs';
 
 // This shell module runs before rendering on every workbench page.
 if(typeof window!=='undefined'){
+  // The bootstrap and tutorial can set the accent before the settings UI exists.
+  const root=document.documentElement;
+  let previousSeed;
+  function syncPointers(){
+    const seed=pointerSeed(root.dataset.accent,root.style.getPropertyValue('--user-accent'));
+    if(seed===previousSeed)return;
+    previousSeed=seed;
+    // During snapshot capture Chromium hit-tests the document root, above
+    // the body. Expose the palette there; the CSS still owns cursor scope.
+    for(const [name,value] of Object.entries(arrowPalette(seed)))root.style.setProperty(name,value);
+  }
+  syncPointers();
+  new MutationObserver(syncPointers).observe(root,{attributes:true,attributeFilter:['data-accent','style']});
  const restoreTopbar=()=>{restoreNotificationBadge();restoreAIStatusChip();};
  restoreTopbar();
  window.addEventListener('pagereveal',restoreTopbar);

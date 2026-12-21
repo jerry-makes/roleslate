@@ -68,6 +68,9 @@ export function discoveryResultProgress(result){
   eligible.reduce((sum,row)=>sum+(Number.isSafeInteger(row.found)&&discoveryMetricKnown(row,'found')?row.found:0),0):result.found;
  const localBudget=eligible?.some(row=>row.error==='discovery_request_budget');
  const reused=!!result.cached&&!!eligible?.length&&eligible.every(row=>row.cached===true);
+ if(result.executedSources===0&&result.status==='stopped'&&result.stopReason==='stop_requested'){
+  return {status:'stopped',resultStatus:'stopped',stopReason:'stop_requested',runId:result.runId,startedAt:result.startedAt,finishedAt:result.finishedAt,trigger:result.trigger,scope:result.scope,remainingSources:result.unexecutedSources?.length,executedSources:0,found:0,failedSources:[],added:0,updated:0};
+ }
  const keys=['found','failed','added','updated'];
  const missingRows=new Set(),missingByMetric={};
  const cacheValues=reused?Object.fromEntries(keys.map(key=>{
@@ -81,7 +84,7 @@ export function discoveryResultProgress(result){
  })):null;
  const cacheTimes=reused?eligible.map(row=>row.finishedAt).filter(value=>Number.isFinite(Date.parse(value))).sort((a,b)=>Date.parse(a)-Date.parse(b)):[];
  const cacheCheckedAt=cacheTimes.at(-1);
- return {status:result.cached?'cached':result.status,resultStatus:result.status,runId:result.runId,startedAt:result.startedAt,finishedAt:result.finishedAt,remainingSources:result.unexecutedSources?.length,trigger:result.trigger,...(result.scope?{scope:result.scope}:{}),found:reused?cacheValues.found:found,
+ return {status:result.cached?'cached':result.status,resultStatus:result.status,...(result.executedSources===undefined?{}:{executedSources:result.executedSources}),runId:result.runId,startedAt:result.startedAt,finishedAt:result.finishedAt,remainingSources:result.unexecutedSources?.length,trigger:result.trigger,...(result.scope?{scope:result.scope}:{}),found:reused?cacheValues.found:found,
   ...(reused?{cacheReused:true,cacheCheckedAt,cacheFailed:cacheValues.failed,cacheCoverage:{total:eligible.length,missing:missingRows.size,missingByMetric}}:{}),
   ...(Number.isSafeInteger(result.resumedSourceCount)&&result.resumedSourceCount>0?{resumedSourceCount:result.resumedSourceCount}:{}),
   ...(Array.isArray(result.resumedSourceNames)?{resumedSourceNames:result.resumedSourceNames}:{}),

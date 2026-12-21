@@ -1,4 +1,5 @@
-import {assistantNotifications} from './notification-events.mjs';
+import {retiredPlatform} from './recruitment-search-policy.mjs';
+import {assistantNotifications,poolNotification} from './notification-events.mjs';
 import {scopeSummary} from './pool-match-results.mjs';
 import appPackage from '../package.json' with {type:'json'};
 import {createAIModelAgent} from './ai-agent-transport.mjs';
@@ -9,6 +10,7 @@ import { createServer } from "node:http";
 import {PROFILE_BUNDLE_TYPE,PROFILE_FILE_LIMIT,readProfileBundle} from './public/profile-archive.mjs';
 import {PROFILE_ARCHIVE_BYTES,profileArchiveText,PROFILE_URL_LIMIT,profileUrlFields,TARGET_ROLE_ERROR,EXPECTED_CITY_ERROR} from './public/profile-fields.mjs';
 import { shellDocument } from './shell-document.mjs';
+import { arrowPalette, pointerSeed } from './public/pointer-palette.mjs';
 import {aiUsageSummary} from './ai-usage-summary.mjs';
 import {createAIModels} from './ai-models.mjs';
 import {createGlobalMatching} from './global-matching.mjs';
@@ -26,6 +28,7 @@ import {join} from 'node:path';
 import {createSignedSourceCatalog} from './signed-source-catalog.mjs';
 import { Readable } from "node:stream";
 import { AsyncLocalStorage } from "node:async_hooks";
+import {taskScope,scopes as taskScopes} from './profile-task-scope.mjs';
 import { createTaskRunner, TASK_ACTIONS } from "./tasks.mjs";
 import { createSemanticExecutor } from "./semantic.mjs";
 import { taskDeadline } from "./ai-timing.mjs";
@@ -47,12 +50,13 @@ import { discoveryRequest } from "./discovery-http.mjs";
 import { opportunitiesRequest } from './opportunities-http.mjs';
 import {poolAnnouncements} from './pool-announcements.mjs';
 import { createSourceInspector } from './source-adapters.mjs';
+import {createSourceReadGate} from './source-read-gate.mjs';
 import { createSourceDiscovery, DISCOVERY_ACTION } from './source-discovery.mjs';
 import { createRecruitmentSourceSearch } from './source-ai-search.mjs';
 import {createSourceSearchJobs} from './source-search-jobs.mjs';
 import {createPublicDirectorySearch} from './public-directory-search.mjs';
 import {createAIJobSources} from './ai-job-sources.mjs';
-import { CATALOG_COLLECTION_BUDGET, createOpportunityDiscovery, isManualCatalogRequest, OPPORTUNITY_DISCOVERY_ACTION } from './opportunity-discovery.mjs';
+import { CATALOG_COLLECTION_BUDGET, createOpportunityDiscovery, isManualCatalogRequest, sourceFailureLabel, OPPORTUNITY_DISCOVERY_ACTION } from './opportunity-discovery.mjs';
 import {createBossSessionService} from './boss-session-service.mjs';
 import {createBossNormalBrowserDriver} from './boss-normal-browser.mjs';
 import {BOSS_MESSAGES} from './boss-source.mjs';
@@ -60,8 +64,7 @@ import {JOB_PLATFORMS} from './job-platforms.mjs';
 import {createJobPlatformBrowser} from './job-platform-browser.mjs';
 import { createJobScreening, SCREEN_ACTION } from './job-screening.mjs';
 import { aiProviderConfig } from './app-settings.mjs';
-import {createAssistantDocuments,documentErrors} from './assistant-documents.mjs';
-import {createAgentProvider} from './agent-provider.mjs';
+import {assistantDocumentArchive,documentErrors} from './assistant-documents.mjs';
 import {createJobAgent,AGENT_ERRORS} from './job-agent.mjs';
 import {createWorkbenchService,workbenchError} from './workbench-service.mjs';
 import {workbenchTools,WORK_SCHEMAS,workbenchFormSchema} from './workbench-tools.mjs';
@@ -76,270 +79,273 @@ import { analyzeProfileJob, applyProfilePendingEvidence, applyProfileProactiveEv
 import { availableResumeFacts, createResumeVariantGenerator, editResumeVariant, printResumeHtml,
   reviewVariantEdits, rewriteResumeBullet, variantFromSelection, variantIsStale } from "./resume-variant.mjs";
 
+// Keep the public routes explicit. Only paired components register both files.
+const clientModule = name => [`/${name}.mjs`, [`public/${name}.mjs`, "text/javascript; charset=utf-8"]];
+const clientStyle = name => [`/${name}.css`, [`public/${name}.css`, "text/css; charset=utf-8"]];
+const clientComponent = name => [clientModule(name), clientStyle(name)];
 const assets = new Map([
-  ['/matching-record-name.mjs',['public/matching-record-name.mjs','text/javascript; charset=utf-8']],
-    ['/notification-center.css',['public/notification-center.css','text/css; charset=utf-8']],
-  ['/notification-center.mjs',['public/notification-center.mjs','text/javascript; charset=utf-8']],
-  ['/notification-badge-state.mjs',['public/notification-badge-state.mjs','text/javascript; charset=utf-8']],
-  ['/notification-motion.mjs',['public/notification-motion.mjs','text/javascript; charset=utf-8']],
-  ['/notification-bell-art.mjs',['public/notification-bell-art.mjs','text/javascript; charset=utf-8']],
- ['/assistant-document-edit.mjs',['public/assistant-document-edit.mjs','text/javascript; charset=utf-8']],
- ['/assistant-documents-ui.mjs',['public/assistant-documents-ui.mjs','text/javascript; charset=utf-8']],
- ['/assistant-request-intent.mjs',['public/assistant-request-intent.mjs','text/javascript; charset=utf-8']],
- ['/fact-correction-view.mjs',['public/fact-correction-view.mjs','text/javascript; charset=utf-8']],
- ['/search-highlight.mjs',['public/search-highlight.mjs','text/javascript; charset=utf-8']],
- ['/assistant-documents.css',['public/assistant-documents.css','text/css; charset=utf-8']],
- ['/notice-position.mjs',['public/notice-position.mjs','text/javascript; charset=utf-8']],
+  clientModule("matching-record-name"),
+  clientStyle("notification-center"),
+  clientModule("notification-center"),
+  clientModule("notification-badge-state"),
+  clientModule("notification-motion"),
+  clientModule("notification-bell-art"),
+  clientModule("assistant-document-edit"),
+  clientModule("assistant-documents-ui"),
+  clientModule("assistant-request-intent"),
+  clientModule("fact-correction-view"),
+  clientModule("search-highlight"),
+  clientStyle("assistant-documents"),
+  clientModule("notice-position"),
  ['/geography-catalog.mjs',['geography-catalog.mjs','text/javascript; charset=utf-8']],
  ['/geography-cities.json',['geography-cities.json','application/json; charset=utf-8']],
- ['/organization-run.mjs',['public/organization-run.mjs','text/javascript; charset=utf-8']],
- ['/analysis-run-progress.mjs',['public/analysis-run-progress.mjs','text/javascript; charset=utf-8']],
- ['/analysis-display-copy.mjs',['public/analysis-display-copy.mjs','text/javascript; charset=utf-8']],
- ['/analysis-risk-view.mjs',['public/analysis-risk-view.mjs','text/javascript; charset=utf-8']],
- ['/read-state.mjs',['public/read-state.mjs','text/javascript; charset=utf-8']],
- ['/job-panel-read.mjs',['public/job-panel-read.mjs','text/javascript; charset=utf-8']],
- ['/navigation-indicator.mjs',['public/navigation-indicator.mjs','text/javascript; charset=utf-8']],
- ['/session-navigation.mjs',['public/session-navigation.mjs','text/javascript; charset=utf-8']],
- ['/view-state.mjs',['public/view-state.mjs','text/javascript; charset=utf-8']],
- ['/support-bundle.mjs',['public/support-bundle.mjs','text/javascript; charset=utf-8']],
+  clientModule("organization-run"),
+  clientModule("analysis-run-progress"),
+  clientModule("analysis-display-copy"),
+  clientModule("analysis-risk-view"),
+  clientModule("read-state"),
+  clientModule("job-panel-read"),
+  clientModule("navigation-indicator"),
+  clientModule("pointer-palette"),
+  clientModule("session-navigation"),
+  clientModule("view-state"),
+  clientModule("support-bundle"),
  ['/presentation-bootstrap.js',['public/presentation-bootstrap.js','text/javascript; charset=utf-8']],
- ['/assistant-question-motion.css',['public/assistant-question-motion.css','text/css; charset=utf-8']],
- ['/workbench-refinements.css',['public/workbench-refinements.css','text/css; charset=utf-8']],
- ['/accent-palette.css',['public/accent-palette.css','text/css; charset=utf-8']],
- ['/workbench-theme.css',['public/workbench-theme.css','text/css; charset=utf-8']],
+  clientStyle("assistant-question-motion"),
+  clientStyle("workbench-refinements"),
+  clientStyle("accent-palette"),
+  clientStyle("workbench-theme"),
  ['/read-watchdog.js',['public/read-watchdog.js','text/javascript; charset=utf-8']],
- ['/action-feedback.mjs',['public/action-feedback.mjs','text/javascript; charset=utf-8']],
- ['/appearance-page.mjs',['public/appearance-page.mjs','text/javascript; charset=utf-8']],
- ['/window-placement-settings.mjs',['public/window-placement-settings.mjs','text/javascript; charset=utf-8']],
+  clientModule("action-feedback"),
+  clientModule("appearance-page"),
  ['/workbench-icon.png',['../desktop/assets/icon.png','image/png']],
- ['/settings-workspace.mjs',['public/settings-workspace.mjs','text/javascript; charset=utf-8']],
- ['/update-notice.mjs',['public/update-notice.mjs','text/javascript; charset=utf-8']],
- ['/software-updates.mjs',['public/software-updates.mjs','text/javascript; charset=utf-8']],
- ['/release-notes.mjs',['public/release-notes.mjs','text/javascript; charset=utf-8']],
- ['/troubleshooting-data.mjs',['public/troubleshooting-data.mjs','text/javascript; charset=utf-8']],
- ['/settings-layout.mjs',['public/settings-layout.mjs','text/javascript; charset=utf-8']],
- ['/support-diagnostics.mjs',['public/support-diagnostics.mjs','text/javascript; charset=utf-8']],
- ['/settings-workspace.css',['public/settings-workspace.css','text/css; charset=utf-8']],
- ['/workspace-surfaces.mjs',['public/workspace-surfaces.mjs','text/javascript; charset=utf-8']],
- ['/agent-drafts.mjs',['public/agent-drafts.mjs','text/javascript; charset=utf-8']],
- ['/ai-settings-surface.mjs',['public/ai-settings-surface.mjs','text/javascript; charset=utf-8']],
- ['/profile-organization.mjs',['public/profile-organization.mjs','text/javascript; charset=utf-8']],
-  ['/experience-book.mjs',['public/experience-book.mjs','text/javascript; charset=utf-8']],
-  ['/experience-book.css',['public/experience-book.css','text/css; charset=utf-8']],
-  ['/analysis-organization-origin.mjs',['public/analysis-organization-origin.mjs','text/javascript; charset=utf-8']],
-  ['/organization-drafts.mjs',['public/organization-drafts.mjs','text/javascript; charset=utf-8']],
-  ['/experience-organizer.mjs',['public/experience-organizer.mjs','text/javascript; charset=utf-8']],
-  ['/resume-experience-picker.mjs',['public/resume-experience-picker.mjs','text/javascript; charset=utf-8']],
-  ['/profile-a.mjs',['public/profile-a.mjs','text/javascript; charset=utf-8']],
-  ['/profile-content.mjs',['public/profile-content.mjs','text/javascript; charset=utf-8']],
-  ['/experience-structure.mjs',['public/experience-structure.mjs','text/javascript; charset=utf-8']],
-  ['/experience-fields.mjs',['public/experience-fields.mjs','text/javascript; charset=utf-8']],
-  ['/profile-a.css',['public/profile-a.css','text/css; charset=utf-8']],
- ['/resume-live-workspace.mjs',['public/resume-live-workspace.mjs','text/javascript; charset=utf-8']],
- ['/resume-preview-scale.mjs',['public/resume-preview-scale.mjs','text/javascript; charset=utf-8']],
- ['/resume-reference-browser.mjs',['public/resume-reference-browser.mjs','text/javascript; charset=utf-8']],
- ['/job-resume-experience-picker.mjs',['public/job-resume-experience-picker.mjs','text/javascript; charset=utf-8']],
- ['/job-resume-experience-selection.mjs',['public/job-resume-experience-selection.mjs','text/javascript; charset=utf-8']],
- ['/resume-detail-controls.mjs',['public/resume-detail-controls.mjs','text/javascript; charset=utf-8']],
- ['/resume-module-controls.mjs',['public/resume-module-controls.mjs','text/javascript; charset=utf-8']],
- ['/resume-module-reorder.mjs',['public/resume-module-reorder.mjs','text/javascript; charset=utf-8']],
- ['/workbench-v3.css',['public/workbench-v3.css','text/css; charset=utf-8']],
- ['/workbench-design.css',['public/workbench-design.css','text/css; charset=utf-8']],
- ['/workbench-components.css',['public/workbench-components.css','text/css; charset=utf-8']],
- ['/unified-surfaces.css',['public/unified-surfaces.css','text/css; charset=utf-8']],
- ['/workbench-layout.mjs',['public/workbench-layout.mjs','text/javascript; charset=utf-8']],
- ['/managed-analysis.mjs',['public/managed-analysis.mjs','text/javascript; charset=utf-8']],
- ['/managed-analysis-feedback.mjs',['public/managed-analysis-feedback.mjs','text/javascript; charset=utf-8']],
- ['/pool-summary.mjs',['public/pool-summary.mjs','text/javascript; charset=utf-8']],
- ['/match-evidence-state.mjs',['public/match-evidence-state.mjs','text/javascript; charset=utf-8']],
- ['/analysis-layout.mjs',['public/analysis-layout.mjs','text/javascript; charset=utf-8']],
- ['/analysis-d.css',['public/analysis-d.css','text/css; charset=utf-8']],
- ['/analysis-history-client.mjs',['public/analysis-history-client.mjs','text/javascript; charset=utf-8']],
-  ['/analysis-d-layout.mjs',['public/analysis-d-layout.mjs','text/javascript; charset=utf-8']],
- ['/dialog-copy.mjs',['public/dialog-copy.mjs','text/javascript; charset=utf-8']],
- ['/workbench-controls.mjs',['public/workbench-controls.mjs','text/javascript; charset=utf-8']],
+  clientModule("settings-workspace"),
+  clientModule("update-notice"),
+  clientModule("software-updates"),
+  clientModule("release-notes"),
+  clientModule("troubleshooting-data"),
+  clientModule("settings-layout"),
+  clientModule("support-diagnostics"),
+  clientStyle("settings-workspace"),
+  clientModule("workspace-surfaces"),
+  clientModule("agent-drafts"),
+  clientModule("ai-settings-surface"),
+  clientModule("profile-organization"),
+  ...clientComponent("experience-book"),
+  clientModule("analysis-organization-origin"),
+  clientModule("organization-questions"),
+  clientModule("organization-drafts"),
+  clientModule("experience-organizer"),
+  clientModule("resume-experience-picker"),
+  clientModule("profile-a"),
+  clientModule("profile-content"),
+  clientModule("experience-structure"),
+  clientModule("experience-fields"),
+  clientStyle("profile-a"),
+  clientModule("resume-live-workspace"),
+  clientModule("resume-preview-scale"),
+  clientModule("resume-reference-browser"),
+  clientModule("job-resume-experience-picker"),
+  clientModule("job-resume-experience-selection"),
+  clientModule("resume-detail-controls"),
+  clientModule("resume-module-controls"),
+  clientModule("resume-module-reorder"),
+  clientStyle("workbench-v3"),
+  clientStyle("workbench-design"),
+  clientStyle("workbench-components"),
+  clientStyle("unified-surfaces"),
+  ...clientComponent("sidebar-modes"),
+  clientModule("workbench-layout"),
+  clientModule("managed-analysis"),
+  clientModule("managed-analysis-feedback"),
+  clientModule("pool-summary"),
+  clientModule("match-evidence-state"),
+  clientModule("analysis-layout"),
+  clientStyle("analysis-d"),
+  clientModule("analysis-history-client"),
+  clientModule("analysis-d-layout"),
+  clientModule("dialog-copy"),
+  clientModule("workbench-controls"),
   ['/assistant',['public/assistant.html','text/html; charset=utf-8']],
   ['/mailbox',['public/workbench.html','text/html; charset=utf-8']],
   ['/automations',['public/workbench.html','text/html; charset=utf-8']],
-  ['/workbench-client.mjs',['public/workbench-client.mjs','text/javascript; charset=utf-8']],
-  ['/operation-feedback.mjs',['public/operation-feedback.mjs','text/javascript; charset=utf-8']],
-  ['/automation-workspace.mjs',['public/automation-workspace.mjs','text/javascript; charset=utf-8']],
-  ['/automation-workspace.css',['public/automation-workspace.css','text/css; charset=utf-8']],
-  ['/mail-workspace.mjs',['public/mail-workspace.mjs','text/javascript; charset=utf-8']],
-  ['/mail-sync-panel.mjs',['public/mail-sync-panel.mjs','text/javascript; charset=utf-8']],
-  ['/mail-workspace.css',['public/mail-workspace.css','text/css; charset=utf-8']],
-  ['/automation-schedule.mjs',['public/automation-schedule.mjs','text/javascript; charset=utf-8']],
-  ['/workbench.css',['public/workbench.css','text/css; charset=utf-8']],
+  clientModule("workbench-client"),
+  clientModule("operation-feedback"),
+  ...clientComponent("automation-workspace"),
+  clientModule("mail-workspace"),
+  clientModule("mail-sync-panel"),
+  clientStyle("mail-workspace"),
+  clientModule("automation-schedule"),
+  clientStyle("workbench"),
   ["/", ["public/home.html", "text/html; charset=utf-8"]],
   ["/analysis", ["public/index.html", "text/html; charset=utf-8"]],
   ["/settings", ["public/settings.html", "text/html; charset=utf-8"]],
   ["/api-config", ["public/settings.html", "text/html; charset=utf-8"]],
   ["/crawler", ["public/discovery-sources.html", "text/html; charset=utf-8"]],
   ["/job-search", ["public/job-search.html", "text/html; charset=utf-8"]],
-  ["/job-search-client.mjs", ["public/job-search-client.mjs", "text/javascript; charset=utf-8"]],
-  ["/discovery-sources-client.mjs", ["public/discovery-sources-client.mjs", "text/javascript; charset=utf-8"]],
+  clientModule("job-search-client"),
+  clientModule("source-evidence-filters"),
+  clientModule("discovery-sources-client"),
   ["/my-jobs", ["public/profile.html", "text/html; charset=utf-8"]],
   ["/workspace", ["public/profile.html", "text/html; charset=utf-8"]],
-  ["/shell-client.mjs", ["public/shell-client.mjs", "text/javascript; charset=utf-8"]],
-  ["/shell-navigation.mjs", ["public/shell-navigation.mjs", "text/javascript; charset=utf-8"]],
-  ["/assistant-turn-motion.mjs", ["public/assistant-turn-motion.mjs", "text/javascript; charset=utf-8"]],
-  ["/agent-client.mjs", ["public/agent-client.mjs", "text/javascript; charset=utf-8"]],
-  ["/assistant-a.css", ["public/assistant-a.css", "text/css; charset=utf-8"]],
-  ["/opportunity-design.css", ["public/opportunity-design.css", "text/css; charset=utf-8"]],
-  ["/pool-table.mjs", ["public/pool-table.mjs", "text/javascript; charset=utf-8"]],
-  ["/pool-table-a.css", ["public/pool-table-a.css", "text/css; charset=utf-8"]],
-  ["/pool-company-view.mjs", ["public/pool-company-view.mjs", "text/javascript; charset=utf-8"]],
-  ["/pool-company-view.css", ["public/pool-company-view.css", "text/css; charset=utf-8"]],
-  ["/pool-feedback.css", ["public/pool-feedback.css", "text/css; charset=utf-8"]],
-  ["/pool-update-card.mjs", ["public/pool-update-card.mjs", "text/javascript; charset=utf-8"]],
-  ["/pool-sync-panel.mjs", ["public/pool-sync-panel.mjs", "text/javascript; charset=utf-8"]],
+  clientModule("shell-client"),
+  clientModule("shell-navigation"),
+  clientModule("assistant-turn-motion"),
+  clientModule("agent-client"),
+  clientStyle("assistant-a"),
+  clientStyle("opportunity-design"),
+  clientModule("pool-table"),
+  clientStyle("pool-table-a"),
+  ...clientComponent("pool-company-view"),
+  clientStyle("pool-feedback"),
+  clientModule("pool-update-card"),
+  clientModule("pool-sync-panel"),
   ["/pool-update-statistics.mjs", ["pool-update-statistics.mjs", "text/javascript; charset=utf-8"]],
   ["/public/job-pool-capacity.mjs", ["public/job-pool-capacity.mjs", "text/javascript; charset=utf-8"]],
   ["/job-risk-policy.mjs", ["job-risk-policy.mjs", "text/javascript; charset=utf-8"]],
-  ["/pool-waiting-notice.mjs", ["public/pool-waiting-notice.mjs", "text/javascript; charset=utf-8"]],
-  ["/manual-job-editor.mjs", ["public/manual-job-editor.mjs", "text/javascript; charset=utf-8"]],
-  ["/workflow-a.css", ["public/workflow-a.css", "text/css; charset=utf-8"]],
-  ["/poster-roles.mjs", ["public/poster-roles.mjs", "text/javascript; charset=utf-8"]],
-  ["/notice-material-client.mjs", ["public/notice-material-client.mjs", "text/javascript; charset=utf-8"]],
-  ["/import-wizard.mjs", ["public/import-wizard.mjs", "text/javascript; charset=utf-8"]],
-  ["/source-bulk.mjs", ["public/source-bulk.mjs", "text/javascript; charset=utf-8"]],
-  ["/source-ledger.mjs", ["public/source-ledger.mjs", "text/javascript; charset=utf-8"]],
-  ["/source-management.css",["public/source-management.css","text/css; charset=utf-8"]],
-  ["/source-priority.mjs", ["public/source-priority.mjs", "text/javascript; charset=utf-8"]],
-  ["/roles-notebook.mjs", ["public/roles-notebook.mjs", "text/javascript; charset=utf-8"]],
-  ["/opportunity-gallery.mjs", ["public/opportunity-gallery.mjs", "text/javascript; charset=utf-8"]],
-  ["/agent-workspace.mjs", ["public/agent-workspace.mjs", "text/javascript; charset=utf-8"]],
-  ["/agent-history-motion.mjs", ["public/agent-history-motion.mjs", "text/javascript; charset=utf-8"]],
-    ["/pool-agent-sidebar.mjs", ["public/pool-agent-sidebar.mjs", "text/javascript; charset=utf-8"]],
-    ["/pool-agent-sidebar.css", ["public/pool-agent-sidebar.css", "text/css; charset=utf-8"]],
-  ["/ui-surfaces.mjs", ["public/ui-surfaces.mjs", "text/javascript; charset=utf-8"]],
-  ["/ui-surfaces.css", ["public/ui-surfaces.css", "text/css; charset=utf-8"]],
-  ["/agent-workspace.css", ["public/agent-workspace.css", "text/css; charset=utf-8"]],
-  ["/agent-scenes.mjs", ["public/agent-scenes.mjs", "text/javascript; charset=utf-8"]],
-  ["/agent-markdown.mjs", ["public/agent-markdown.mjs", "text/javascript; charset=utf-8"]],
-  ['/agent-navigation.mjs',['public/agent-navigation.mjs','text/javascript; charset=utf-8']],
-  ["/agent.css", ["public/agent.css", "text/css; charset=utf-8"]],
-  ["/desktop-settings.mjs", ["public/desktop-settings.mjs", "text/javascript; charset=utf-8"]],
-  ["/desktop-backup.mjs", ["public/desktop-backup.mjs", "text/javascript; charset=utf-8"]],
-  ["/provider-guides.mjs", ["public/provider-guides.mjs", "text/javascript; charset=utf-8"]],
-  ["/shell-view.mjs", ["public/shell-view.mjs", "text/javascript; charset=utf-8"]],
-  ["/text-overflow-title.mjs", ["public/text-overflow-title.mjs", "text/javascript; charset=utf-8"]],
-  ["/workbench-drawer.mjs", ["public/workbench-drawer.mjs", "text/javascript; charset=utf-8"]],
-  ["/panel-motion.mjs", ["public/panel-motion.mjs", "text/javascript; charset=utf-8"]],
-  ["/evidence-source.mjs", ["public/evidence-source.mjs", "text/javascript; charset=utf-8"]],
-  ["/shell.css", ["public/shell.css", "text/css; charset=utf-8"]],
-  ['/context-rail.mjs',['public/context-rail.mjs','text/javascript; charset=utf-8']],
-  ['/context-rail.css',['public/context-rail.css','text/css; charset=utf-8']],
+  clientModule("pool-waiting-notice"),
+  clientModule("manual-job-editor"),
+  clientStyle("workflow-a"),
+  clientModule("poster-roles"),
+  clientModule("notice-material-client"),
+  clientModule("import-wizard"),
+  clientModule("source-bulk"),
+  clientModule("source-ledger"),
+  clientStyle("source-management"),
+  clientModule("source-priority"),
+  clientModule("roles-notebook"),
+  clientModule("opportunity-gallery"),
+  clientModule("agent-workspace"),
+  clientModule("agent-history-motion"),
+  ...clientComponent("pool-agent-sidebar"),
+  ...clientComponent("ui-surfaces"),
+  clientStyle("agent-workspace"),
+  clientModule("agent-scenes"),
+  clientModule("agent-markdown"),
+  clientModule("agent-navigation"),
+  clientStyle("agent"),
+  clientModule("desktop-settings"),
+  clientModule("desktop-backup"),
+  clientModule("provider-guides"),
+  clientModule("shell-view"),
+  clientModule("text-overflow-title"),
+  clientModule("workbench-drawer"),
+  clientModule("panel-motion"),
+  clientModule("evidence-source"),
+  clientStyle("shell"),
+  ...clientComponent("context-rail"),
   ["/profile", ["public/profile-a.html", "text/html; charset=utf-8"]],
   ["/personal-profile", ["public/preparation.html", "text/html; charset=utf-8"]],
   ["/roles", ["public/roles.html", "text/html; charset=utf-8"]],
   ["/jobs", ["public/jobs.html", "text/html; charset=utf-8"]],
   ['/opportunities', ['public/opportunities.html', 'text/html; charset=utf-8']],
-  ['/opportunities-client.mjs', ['public/opportunities-client.mjs', 'text/javascript; charset=utf-8']],
-  ["/application-focus.mjs", ["public/application-focus.mjs", "text/javascript; charset=utf-8"]],
-  ["/career-client.mjs", ["public/career-client.mjs", "text/javascript; charset=utf-8"]],
-  ["/linked-resume-preview.mjs", ["public/linked-resume-preview.mjs", "text/javascript; charset=utf-8"]],
-  ["/resume-screen-preview.mjs", ["public/resume-screen-preview.mjs", "text/javascript; charset=utf-8"]],
-  ["/resume-edit-transition.mjs", ["public/resume-edit-transition.mjs", "text/javascript; charset=utf-8"]],
-  ["/time-route-view.mjs", ["public/time-route-view.mjs", "text/javascript; charset=utf-8"]],
-  ["/job-journey.mjs", ["public/job-journey.mjs", "text/javascript; charset=utf-8"]],
-  ["/application-record-actions.mjs", ["public/application-record-actions.mjs", "text/javascript; charset=utf-8"]],
-  ["/autosave.mjs", ["public/autosave.mjs", "text/javascript; charset=utf-8"]],
-  ["/minute-picker.mjs", ["public/minute-picker.mjs", "text/javascript; charset=utf-8"]],
-  ["/date-calendar.mjs", ["public/date-calendar.mjs", "text/javascript; charset=utf-8"]],
-  ["/date-calendar.css", ["public/date-calendar.css", "text/css; charset=utf-8"]],
-  ["/stage-time.mjs", ["public/stage-time.mjs", "text/javascript; charset=utf-8"]],
-  ["/minute-picker.css", ["public/minute-picker.css", "text/css; charset=utf-8"]],
-  ["/journey-editor.mjs", ["public/journey-editor.mjs", "text/javascript; charset=utf-8"]],
-  ["/job-stage-flow.mjs", ["public/job-stage-flow.mjs", "text/javascript; charset=utf-8"]],
-  ["/job-presentation.mjs", ["public/job-presentation.mjs", "text/javascript; charset=utf-8"]],
-  ["/time-route.css", ["public/time-route.css", "text/css; charset=utf-8"]],
-  ["/my-jobs-workspace.css", ["public/my-jobs-workspace.css", "text/css; charset=utf-8"]],
-  ["/opportunities.css", ["public/opportunities.css", "text/css; charset=utf-8"]],
-  ["/opportunities-refinement.css", ["public/opportunities-refinement.css", "text/css; charset=utf-8"]],
-  ["/task-dialog.mjs", ["public/task-dialog.mjs", "text/javascript; charset=utf-8"]],
-  ["/shell-navigation.css", ["public/shell-navigation.css", "text/css; charset=utf-8"]],
-  ["/entry-polish.css", ["public/entry-polish.css", "text/css; charset=utf-8"]],
-  ["/time-route-numerals.css", ["public/time-route-numerals.css", "text/css; charset=utf-8"]],
-  ["/note-composer.css", ["public/note-composer.css", "text/css; charset=utf-8"]],
-  ["/calendar-client.mjs", ["public/calendar-client.mjs", "text/javascript; charset=utf-8"]],
-  ["/floating-notes.mjs", ["public/floating-notes.mjs", "text/javascript; charset=utf-8"]],
+  clientModule("job-index-links"),
+  clientModule("job-index-client"),
+  clientModule("opportunities-client"),
+  clientModule("application-focus"),
+  clientModule("career-client"),
+  clientModule("linked-resume-preview"),
+  clientModule("resume-screen-preview"),
+  clientModule("resume-edit-transition"),
+  clientModule("time-route-view"),
+  clientModule("job-journey"),
+  clientModule("application-record-actions"),
+  clientModule("autosave"),
+  clientModule("minute-picker"),
+  ...clientComponent("date-calendar"),
+  clientModule("stage-time"),
+  clientStyle("minute-picker"),
+  clientModule("journey-editor"),
+  clientModule("job-stage-flow"),
+  clientModule("job-presentation"),
+  clientStyle("time-route"),
+  clientStyle("my-jobs-workspace"),
+  clientStyle("opportunities"),
+  clientStyle("opportunities-refinement"),
+  clientModule("task-dialog"),
+  clientStyle("shell-navigation"),
+  clientStyle("entry-polish"),
+  clientStyle("time-route-numerals"),
+  clientStyle("note-composer"),
+  clientModule("calendar-client"),
+  clientModule("floating-notes"),
   ["/organizer", ["public/organizer.html", "text/html; charset=utf-8"]],
-  ["/home-view.mjs", ["public/home-view.mjs", "text/javascript; charset=utf-8"]],
-  ["/home-data.mjs", ["public/home-data.mjs", "text/javascript; charset=utf-8"]],
-  ["/home-overview.css", ["public/home-overview.css", "text/css; charset=utf-8"]],
-  ["/suite-workbench.css", ["public/suite-workbench.css", "text/css; charset=utf-8"]],
-  ["/jobs-client.mjs", ["public/jobs-client.mjs", "text/javascript; charset=utf-8"]],
-  ["/roles-client.mjs", ["public/roles-client.mjs", "text/javascript; charset=utf-8"]],
+  clientModule("home-view"),
+  clientModule("home-data"),
+  clientStyle("home-overview"),
+  clientStyle("suite-workbench"),
+  clientModule("jobs-client"),
+  clientModule("roles-client"),
   ["/preparation", ["public/preparation.html", "text/html; charset=utf-8"]],
   ["/resume", ["public/preparation.html", "text/html; charset=utf-8"]],
   ['/resumes',['public/resume-manager.html','text/html; charset=utf-8']],
-  ['/resume-manager.mjs',['public/resume-manager.mjs','text/javascript; charset=utf-8']],
-  ['/resume-optimization-choices.mjs',['public/resume-optimization-choices.mjs','text/javascript; charset=utf-8']],
-  ['/ai-status-chip.mjs',['public/ai-status-chip.mjs','text/javascript; charset=utf-8']],
-  ['/job-mail-panel.mjs',['public/job-mail-panel.mjs','text/javascript; charset=utf-8']],
-  ['/resume-optimization-page.mjs',['public/resume-optimization-page.mjs','text/javascript; charset=utf-8']],
-  ['/resume-manager.css',['public/resume-manager.css','text/css; charset=utf-8']],
+  clientModule("resume-manager"),
+  clientModule("resume-optimization-choices"),
+  clientModule("ai-status-chip"),
+  clientModule("job-mail-panel"),
+  clientModule("resume-optimization-page"),
+  clientStyle("resume-manager"),
   ["/preparation/print", ["public/preparation-print.html", "text/html; charset=utf-8"]],
-  ["/preparation-print.mjs", ["public/preparation-print.mjs", "text/javascript; charset=utf-8"]],
-  ["/preparation-client.mjs", ["public/preparation-client.mjs", "text/javascript; charset=utf-8"]],
-  ['/resume-layout.mjs',['public/resume-layout.mjs','text/javascript; charset=utf-8']],
-  ['/resume-example.mjs',['public/resume-example.mjs','text/javascript; charset=utf-8']],
-  ['/resume-avatar.mjs',['public/resume-avatar.mjs','text/javascript; charset=utf-8']],
-  ['/resume-document-state.mjs',['public/resume-document-state.mjs','text/javascript; charset=utf-8']],
-  ['/resume-experience-source.mjs',['public/resume-experience-source.mjs','text/javascript; charset=utf-8']],
-  ['/choice-menu.mjs',['public/choice-menu.mjs','text/javascript; charset=utf-8']],
-  ['/choice-menu.css',['public/choice-menu.css','text/css; charset=utf-8']],
-  ['/resume-output.mjs',['public/resume-output.mjs','text/javascript; charset=utf-8']],
-  ['/resume-editor.css',['public/resume-editor.css','text/css; charset=utf-8']],
-  ['/refinement-round2.css',['public/refinement-round2.css','text/css; charset=utf-8']],
-  ['/resume-module-editor.mjs',['public/resume-module-editor.mjs','text/javascript; charset=utf-8']],
-  ['/resume-library-client.mjs',['public/resume-library-client.mjs','text/javascript; charset=utf-8']],
-  ['/ai-models-client.mjs',['public/ai-models-client.mjs','text/javascript; charset=utf-8']],
-  ['/ai-model-options.mjs',['public/ai-model-options.mjs','text/javascript; charset=utf-8']],
-  ['/surface-motion.mjs',['public/surface-motion.mjs','text/javascript; charset=utf-8']],
-  ['/surface-size.mjs',['public/surface-size.mjs','text/javascript; charset=utf-8']],
-  ['/radio-indicator.mjs',['public/radio-indicator.mjs','text/javascript; charset=utf-8']],
-  ['/ai-models.css',['public/ai-models.css','text/css; charset=utf-8']],
-  ['/automation-form.css',['public/automation-form.css','text/css; charset=utf-8']],
-  ['/gear-preferences.mjs',['public/gear-preferences.mjs','text/javascript; charset=utf-8']],
-  ['/global-matching-client.mjs',['public/global-matching-client.mjs','text/javascript; charset=utf-8']],
-  ['/matching-progress.mjs',['public/matching-progress.mjs','text/javascript; charset=utf-8']],
-  ['/pool-matching.mjs',['public/pool-matching.mjs','text/javascript; charset=utf-8']],
-  ['/presentation-settings.mjs',['public/presentation-settings.mjs','text/javascript; charset=utf-8']],
-  ['/tour-feature-region.mjs',['public/tour-feature-region.mjs','text/javascript; charset=utf-8']],
+  clientModule("preparation-print"),
+  clientModule("preparation-client"),
+  clientModule("resume-layout"),
+  clientModule("resume-example"),
+  clientModule("resume-avatar"),
+  clientModule("resume-document-state"),
+  clientModule("resume-experience-source"),
+  ...clientComponent("choice-menu"),
+  clientModule("resume-output"),
+  clientStyle("resume-editor"),
+  clientStyle("refinement-round2"),
+  clientModule("resume-module-editor"),
+  clientModule("resume-library-client"),
+  clientModule("ai-provider-guide"),
+  clientModule("ai-model-pool"),
+  clientModule("ai-models-client"),
+  clientModule("ai-model-options"),
+  clientModule("surface-motion"),
+  clientModule("surface-size"),
+  clientModule("radio-indicator"),
+  clientStyle("ai-models"),
+  clientStyle("automation-form"),
+  clientModule("gear-preferences"),
+  clientModule("global-matching-client"),
+  clientModule("matching-progress"),
+  clientModule("pool-matching"),
+  clientModule("presentation-settings"),
+  clientModule("tour-feature-region"),
   ...['tour','map','pointer','region','steps'].map(name=>['/roadmap-'+name+'.mjs',['public/roadmap-'+name+'.mjs','text/javascript; charset=utf-8']]),
   ['/roadmap-entry.js',['public/roadmap-entry.js','text/javascript; charset=utf-8']],
-  ['/roadmap-tour.css',['public/roadmap-tour.css','text/css; charset=utf-8']],
-  ['/product-tour-copy.mjs',['public/product-tour-copy.mjs','text/javascript; charset=utf-8']],
-  ['/recruitment-link-forms.css',['public/recruitment-link-forms.css','text/css; charset=utf-8']],
-  ['/product-tour.mjs',['public/product-tour.mjs','text/javascript; charset=utf-8']],
-  ['/product-tour-topics.mjs',['public/product-tour-topics.mjs','text/javascript; charset=utf-8']],
-  ['/product-tour-sections.mjs',['public/product-tour-sections.mjs','text/javascript; charset=utf-8']],
-  ['/product-tour-examples.mjs',['public/product-tour-examples.mjs','text/javascript; charset=utf-8']],
+  clientStyle("roadmap-tour"),
+  clientModule("product-tour-copy"),
+  clientStyle("recruitment-link-forms"),
+  clientModule("product-tour"),
+  clientModule("product-tour-topics"),
+  clientModule("product-tour-sections"),
+  clientModule("product-tour-examples"),
   ['/vendor/driver.mjs',['../node_modules/driver.js/dist/driver.js.mjs','text/javascript; charset=utf-8']],
   ['/vendor/driver.css',['../node_modules/driver.js/dist/driver.css','text/css; charset=utf-8']],
-  ["/profile-client.mjs", ["public/profile-client.mjs", "text/javascript; charset=utf-8"]],
-  ["/profile-suite.mjs", ["public/profile-suite.mjs", "text/javascript; charset=utf-8"]],
-  ["/suite-data.css", ["public/suite-data.css", "text/css; charset=utf-8"]],
-  ["/suite-remaining.css", ["public/suite-remaining.css", "text/css; charset=utf-8"]],
-  ["/suite-remaining.mjs", ["public/suite-remaining.mjs", "text/javascript; charset=utf-8"]],
-  ["/profile-archive.mjs", ["public/profile-archive.mjs", "text/javascript; charset=utf-8"]],
-  ["/profile-fields.mjs", ["public/profile-fields.mjs", "text/javascript; charset=utf-8"]],
-  ["/task-client.mjs", ["public/task-client.mjs", "text/javascript; charset=utf-8"]],
-  ["/processing-feedback.mjs", ["public/processing-feedback.mjs", "text/javascript; charset=utf-8"]],
+  clientModule("profile-client"),
+  clientModule("profile-suite"),
+  clientStyle("suite-data"),
+  clientStyle("suite-remaining"),
+  clientModule("suite-remaining"),
+  clientModule("profile-archive"),
+  clientModule("profile-fields"),
+  clientModule("task-client"),
+  clientModule("processing-feedback"),
   ["/pool-progress.mjs", ["pool-progress.mjs", "text/javascript; charset=utf-8"]],
-  ["/request-json.mjs", ["public/request-json.mjs", "text/javascript; charset=utf-8"]],
+  clientModule("request-json"),
   ["/task-actions.mjs", ["task-actions.mjs", "text/javascript; charset=utf-8"]],
-  ["/client.mjs", ["public/client.mjs", "text/javascript; charset=utf-8"]],
+  clientModule("client"),
   ["/session.mjs", ["session.mjs", "text/javascript; charset=utf-8"]],
   ["/pdf.mjs", ["pdf.mjs", "text/javascript; charset=utf-8"]],
-  ["/resume-pdf-reader.mjs", ["public/resume-pdf-reader.mjs", "text/javascript; charset=utf-8"]],
-  ["/docx-text.mjs", ["public/docx-text.mjs", "text/javascript; charset=utf-8"]],
-  ["/resume-photo.mjs", ["public/resume-photo.mjs", "text/javascript; charset=utf-8"]],
+  clientModule("resume-pdf-reader"),
+  clientModule("docx-text"),
+  clientModule("resume-photo"),
   ["/pdfjs/pdf.mjs", ["../node_modules/pdfjs-dist/build/pdf.mjs", "text/javascript; charset=utf-8"]],
   ["/pdfjs/pdf.worker.mjs", ["../node_modules/pdfjs-dist/build/pdf.worker.mjs", "text/javascript; charset=utf-8"]],
-  ["/styles.css", ["public/styles.css", "text/css; charset=utf-8"]],
+  clientStyle("styles"),
 ]);
 const notificationClips = new Map(['cycle','basketball','rope','wave'].map(kind => {
   const filename = 'notification-clip-'+kind+'.mjs';
@@ -388,19 +394,17 @@ async function readJson(request) {
   if (request.headers["content-type"]?.split(";")[0] !== "application/json") throw new Error("json_required");
   let body = "";
   const largeImport=request.headers['x-workbench-import']==='1'&&['/api/profile/tasks','/api/profile/organization/extract','/api/profile/organization'].includes(request.url);
-  const docFieldEdit=request.url==='/api/profile/agent/documents/edit';
   let bytes=0;
   const decoder=new TextDecoder('utf-8',{fatal:true});
   for await (const chunk of request) {
     body += typeof chunk==='string'?chunk:decoder.decode(chunk,{stream:true});
     bytes+=Buffer.byteLength(chunk);
-    if ((largeImport||docFieldEdit)?bytes>64*1024*1024:body.length>1_000_000) throw new Error("input_too_large");
+    if (largeImport?bytes>64*1024*1024:body.length>1_000_000) throw new Error("input_too_large");
   }
   body+=decoder.decode();
   const value=JSON.parse(body);
   if(body.length>1_000_000){
-    const fieldChange=docFieldEdit&&typeof value?.id==='string'&&['title','heading','body','answer','cell'].includes(value.field)&&typeof value.change?.insert==='string'&&/^[a-f0-9]{64}$/.test(value.change.beforeHash)&&/^[a-f0-9]{64}$/.test(value.change.afterHash);
-    if(!fieldChange&&!importPayload(request.url,value))throw Error('input_too_large');
+    if(!importPayload(request.url,value))throw Error('input_too_large');
   }
   return value;
 }
@@ -454,17 +458,34 @@ function preparationTasks(job, workspace) {
     followUp: workspace.followUps.find((question) => question.requirement_ids.includes(item.requirement_id)) ?? null }));
 }
 
+// A fast second press can land in the new document before its blocking
+// modules run. Ship the three validated arrows before the first head script;
+// keep all other gestures and live theme updates in the normal stylesheet.
+function initialPointerStyle(accent) {
+  const seed=pointerSeed(typeof accent==='string' && accent.startsWith('#')?'custom':accent,accent);
+  const palette=arrowPalette(seed);
+  const vars=['--wb-arrow','--wb-point','--wb-press'].map(k=>k+':'+palette[k]).join(';');
+  return '<style>@media screen and (pointer:fine) and (hover:hover) and (forced-colors:none) and (prefers-contrast:no-preference){'
+    +'html{'+vars+'}html:active-view-transition,html:has(>head:only-child){cursor:var(--wb-point)}'
+    // Before the shell sheet loads, a second release may hit the in-document
+    // sidebar logo, which still occupies the future tab's coordinates.
+    +':where(#app-sidebar,#workspace-topbar,.local-nav){cursor:var(--wb-arrow)}'
+    +':where(#app-sidebar,.local-nav) a[href]{cursor:var(--wb-point)}'
+    +':where(#app-sidebar,.local-nav) a[href]:active{cursor:var(--wb-press)}}</style>';
+}
+
 export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCandidate,
   fetchJobSource = createJobSourceFetcher({ render: createJobBrowserReader() }),
   jobSearchSource = createLocalDiscovery(),
   generateResumeVariant, extractResumeFacts, extractOrganizationFacts, exploreRoles, profileStore = createProfileStore(),
   betaConfig = readBetaConfig(), now = Date.now, logEvent = () => {}, taskTimeoutMs = taskDeadline(), configurationEnv = process.env,
-  semanticOptions = {}, aiModelOptions = {}, riskReviewOptions = {}, desktopResumeImport, configurationStatus, requestGuard, customDesktopPage, acceptanceEdition = false, roadmapTutorial = false, roadmapPractice = false, checkRecruitment, desktopProfileKey, cacheSessionAssets = false, publicSourceOptions = {}, discoverySourceOptions = {}, sourceSearchOptions = {}, opportunityDiscoveryOptions = {}, bossSourceOptions = {}, jobPlatformOptions = {}, screeningOptions = {}, agentOptions = {}, workbenchOptions = {}, governanceFactory, registerConsentPreview, registerPilotPreview,registerWorkbenchRuntime } = {}) {
+  semanticOptions = {}, aiModelOptions = {}, riskReviewOptions = {}, desktopResumeImport, configurationStatus, requestGuard, customDesktopPage, acceptanceEdition = false, roadmapTutorial = false, roadmapPractice = false, pointerAccent, checkRecruitment, desktopProfileKey, cacheSessionAssets = false, publicSourceOptions = {}, discoverySourceOptions = {}, sourceSearchOptions = {}, opportunityDiscoveryOptions = {}, bossSourceOptions = {}, jobPlatformOptions = {}, screeningOptions = {}, agentOptions = {}, workbenchOptions = {}, governanceFactory, registerConsentPreview, registerPilotPreview,registerWorkbenchRuntime } = {}) {
   const taskContext = new AsyncLocalStorage();
   const riskModelContext = new AsyncLocalStorage();
   const workspaceContext = new AsyncLocalStorage();
   const profileContext = new AsyncLocalStorage();
   const analysisMaterials = new AsyncLocalStorage();
+  const transferDestination = new AsyncLocalStorage();
   const baseStore = profileStore;
   const workflowSnapshot=(key,input)=>baseStore.snapshotWorkflow?baseStore.snapshotWorkflow(key,input):baseStore.snapshot(key);
   const poolRuntimeId=randomUUID();
@@ -486,20 +507,12 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
       reportModel={id:selected.model.id,configurationSignature:selected.configurationSignature};
     }
     const onActivity=()=>{options.onActivity?.();task?.progress?.();};
-    const result=await aiModels.request(key,{...options,onActivity,organizationImport:task?.task_type==='/api/profile/organization/extract'&&importPayload(task.task_type,task.input),...(choice?{id:choice.id,configurationSignature:choice.signature}:snapshot?{id:snapshot.id}:reportModel??{}),signal:taskContext.getStore()?.signal?AbortSignal.any([options.signal,taskContext.getStore().signal].filter(Boolean)):options.signal,feature:choice?'organization':modelFeature(options.stage),...(analysisMaterials.getStore()?.model??{}),materialsScope:analysisMaterials.getStore()?.scope,taskId:task?.task_id??null,requireCapability:'structured'});
+    const result=await aiModels.request(key,{...options,onActivity,organizationImport:task?.task_type==='/api/profile/organization/extract'&&importPayload(task.task_type,task.input),...(choice?{id:choice.id,configurationSignature:choice.signature}:snapshot?{id:snapshot.id}:reportModel??{}),signal:taskContext.getStore()?.signal?AbortSignal.any([options.signal,taskContext.getStore().signal].filter(Boolean)):options.signal,feature:choice?'organization':modelFeature(options.stage),...(analysisMaterials.getStore()?.model??{}),...(transferDestination.getStore()?{configurationSignature:transferDestination.getStore()}:{}),materialsScope:analysisMaterials.getStore()?.scope,taskId:task?.task_id??null,requireCapability:'structured'});
     task?.progress?.();
     if(snapshot&&(await aiModels.describe(key,'analysis',snapshot.id)).configurationSignature!==snapshot.signature)throw Error('ai_configuration_changed');return result;
   };
   const agentModel=createAIModelAgent(aiModels);
-  const docProvider=agentOptions.model??createAgentProvider({getProvider:semanticOptions.getProvider??(async()=>semanticOptions.provider??aiProviderConfig(configurationEnv)),fetchImpl:semanticOptions.fetchImpl,...agentOptions.providerOptions});
-  const assistantDocs=createAssistantDocuments({store:baseStore,request:async(key,messages,configurationSignature,signal)=>{
-    if(modelExecution){
-      if(!configurationSignature)throw Error('ai_configuration_changed');
-      return aiModels.request(key,{feature:'assistant',configurationSignature,messages,signal});
-    }
-    if(!agentOptions.model&&(!configurationStatus||!(await configurationStatus()).configured))throw Error('agent_not_configured');
-    return docProvider({key,input:messages,tools:[],signal:AbortSignal.any([signal,AbortSignal.timeout(120000)].filter(Boolean))});
-  }});
+  const assistantDocs=assistantDocumentArchive(baseStore);
   // Main-process-only connection for user-reviewed resume organization. Pilot
   // screening keeps its own authority, catalog, transport and default-deny rules.
   if (desktopResumeImport && (!desktopProfileKey || !requestGuard || !configurationStatus || typeof desktopResumeImport.getProvider !== 'function')) throw Error('desktop_resume_import_invalid');
@@ -509,37 +522,48 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
     planScreening:(key,input,metadata)=>jobScreening.plan(key,input,metadata)});
   if(governance && screeningOptions.execute)throw Error('governance_execute_override_denied');
   const sourceInspector = createSourceInspector({ store: baseStore, ...publicSourceOptions });
-  const sourceDiscovery = createSourceDiscovery({ store: baseStore, now, log: logEvent, ...discoverySourceOptions });
-  const bossSessions=opportunityDiscoveryOptions.bossService??bossSourceOptions.service??createBossSessionService({...bossSourceOptions,driver:bossSourceOptions.driver??createBossNormalBrowserDriver({directory:bossSourceOptions.browserDirectory,logEvent,minimumReaderVersion:2}),now});
-  const platformSessions=Object.fromEntries(Object.keys(JOB_PLATFORMS).map(id=>[id,opportunityDiscoveryOptions.platformServices?.[id]??jobPlatformOptions[id]?.service??createBossSessionService({...jobPlatformOptions[id],driver:jobPlatformOptions[id]?.driver??createJobPlatformBrowser(id),now})]));
-  const allPlatformSessions={boss:bossSessions,...platformSessions};
+  const sourceReads=createSourceReadGate();
+  const sourceDiscovery = createSourceDiscovery({ sourceReads,store: baseStore, now, log: logEvent, ...discoverySourceOptions });
+  const bossSessions=opportunityDiscoveryOptions.bossService??bossSourceOptions.service;
+  const platformSessions=opportunityDiscoveryOptions.platformServices??Object.fromEntries(Object.entries(jobPlatformOptions).filter(([,v])=>v.service).map(([id,v])=>[id,v.service]));
+  const allPlatformSessions={...(bossSessions?{boss:bossSessions}:{}),...platformSessions};
   const sourceCatalog=createSignedSourceCatalog({updateFile:configurationEnv.JOB_SOURCE_CATALOG_FILE,
     publicKeyFile:configurationEnv.JOB_SOURCE_CATALOG_PUBLIC_KEY_FILE,
     stateFile:baseStore.sourceCacheDirectory?join(baseStore.sourceCacheDirectory,'signed-catalog.json'):null});
-  const opportunityDiscovery = createOpportunityDiscovery({getProbeCooldown:value=>sourceDiscovery.probeCooldown(value),store:baseStore,now,logEvent,bossService:bossSessions,platformServices:platformSessions,sourceCatalog,...opportunityDiscoveryOptions});
+  const opportunityDiscovery = createOpportunityDiscovery({sourceReads,getProbeCooldown:value=>sourceDiscovery.probeCooldown(value),store:baseStore,now,logEvent,bossService:bossSessions,platformServices:platformSessions,sourceCatalog,...opportunityDiscoveryOptions});
   const aiJobSources=createAIJobSources({store:baseStore,inspector:sourceInspector,now});
   const sourceSearch=createRecruitmentSourceSearch({aiJobSources,models:modelExecution?aiModels:null,store:baseStore,sourceDiscovery,opportunityDiscovery,directorySearch:desktopProfileKey?createPublicDirectorySearch({licensedPublicBoards:opportunityDiscoveryOptions.licensedPublicBoards}):undefined,
     probeSample:(key,url,signal)=>sourceSerial(key,async()=>{
       signal.throwIfAborted();
-      const task=await tasksFor().read(key);
-      if(task&&['pending','running'].includes(task.status))throw Error('discovery_source_busy');
       return sourceDiscovery.probeCandidate(key,url,{signal});
-    }),...sourceSearchOptions});
+    }),...(typeof sourceSearchOptions==='function'?sourceSearchOptions(modelExecution?aiModels:null):sourceSearchOptions)});
   const sourceJobs=createSourceSearchJobs({search:sourceSearch.search.bind(sourceSearch),now});
   // Scheduled search uses public directory endpoints only; manual licences and model consent are not reused.
   const publicAutomationDirectory=workbenchOptions.automationDirectory??createPublicDirectorySearch({now});
-  const publicJobSearch=async(key,{query,recentDays,searchLimit},signal)=>{
-    const result=await publicAutomationDirectory({query,days:recentDays,limit:searchLimit,signal});
+  const publicJobSearch=async(key,{query,recentDays,searchLimit,cities},signal)=>{
+    const scope=cities?.length?{city:cities[0],role:query,omitNotices:true}:undefined;
+    const result=await publicAutomationDirectory({query,scope,days:recentDays,limit:searchLimit,signal});
     if(!result)throw Error('automation_public_query_unsupported');
     if(!result.sources.length&&result.directoryResponses===0)throw Error('automation_public_directory_unavailable');
-    const scan=await aiJobSources.search(key,{result,ordinary:[],days:recentDays,limit:searchLimit,signal,recordSummary:false,resolveTarget:workbenchOptions.resolveAutomationTarget??resolveSourceTarget});
-    return {counts:{newJobs:scan.counts.new},added:scan.counts.new,updated:scan.counts.updated,duplicates:scan.counts.duplicate,checked:scan.verification.checked,active:scan.verification.jobWrites.active,searchLimit,recentDays,...(result.rateLimitedBoard?{status:'partial',rateLimitedBoard:result.rateLimitedBoard}:{})};
+    const scan=await aiJobSources.search(key,{result,ordinary:[],days:recentDays,scope,limit:searchLimit,
+      verifiedJobsOnly:!!scope,signal,recordSummary:false,resolveTarget:workbenchOptions.resolveAutomationTarget??resolveSourceTarget});
+    const jobs=scan.verifiedJobs;
+    const interrupted=!!result.rateLimitedBoard||!!result.directoryFailures||!!scan.counts.failed||scan.failures.some(f=>['timeout','rateLimited','unreadable','accessLimited','needsRendering','jobNotSaved'].includes(f.reason));
+    if(jobs&&!jobs.length&&interrupted)throw Error('automation_public_directory_unavailable');
+    return {counts:{newJobs:scan.counts.new},added:scan.counts.new,updated:scan.counts.updated,duplicates:scan.counts.duplicate,
+      checked:scan.verification.checked,active:scan.verification.jobWrites.active,searchLimit,recentDays,
+      ...(jobs?{jobs,query,city:scope.city,matched:jobs.length,incomplete:interrupted}:{}),
+      ...(result.rateLimitedBoard?{status:'partial',rateLimitedBoard:result.rateLimitedBoard}:{}),
+      ...(jobs&&(interrupted||jobs.length>0&&jobs.length<searchLimit)?{status:'partial'}:{})};
   };
-  const workbench=createWorkbenchService({store:baseStore,discovery:opportunityDiscovery,publicJobSearch,aiModels:modelExecution?aiModels:undefined,now,...workbenchOptions});
+  const startingCollection=new Set();
+  const workbench=createWorkbenchService({store:baseStore,discovery:opportunityDiscovery,publicJobSearch,
+    manualCollectionBusy:key=>startingCollection.has(key)||!!runners.get('collection')?.hasActiveWork(key),
+    aiModels:modelExecution?aiModels:undefined,now,...workbenchOptions});
   const suspendRuntime=()=>Promise.all([sourceJobs.suspend(),workbench.suspend(),aiModels.suspend(),globalMatching.suspend(),...Object.values(allPlatformSessions).map(service=>service.suspend())]);
   const resumeRuntime=async()=>{for(const service of Object.values(allPlatformSessions))service.resume();aiModels.resume();sourceJobs.resume();await workbench.resume();};
 
-  const jobAgent=createJobAgent({store:baseStore,isDocumentGenerating:assistantDocs.isGenerating,providerOptions:{getProvider:semanticOptions.getProvider??(async()=>semanticOptions.provider??aiProviderConfig(configurationEnv)),fetchImpl:semanticOptions.fetchImpl},...agentOptions,...(modelExecution?{model:agentModel}:{}),additionalTools:[...workbenchTools({store:baseStore,service:workbench,now}),...(agentOptions.additionalTools??[])]});
+  const jobAgent=createJobAgent({store:baseStore,confirmTransfers:!!modelExecution,providerOptions:{getProvider:semanticOptions.getProvider??(async()=>semanticOptions.provider??aiProviderConfig(configurationEnv)),fetchImpl:semanticOptions.fetchImpl},...agentOptions,...(modelExecution?{model:agentModel}:{}),additionalTools:[...workbenchTools({store:baseStore,service:workbench,now}),...(agentOptions.additionalTools??[])]});
   const jobWorkspace = createJobWorkspace(baseStore, () => workspaceContext.getStore());
   profileStore = jobWorkspace.store;
   const execute = createSemanticExecutor({ ...semanticOptions,getSignal:()=>taskContext.getStore()?.signal??analysisMaterials.getStore()?.signal,
@@ -566,9 +590,9 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
   analyzeCandidate ??= createStageBAnalyzer(execute);
   analyzeProfileCandidate ??= createStageBV2Analyzer(execute);
   const reviewJobRisk=createJobAIRiskReview({execute:(options,model)=>riskModelContext.run(model,()=>{taskContext.getStore()?.reportStage?.('risk');return execute(options);}),now,resolveModel:async key=>{
-    if(modelExecution){const info=await aiModels.describe(key,'analysis');return{configured:true,authorized:info.authorized,signature:info.configurationSignature,...info.model};}
+    if(modelExecution){const info=await aiModels.describe(key,'analysis');return{configured:true,signature:info.configurationSignature,...info.model};}
     const provider=semanticOptions.getProvider?await semanticOptions.getProvider('JOB_RISK_REVIEW'):semanticOptions.provider??aiProviderConfig(configurationEnv);
-    return{configured:!!provider?.model,authorized:true,id:'legacy',name:provider?.model??'',version:1,signature:jdHash(JSON.stringify([provider?.endpoint,provider?.model,provider?.protocol]))};
+    return{configured:!!provider?.model,id:'legacy',name:provider?.model??'',version:1,signature:jdHash(JSON.stringify([provider?.endpoint,provider?.model,provider?.protocol]))};
   },...riskReviewOptions});
   generateResumeVariant ??= createResumeVariantGenerator(execute);
   const resumeExecute = desktopResumeImport && createSemanticExecutor({...desktopResumeImport,getSignal:()=>taskContext.getStore()?.signal,...(modelExecution?{requestModel:modelRequest}:{}),log:logEvent});
@@ -585,7 +609,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
     const code = result.error, status = result.failure?.httpStatus;
     const error = ['provider_not_configured','credential_unavailable'].includes(code) ? 'resume_ai_configuration_required' :
       code === 'provider_auth' || code === 'ai_auth_failed' || [401,403].includes(status) ? 'resume_ai_auth_failed' :
-      ['ai_rate_limited','ai_balance_insufficient','ai_capability_required','ai_configuration_changed','ai_authorization_required','ai_cancelled'].includes(code) ? code :
+      ['ai_rate_limited','ai_balance_insufficient','ai_capability_required','ai_configuration_changed','ai_cancelled'].includes(code) ? code :
       code === 'ai_key_required' ? 'resume_ai_configuration_required' :
       code === 'ai_network_failed' ? 'resume_ai_network_failed' :
       code === 'ai_timeout' ? 'resume_ai_timeout' :
@@ -612,14 +636,14 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
   const sourceSerial=(key,work)=>{const next=(sourceChanges.get(key)??Promise.resolve()).then(work);sourceChanges.set(key,next.catch(()=>{}));return next;};
   const changeSource=(key,id,work)=>sourceSerial(key,async()=>{
     const related=(await opportunityDiscovery.listSources(key)).find(s=>s.id===id||s.registrationId===id),ids=new Set([id,related?.id,related?.registrationId].filter(Boolean));
-    let task=await tasksFor().read(key);
+    let task=await tasksFor('collection').read(key);
     if(task&&['pending','running'].includes(task.status)){
       if(![OPPORTUNITY_DISCOVERY_ACTION,DISCOVERY_ACTION].includes(task.task_type)||!ids.has(task.input?.sourceId))throw Error('discovery_source_busy');
       (task.task_type===OPPORTUNITY_DISCOVERY_ACTION?opportunityDiscovery:sourceDiscovery).requestStop(key,task.task_id,task.input.sourceId);
       const taskId=task.task_id,deadline=Date.now()+10000;
-      do{await new Promise(resolve=>setTimeout(resolve,25));task=await tasksFor().read(key);if(task?.task_id!==taskId)throw Error('discovery_task_changed');if(Date.now()>=deadline&&['pending','running'].includes(task.status))throw Error('discovery_stop_pending');}while(['pending','running'].includes(task.status));
+      do{await new Promise(resolve=>setTimeout(resolve,25));task=await tasksFor('collection').read(key);if(task?.task_id!==taskId)throw Error('discovery_task_changed');if(Date.now()>=deadline&&['pending','running'].includes(task.status))throw Error('discovery_stop_pending');}while(['pending','running'].includes(task.status));
     }
-    const latest=await tasksFor().read(key);if(latest&&['pending','running'].includes(latest.status))throw Error('discovery_source_busy');
+    const latest=await tasksFor('collection').read(key);if(latest&&['pending','running'].includes(latest.status))throw Error('discovery_source_busy');
     return work();
   });
   // Public discovery and user-reviewed Desktop imports are separate from Pilot screening.
@@ -630,16 +654,21 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
     observeInterruptedTask(task){if(![OPPORTUNITY_DISCOVERY_ACTION,DISCOVERY_ACTION].includes(task.task_type)&&!desktopResumeAction(task.task_type))return governance?.observeInterruptedTask(task);},
     taskFailed(task){if(desktopResumeAction(task.task_type))return;if(![OPPORTUNITY_DISCOVERY_ACTION,DISCOVERY_ACTION].includes(task.task_type))return governance?.taskFailed(task);freeDiscoveryTasks.get(task.task_id)?.abort();}
   };
-  const tasksFor = () => {
+  const tasksFor = (scope='profile') => {
     const id = workspaceContext.getStore() ?? "";
-    if (runners.has(id)) return runners.get(id);
-    const runner = createTaskRunner({ store: profileStore, log: logEvent, timeoutMs: taskTimeoutMs,
+    const runnerKey=id?'job:'+id:scope;
+    if (runners.has(runnerKey)) return runners.get(runnerKey);
+    const store=id?profileStore:{
+      readTask:key=>baseStore.readTask(key,scope),
+      saveTask:(...args)=>baseStore.saveTask(...args),
+    };
+    const runner = createTaskRunner({ store, log: logEvent, timeoutMs: taskTimeoutMs,
     timeoutForTask:task=>task.task_type===OPPORTUNITY_DISCOVERY_ACTION&&isManualCatalogRequest(task.input)?
       Math.max(taskTimeoutMs,(opportunityDiscoveryOptions.catalogBudget??CATALOG_COLLECTION_BUDGET).runMs+15000):taskTimeoutMs,
     allowedActions: new Set([...TASK_ACTIONS, ...(id ? [] : [DISCOVERY_ACTION,SCREEN_ACTION,OPPORTUNITY_DISCOVERY_ACTION])]),
     jobWorkspaceId: id || null,
     governanceLifecycle:taskGovernance,
-    invalidate: claimProfileOperation,
+    invalidate:key=>claimProfileOperation(key,id?'profile':scope),
     execute: (key, task,{signal,reportStage,progress}) => taskContext.run({...task,signal,reportStage,progress}, async () => {
       const request = Readable.from([JSON.stringify(task.input)]);
       request.method = "POST"; request.url = task.task_type;
@@ -654,8 +683,42 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
       if (!body) throw new Error("task_response_missing");
       return { status, body };
     }) });
-    runners.set(id, runner); return runner;
+    runners.set(runnerKey, runner); return runner;
   };
+  // Both callers use sourceSerial. Reserve the gap between admission and
+  // persistence so that scheduled runs cannot take a manual request's slot.
+  async function startCollectionTask(key,action,input){
+    if(workbench.isUpdatingPool(key))throw Error('task_in_progress');
+    startingCollection.add(key);
+    try{return await tasksFor('collection').start(key,action,input);}
+    finally{startingCollection.delete(key);}
+  }
+
+  // Reconcile all profile lanes, even if the user never visits the old page.
+  // Store only the most recent profile here; each runner serializes its reads.
+  let recovery;
+  function recoverProfileTasks(key){
+    if(recovery?.key===key)return recovery.ready;
+    const ready=workspaceContext.run(null,async()=>{
+      const last=await baseStore.readTask(key);
+      if(['pending','running'].includes(last?.status))
+        await Promise.all(taskScopes.map(scope=>tasksFor(scope).read(key)));
+    });
+    recovery={key,ready};
+    ready.catch(()=>{if(recovery?.ready===ready)recovery=undefined;});
+    return ready;
+  }
+  async function readScopedTask(key,id,scope){
+    if(!workspaceContext.getStore())await recoverProfileTasks(key);
+    if(scope!==undefined&&!taskScopes.includes(scope))throw Error('invalid_task_action');
+    if(!workspaceContext.getStore()&&!scope){
+      const record=await baseStore.readTask(key,undefined,id);
+      if(!record)return null;
+      scope=taskScope(record.task_type);
+    }
+    const task=await tasksFor(scope).read(key);
+    return id===undefined||task?.task_id===id?task:null;
+  }
   const handleRequest = async (request, response) => {
     if (configurationStatus && !request[acceptedTask] && request.method === 'POST' &&
         (TASK_ACTIONS.has(request.url) ||
@@ -727,8 +790,8 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
             const url=new URL(request.url,'http://localhost'),path=url.pathname;let result;
             if(request.method==='GET'&&path==='/api/profile/workbench')result=await workbench.view(key,url.searchParams.has('page')?url.searchParams:null);
             else if(request.method==='GET'&&path==='/api/profile/workbench/notifications'){
-              const current=opportunityDiscovery.progress(key);
-              const pool=current?.runId?current:(await baseStore.readDiscoveryPreferences(key)).lastResult;
+              let pool=poolNotification(opportunityDiscovery.progress(key));
+              if(!pool)pool=await baseStore.readPoolNotification(key);
               const settings=await baseStore.readNotificationSettings(key);
               const checkedAt=now();
               const [status,calendar,replies,inView,disposition]=await Promise.all([
@@ -738,11 +801,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
                 baseStore.readNotificationInView(key),
                 baseStore.readNotificationDisposition(key)
               ]);
-              result={...status,settings,calendar,replies,inView,disposition,sourceSearches:sourceJobs.notifications(key),motionObservedAt:checkedAt,motionReadAt:now(),pool:pool?.runId?{
-                runId:pool.runId,requestedSourceId:pool.requestedSourceId,startedAt:pool.startedAt,finishedAt:pool.finishedAt,
-                status:pool.status,source:pool.source,completedSources:pool.completedSources,totalSources:pool.totalSources,
-                added:Array.isArray(pool.imported)?pool.imported.length:pool.added??pool.changeCounts?.imported,updated:Array.isArray(pool.updated)?pool.updated.length:pool.updated??pool.changeCounts?.updated,failed:Array.isArray(pool.failedSources)?pool.failedSources.length:undefined
-              }:null};
+              result={...status,settings,calendar,replies,inView,disposition,sourceSearches:sourceJobs.notifications(key),motionObservedAt:checkedAt,motionReadAt:now(),pool};
             }
             else if(request.method==='GET'&&path==='/api/profile/workbench/history')result=await workbench.historyPage(key,url.searchParams);
             else if(request.method==='GET'&&path==='/api/profile/workbench/summary-page')result=await workbench.summaryPage(key,url.searchParams.get('run'),Number(url.searchParams.get('page')));
@@ -764,11 +823,14 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
               else if(path==='/api/profile/workbench/mail/paste')result=await workbench.pasteMail(key,input);
               else if(path==='/api/profile/workbench/mail/body')result=await workbench.refreshMailBody(key,input);
               else if(path==='/api/profile/workbench/mail-stop')result=workbench.stopMail(key,input.accountId);
-              else if(path==='/api/profile/workbench/run'&&input.confirmed===true)result=await workbench.startTask(key,input.id,{localOnly:input.localOnly===true});
-              else if(path==='/api/profile/workbench/stop')result=workbench.stopTask(key);
-              else if(path==='/api/profile/workbench/preview'&&WORK_SCHEMAS[input.action]){validateToolArgs(input.args,workbenchFormSchema(input.action,input.args));const p=workbench.prepare(await workflowSnapshot(key,input.args),input.action,input.args,now());result={preview:p.preview,revision:p.input.expectedRevision};}
+              else if(path==='/api/profile/workbench/run'&&input.confirmed===true)result=await workbench.startTask(key,input.id,{localOnly:input.localOnly===true,confirmedRevision:input.confirmedRevision,confirmedDestination:input.confirmedDestination});
+              else if(path==='/api/profile/workbench/stop')result=workbench.stopTask(key,input.runId);
+              else if(path==='/api/profile/workbench/preview'&&WORK_SCHEMAS[input.action]){validateToolArgs(input.args,workbenchFormSchema(input.action,input.args));const p=workbench.prepare(await workflowSnapshot(key,input.args),input.action,input.args,now());
+                if(input.targetVersion!==undefined&&input.targetVersion!==p.input.targetVersion)throw Error('assistant_revision_conflict');
+                result={preview:p.preview,revision:p.input.expectedRevision,scheduleConfirmation:p.input.scheduleConfirmation};}
               else if(path==='/api/profile/workbench/action'&&input.confirmed===true&&WORK_SCHEMAS[input.action]){
-                validateToolArgs(input.args,workbenchFormSchema(input.action,input.args));const state=await workflowSnapshot(key,input.args),prepared=workbench.prepare(state,input.action,input.args,now());if(prepared.input.expectedRevision!==input.expectedRevision)throw Error('assistant_revision_conflict');result=await workbench.action(key,prepared.input);
+                validateToolArgs(input.args,workbenchFormSchema(input.action,input.args));const state=await workflowSnapshot(key,input.args),prepared=workbench.prepare(state,input.action,input.args,now());if(prepared.input.scheduleConfirmation!==input.scheduleConfirmation)throw Error('ai_configuration_changed');if(prepared.input.expectedRevision!==input.expectedRevision&&(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(state.assistantData?.revision??0)))throw Error('assistant_revision_conflict');
+                result=await workbench.action(key,{...prepared.input,expectedRevision:input.expectedRevision});
               }else throw Error('assistant_invalid_input');
             }else{sendJson(response,404,{error:'not_found'});return;}
             sendJson(response,200,result);
@@ -782,13 +844,9 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
             else if(path.startsWith('/api/profile/agent/documents')){
               if(workspaceContext.getStore())throw Error('document_scope');
               if(request.method==='GET'&&path==='/api/profile/agent/documents')body=url.searchParams.has('id')?await assistantDocs.get(key,url.searchParams.get('id')):await assistantDocs.list(key);
-              else if(request.method==='POST'&&path==='/api/profile/agent/documents/edit')body=await assistantDocs.edit(key,await readJson(request));
-              else if(request.method==='POST'&&path==='/api/profile/agent/documents/generate'){
-                if(!beta.allowPaid(request.headers.cookie)){sendJson(response,429,{error:'请求过于频繁，请稍后再试。'});return;}
-                const controller=new AbortController();const abort=()=>controller.abort();response.once('close',abort);
-                try{body=await assistantDocs.generate(key,await readJson(request),controller.signal,progressReporter(request,response,'accepted'))}finally{response.off('close',abort)}
-              }else{sendJson(response,404,{error:'not_found'});return;}
+              else {sendJson(response,403,{error:'我可以在聊天里起草文字，但没有权限生成、编辑或导出文件。'});return;}
             }
+            else if(request.method==='POST'&&path==='/api/profile/agent/history-plan')body=await jobAgent.plan(key,await readJson(request));
             else if(request.method==='POST'&&path==='/api/profile/agent/session')body=await jobAgent.create(key,await readJson(request));
             else if(request.method==='GET'&&path==='/api/profile/agent/context'){
               // Only the authenticated, separately seeded desktop practice origin may use GET.
@@ -800,6 +858,9 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
             else if(request.method==='POST'&&path==='/api/profile/agent/context')body=await jobAgent.resolveContext(key,await readJson(request));
             else if(request.method==='POST'&&path==='/api/profile/agent/session/manage')body=await jobAgent.manage(key,await readJson(request));
             else if(request.method==='POST'&&path==='/api/profile/agent/session/reorder')body=await jobAgent.reorder(key,await readJson(request));
+            else if(request.method==='POST'&&path==='/api/profile/agent/guide'){
+              body=await jobAgent.send(key,await readJson(request),{navigationOnly:true});sendJson(response,202,body);return;
+            }
             else if(request.method==='POST'&&path==='/api/profile/agent/experience-review'){
               body=await jobAgent.send(key,await readJson(request),{localReview:true});sendJson(response,202,body);return;
             }
@@ -808,11 +869,13 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
               if(!beta.allowPaid(request.headers.cookie)){sendJson(response,429,{error:'请求过于频繁，请稍后再试。'});return;}
               body=await jobAgent.send(key,await readJson(request));sendJson(response,202,body);return;
             }
-            else if(request.method==='POST'&&path==='/api/profile/agent/decision')body=await jobAgent.decide(key,await readJson(request));
+            else if(request.method==='POST'&&path==='/api/profile/agent/transfer')body=jobAgent.transfer(key,await readJson(request));
+            else if(request.method==='POST'&&path==='/api/profile/agent/schedule-decision')body=await jobAgent.scheduleDecision(key,await readJson(request));
+            else if(path==='/api/profile/agent/decision'){sendJson(response,403,{error:'旧请求不能再确认。我可以帮你核对资料，但没有权限修改记录。请到相应页面手动操作。'});return;}
             else if(request.method==='POST'&&path==='/api/profile/agent/stop'){const input=await readJson(request);if(!input||Array.isArray(input)||typeof input!=='object')throw Error('agent_invalid_arguments');const fields=Object.keys(input);if(fields.length&&(fields.length!==2||typeof input.runId!=='string'||typeof input.sessionId!=='string'))throw Error('agent_invalid_arguments');body=jobAgent.stop(key,fields.length?input:null);}
             else {sendJson(response,404,{error:'not_found'});return;}
             sendJson(response,200,body);
-          }catch(error){sendJson(response,['agent_busy','document_conflict'].includes(error.message)?409:400,{error:documentErrors[error.message]??AGENT_ERRORS[error.message]??({ai_model_missing:'请在 AI 配置选择求职助理使用的模型。',ai_model_required:'请在 AI 配置选择求职助理使用的模型。',ai_configuration_changed:'模型已改变，请重新确认生成。',ai_authorization_required:'请重新授权当前模型。',ai_busy:'已有模型请求正在处理，请稍后重试。',ai_network_failed:'无法连接服务商，请检查网络后重试。',ai_provider_failed:'模型请求未完成，请核对模型上下文容量或连接后重试。',ai_rate_limited:'服务商限流，请稍后重试。',ai_balance_insufficient:'服务商余额不足。',ai_auth_failed:'服务商拒绝授权，请检查 AI 配置。'}[error.message])??'求职助理操作未完成，请刷新后重试。'});}
+          }catch(error){sendJson(response,['agent_busy','document_conflict'].includes(error.message)?409:400,{error:documentErrors[error.message]??AGENT_ERRORS[error.message]??({ai_model_missing:'请在 AI 配置选择求职助理使用的模型。',ai_model_required:'请在 AI 配置选择求职助理使用的模型。',ai_configuration_changed:'模型已改变，请重新确认生成。',ai_busy:'已有模型请求正在处理，请稍后重试。',ai_network_failed:'无法连接服务商，请检查网络后重试。',ai_provider_failed:'模型请求未完成，请核对模型上下文容量或连接后重试。',ai_rate_limited:'服务商限流，请稍后重试。',ai_balance_insufficient:'服务商余额不足。',ai_auth_failed:'服务商拒绝授权，请检查 AI 配置。'}[error.message])??'求职助理操作未完成，请刷新后重试。'});}
           return;
         }
         if(request.url?.startsWith('/api/profile/opportunity-discovery')) {
@@ -821,7 +884,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
             const path=new URL(request.url,'http://localhost').pathname;
             if(path.startsWith('/api/profile/opportunity-discovery/platforms/')){
               const match=/^\/api\/profile\/opportunity-discovery\/platforms\/(boss|zhilian|51job|liepin)(\/login|\/finish|\/cancel)?$/.exec(path);if(!match)throw Error('invalid_discovery_source');
-              const platform=match[1],action=match[2]??'',platformSession=allPlatformSessions[platform];
+              const platform=match[1],action=match[2]??'',platformSession=allPlatformSessions[platform];if(!platformSession||!opportunityDiscoveryOptions.sources?.some(s=>s.platform===platform||s.id===platform))throw Error('invalid_discovery_source');
               if(action===''&&request.method==='GET')sendJson(response,200,{connection:await platformSession.status(key)});
               else if(action==='/login'&&request.method==='POST'){
                 const input=await readJson(request);if(!input||Object.keys(input).length)throw Error('invalid_discovery_preferences');
@@ -842,7 +905,10 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
                 poolRuntimeId,poolProgress:opportunityDiscovery.progress(key)});
             }
             else if(path==='/api/profile/opportunity-discovery/preferences'&&['POST','PATCH'].includes(request.method))sendJson(response,200,{state:await baseStore.saveDiscoveryPreferences(key,await readJson(request),{limitOnly:request.method==='PATCH'})});
-            else if(path==='/api/profile/opportunity-discovery/sources'&&request.method==='GET')sendJson(response,200,{sources:await opportunityDiscovery.listSources(key)});
+            else if(path==='/api/profile/opportunity-discovery/sources'&&request.method==='GET'){
+              const state=await baseStore.readDiscoveryPreferences(key),sources=await opportunityDiscovery.listSources(key,state),failureRuns=state.failureRuns??[];
+              sendJson(response,200,{sources,...(failureRuns.length?{failureRuns:failureRuns.map(run=>({...run,failures:run.failures.map(row=>({...row,reason:sourceFailureLabel(row.code,row.id)}))}))}:{})});
+            }
             else if(path==='/api/profile/opportunity-discovery/progress'&&request.method==='GET')sendJson(response,200,{progress:opportunityDiscovery.progress(key)});
             else if(path==='/api/profile/opportunity-discovery/stop'&&request.method==='POST'){
               const input=await readJson(request);if(!input||!['runId','control,runId'].includes(Object.keys(input).sort().join())||typeof input.runId!=='string'||input.control!==undefined&&!['pointer','keyboard'].includes(input.control))throw Error('invalid_discovery_preferences');
@@ -854,8 +920,9 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
             }
             else if(path===OPPORTUNITY_DISCOVERY_ACTION&&request.method==='POST') {
               const input=await readJson(request);
-              if(!input||Object.keys(input).some(field=>!['force','sourceId','trigger','scope','restart'].includes(field))||input.force!==undefined&&typeof input.force!=='boolean'||input.sourceId!==undefined&&typeof input.sourceId!=='string'||input.trigger!==undefined&&!['manual','automatic'].includes(input.trigger)||
+              if(!input||Object.keys(input).some(field=>!['force','sourceId','trigger','scope','restart','failureRunId'].includes(field))||input.force!==undefined&&typeof input.force!=='boolean'||input.sourceId!==undefined&&typeof input.sourceId!=='string'||input.trigger!==undefined&&!['manual','automatic'].includes(input.trigger)||
                  input.scope!==undefined&&(input.scope!=='failed'||input.sourceId!==undefined||(input.trigger??'manual')!=='manual')||
+                 input.failureRunId!==undefined&&(input.scope!=='failed'||typeof input.failureRunId!=='string'||!/^[a-f0-9-]{36}$/i.test(input.failureRunId))||
                  input.restart!==undefined&&(input.restart!==true||!isManualCatalogRequest(input)))throw Error('invalid_discovery_preferences');
               if(request[acceptedTask]){
                 const task=taskContext.getStore();
@@ -864,7 +931,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
               }
               else {
                 if(!(await baseStore.readDiscoveryPreferences(key)).preferences.enabled)throw Error('discovery_subscription_disabled');
-                sendJson(response,202,{task:await sourceSerial(key,async()=>{if(input.sourceId)await opportunityDiscovery.requireSource(key,input.sourceId);return tasksFor().start(key,OPPORTUNITY_DISCOVERY_ACTION,input);})});
+                sendJson(response,202,{task:await sourceSerial(key,async()=>{if(input.sourceId)await opportunityDiscovery.requireSource(key,input.sourceId);return startCollectionTask(key,OPPORTUNITY_DISCOVERY_ACTION,input);})});
               }
             } else sendJson(response,404,{error:'not_found'});
           } catch(error){sendJson(response,['task_in_progress','source_session_busy'].includes(error.message)?409:400,{error:BOSS_MESSAGES[error.message]?error.message:/^(invalid_discovery_|discovery_|source_policy_restricted$|task_in_progress$)/.test(error.message)?error.message:'discovery_unavailable'});}
@@ -904,12 +971,20 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
             if (workspaceContext.getStore()) throw new Error('invalid_discovery_source');
             const parts = new URL(request.url, 'http://localhost').pathname.slice('/api/profile/job-discovery'.length).split('/').filter(Boolean);
             let body;
-            if (request.method === 'GET' && parts.join('/') === 'sources') body = { sources: await baseStore.readDiscoverySources(key,{includeRemoved:true}), adapters: sourceDiscovery.registry.discoveryList(), pendingAdapters: sourceDiscovery.pendingAdapters };
+            if (request.method === 'GET' && parts.join('/') === 'sources') body = { sources: (await baseStore.readDiscoverySources(key,{includeRemoved:true})).filter(row=>!retiredPlatform(row.sourceUrl)), adapters: sourceDiscovery.registry.discoveryList(), pendingAdapters: sourceDiscovery.pendingAdapters };
             else if(request.method==='POST'&&parts.join('/')==='stop'){
               const input=await readJson(request);if(!input||Object.keys(input).sort().join()!=='sourceId,taskId'||typeof input.sourceId!=='string'||typeof input.taskId!=='string')throw Error('invalid_discovery_source');
-              const task=await tasksFor().read(key);
+              const task=await tasksFor('collection').read(key);
               if(!task||task.task_id!==input.taskId||task.input?.sourceId!==input.sourceId||![OPPORTUNITY_DISCOVERY_ACTION,DISCOVERY_ACTION].includes(task.task_type))throw Error('discovery_task_changed');
               body=['pending','running'].includes(task.status)?(task.task_type===OPPORTUNITY_DISCOVERY_ACTION?opportunityDiscovery:sourceDiscovery).requestStop(key,input.taskId,input.sourceId):{status:'settled',taskId:task.task_id};
+            }
+            else if(parts.join('/')==='source-seen'&&request.method==='POST'){
+              const {id}=await readJson(request);
+              if(typeof id!=='string'||! /^(?:[a-f0-9-]{36}|ai-source-[a-f0-9]{32})$/.test(id))throw Error('invalid_discovery_source');
+              const seen=rows=>rows.map(r=>r.id===id&&r.isNew?{...r,isNew:false}:r);
+              if(id.startsWith('ai-'))await baseStore.editAIJobSources(key,state=>({...state,sources:seen(state.sources)}));
+              else await baseStore.editDiscoverySources(key,seen);
+              body={ok:true};
             }
             else if(parts.join('/')==='ai-sources'&&request.method==='GET')body=await aiJobSources.read(key);
             else if(parts.join('/')==='ai-sources/latest-update'&&request.method==='GET')body=await aiJobSources.latestUpdate(key);
@@ -943,8 +1018,6 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
               response.once('close',cancel);
               try{body=await sourceSerial(key,async()=>{
                 control.signal.throwIfAborted();
-                const activeTask=await tasksFor().read(key);
-                if(activeTask&&['pending','running'].includes(activeTask.status))throw Error('discovery_source_busy');
                 return sourceDiscovery.probe(key,input,{signal:control.signal,target:(...args)=>opportunityDiscovery.probeTarget(...args)});
               });}finally{response.off('close',cancel);}
             }
@@ -958,7 +1031,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
             else if (parts.length === 3 && parts[0] === 'sources' && parts[2] === 'run' && request.method === 'POST') {
               const input = await readJson(request);
               if (!input || Object.keys(input).length) throw new Error('invalid_discovery_source');
-              body = { task: await sourceSerial(key,async()=>{await sourceDiscovery.requireRunnable(key,{sourceId:parts[1]});return tasksFor().start(key,DISCOVERY_ACTION,{sourceId:parts[1]});}) };
+              body = { task: await sourceSerial(key,async()=>{await sourceDiscovery.requireRunnable(key,{sourceId:parts[1]});return startCollectionTask(key,DISCOVERY_ACTION,{sourceId:parts[1]});}) };
               sendJson(response, 202, body); return;
             } else if (request.method === 'POST' && request.url === DISCOVERY_ACTION && request[acceptedTask]) {
               const task=taskContext.getStore();
@@ -1078,7 +1151,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
           }
           if (request.method === "POST" && request.url === "/api/profile/roles/explore") {
             const options = await readJson(request), current = await baseStore.read(key);
-            const snapshot = explorationSnapshot(current), isCurrent = claimProfileOperation(key);
+            const snapshot = explorationSnapshot(current), isCurrent = claimProfileOperation(key,'exploration');
             const result = await exploreRoles(current, options);
             if (!isCurrent()) { sendJson(response, 409, { error: "superseded_request" }); return; }
             if (!result.ok) { sendJson(response, 502, { error: "exploration_unavailable", attempts: result.attempts }); return; }
@@ -1124,7 +1197,9 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
           sendJson(response, 200, { workspace: item }); return;
         }
         if(request.url==='/api/profile/tasks/cancel'&&request.method==='POST'){
-          try{const input=await readJson(request),task=await tasksFor().read(key);if(!['/api/profile/organization/extract','/api/profile/analyze'].includes(task?.task_type))throw Error('task_cancel_not_available');sendJson(response,200,{task:await tasksFor().stop(key,input.taskId)});}catch(e){sendJson(response,409,{error:/^task_/.test(e.message)?e.message:'task_stop_failed'});}return;
+          try{const input=await readJson(request),task=await readScopedTask(key,input.taskId);
+            if(!['/api/profile/organization/extract','/api/profile/analyze'].includes(task?.task_type))throw Error('task_cancel_not_available');
+            sendJson(response,200,{task:await tasksFor(taskScope(task.task_type)).stop(key,input.taskId)});}catch(e){sendJson(response,409,{error:/^task_/.test(e.message)?e.message:'task_stop_failed'});}return;
         }
         if(request.method==='POST' && request.url==='/api/profile/analysis-material-availability'){
           if(!desktopProfileKey || !modelExecution){sendJson(response,200,{available:false});return;}
@@ -1184,10 +1259,12 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
           finally{response.off('close',close);}
           return;
         }
+        if(request.method==='GET'&&request.url.split('?')[0]==='/api/profile/tasks'){
+          const params=new URL(request.url,'http://localhost').searchParams;
+          const task=await readScopedTask(key,params.get('id')??undefined,params.get('scope')??undefined);
+          sendJson(response,200,{task});return;
+        }
         if (request.url === "/api/profile/tasks") {
-          if (request.method === "GET") {
-            sendJson(response, 200, { task: await tasksFor().read(key) }); return;
-          }
           if (request.method !== "POST") { sendJson(response, 405, { error: "method_not_allowed" }); return; }
           const input = await readJson(request);
           if (governance && !desktopResumeAction(input?.action)) { sendJson(response,403,{error:'governance_capability_disabled'}); return; }
@@ -1213,7 +1290,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
             if(!input.input?.jd_text?.trim()||input.input.jd_text!==identity.confirmed_job_text){sendJson(response,409,{error:'workspace_jd_conflict'});return;}
             if(!jobSources(profile).length){sendJson(response,400,{error:'profile_has_no_active_evidence'});return;}
           }
-          const task = await tasksFor().start(key, input.action, input.input,
+          const task = await tasksFor(taskScope(input.action)).start(key, input.action, input.input,
             () => !!beta.allowPaid(request.headers.cookie));
           sendJson(response, 202, { task }); return;
         }
@@ -1251,7 +1328,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
                 const recovered=(await globalMatching.history(key)).find(r=>r.id===id);
                 record=recovered?scopeSummary(recovered,'match:'+id):null;
               }
-              sendJson(response,200,{record});}else if(url.searchParams.has('settings'))sendJson(response,200,{limit:await baseStore.readMatchingLimit(key)});else if(url.searchParams.has('progress')){const r=(await globalMatching.history(key)).find(r=>r.status==='running');sendJson(response,200,{running:r?{id:r.id,name:r.name,processed:r.roundReviewed??r.rows.length,total:r.roundSize??r.candidates.length,stage:r.stage,model:r.model.name}:null});}else sendJson(response,200,url.searchParams.has('candidates')?await globalMatching.candidatePage(key,url.searchParams.get('candidates'),Number(url.searchParams.get('page')??1)):id?await globalMatching.view(key,id,url.searchParams):{history:await globalMatching.publicHistory(key)});}
+              sendJson(response,200,{record});}else if(url.searchParams.has('settings'))sendJson(response,200,{limit:await baseStore.readMatchingLimit(key)});else if(url.searchParams.has('progress')){const r=(await globalMatching.history(key,{runningOnly:true})).find(r=>r.status==='running');sendJson(response,200,{running:r?{id:r.id,name:r.name,processed:r.roundReviewed??r.rows.length,total:r.roundSize??r.candidates.length,stage:r.stage,model:r.model.name}:null});}else sendJson(response,200,url.searchParams.has('candidates')?await globalMatching.candidatePage(key,url.searchParams.get('candidates'),Number(url.searchParams.get('page')??1)):id?await globalMatching.view(key,id,url.searchParams):{history:await globalMatching.publicHistory(key)});}
             else if(request.method==='POST'){
               const input=await readJson(request);let value;
               if(input.action==='preview'||input.action==='prepareRound'){
@@ -1290,9 +1367,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
               const input=await readJson(request);let result;
               if(input.action==='describeJobAnalysis')result=modelExecution?{modelExecution:true,description:await aiModels.describe(key,'analysis',undefined,input.materialsScope)}:{modelExecution:false};
               else if(input.action==='describe')result=await aiModels.describe(key,input.feature,input.id,input.materialsScope,input.target);
-              else if(input.action==='automationInfo')result=await aiModels.automationInfo(key,input.taskId);
-              else if(input.action==='authorizeAutomation')result=await aiModels.authorizeAutomation(key,input);
-              else if(input.action==='revokeAutomation')result=await aiModels.revokeAutomation(key,input.taskId);
+              else if(['automationInfo','authorizeAutomation','revokeAutomation'].includes(input.action))throw Error('ai_invalid_settings');
               else if(input.action==='organizationReadiness')result=modelExecution?{modelExecution:true,...await aiModels.organizationReadiness(key,input.id)}:{modelExecution:false};
               else if(['test','describeSelection','testSelection'].includes(input.action)){
                 const controller=new AbortController(),abort=()=>{if(!response.writableEnded)controller.abort();};response.once('close',abort);
@@ -1410,7 +1485,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
           if (input.validateOnly) { sendJson(response,200,{validated:true});return; }
         }
         if (desktopResumeAction(request.url) && input.source_reviewed !== true) { sendJson(response,400,{error:'confirmed_resume_required'});return; }
-        const isCurrentOperation = claimProfileOperation(key);
+        const isCurrentOperation = claimProfileOperation(key,taskScope(request.url));
         if(request.url==='/api/profile/organization/extract'){
           // An entry-specific choice is bound to the accepted task and its consent snapshot.
           if(input.organizationModel!==undefined&&(!request[acceptedTask]||!modelExecution)){sendJson(response,409,{error:'ai_configuration_changed'});return;}
@@ -1445,41 +1520,30 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
             context={...context,reviewMaterialFields:true,importCoverage:draft.mode==='import',isCurrent:()=>isCurrentOperation()&&!taskContext.getStore()?.signal?.aborted};
           }
           if(analysisOrigin)context={...context,reportAnswer:{evidenceId:analysisOrigin.evidenceId,originalAnswer:analysisOrigin.originalAnswer,question:reportQuestion},isCurrent:()=>isCurrentOperation()&&!taskContext.getStore()?.signal?.aborted};
-          const extracted=await (async()=>{try{const r=await extractOrganizationFacts(input.resume_text,context);if(r.ok){validateProfile(r.value);if(r.value.resumeText!==input.resume_text)throw Error('invalid_extraction');}return r;}catch{return {ok:false,error:'extraction_failed'};}})();
+          const extracted=await (async()=>{try{const r=await extractOrganizationFacts(input.resume_text,context);if(r.ok&&r.empty!==true){validateProfile(r.value);if(r.value.resumeText!==input.resume_text)throw Error('invalid_extraction');}return r;}catch{return {ok:false,error:'extraction_failed'};}})();
           if(!isCurrentOperation()){sendJson(response,409,{error:'superseded_request'});return;}
           if(!extracted.ok){
             const codes={ai_organization_context_exceeded:'ai_organization_context_exceeded',ai_provider_failed:'resume_ai_service_failed',ai_rate_limited:'ai_rate_limited',ai_balance_insufficient:'ai_balance_insufficient',ai_auth_failed:'resume_ai_auth_failed',ai_invalid_response:'resume_structure_invalid',ai_key_required:'resume_ai_configuration_required',ai_capability_required:'ai_capability_required',ai_network_failed:'resume_ai_network_failed',ai_timeout:'resume_ai_timeout'};
             const failure=extractionFailure(extracted);
             sendJson(response,502,{...failure,error:codes[extracted.error]??failure.error});return;
           }
+          if(extracted.empty===true){sendJson(response,200,{empty:true});return;}
           try{const proposal=await baseStore.saveOrganization(key,input.resume_text,extracted.value,current.revision,analysisOrigin,input.organizerDraft);sendJson(response,200,{proposal});}catch(e){sendJson(response,409,{error:/^profile_revision_conflict$|^organization_origin_/.test(e.message)?e.message:'organization_save_failed'});}return;
         }
-        if (request.url === "/api/profile/import") {
+        const importing = request.url === "/api/profile/import";
+        if (importing || request.url === "/api/profile/delete-resume" || request.url === "/api/profile/replace-resume") {
           const current = await profileStore.read(key);
-          if (current.resumeText || current.experiences.length) {
-            sendJson(response, 409, { error: "delete_or_export_existing_profile_first" }); return;
-          }
-          const extracted = await extractResumeSafely(input.resume_text);
-          if (!isCurrentOperation()) { sendJson(response, 409, { error: "superseded_request" }); return; }
-          if (!extracted.ok) {
-            sendJson(response, 502, extractionFailure(extracted)); return;
-          }
-          const profile = replaceResumeSource(current, input.resume_text, extracted.value);
-          try { await profileStore.save(key, profile, current.revision); }
-          catch (error) { sendJson(response, error.message === 'profile_revision_conflict' ? 409 : 503,
-            { error: error.message === 'profile_revision_conflict' ? error.message : 'resume_save_failed',
-              ...(error.message === 'profile_revision_conflict' ? {} : { pendingProfile: profile, expectedRevision: current.revision }) }); return; }
-          sendJson(response, 200, { profile }); return;
-        }
-        if (request.url === "/api/profile/delete-resume" || request.url === "/api/profile/replace-resume") {
-          const current = await profileStore.read(key);
-          if (current.revision !== input.expected_revision) {
+          if (importing) {
+            if (current.resumeText || current.experiences.length) {
+              sendJson(response, 409, { error: "delete_or_export_existing_profile_first" }); return;
+            }
+          } else if (current.revision !== input.expected_revision) {
             sendJson(response, 409, { error: "profile_revision_conflict" }); return;
           }
           let updated;
           if (request.url === "/api/profile/delete-resume") updated = removeResumeSource(current);
           else {
-            if (typeof input.resume_text !== "string" || !input.resume_text.trim()) {
+            if (!importing && (typeof input.resume_text !== "string" || !input.resume_text.trim())) {
               sendJson(response, 400, { error: "confirmed_resume_required" }); return;
             }
             const extracted = await extractResumeSafely(input.resume_text);
@@ -1494,6 +1558,9 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
             sendJson(response, error.message === 'profile_revision_conflict' ? 409 : 503,
               { error: error.message === 'profile_revision_conflict' ? error.message : 'resume_save_failed',
                 ...(error.message === 'profile_revision_conflict' ? {} : { pendingProfile: updated, expectedRevision: current.revision }) }); return; }
+          if (importing) {
+            sendJson(response, 200, { profile: updated }); return;
+          }
           const job = await getProfileJob(key, updated);
           sendJson(response, 200, { profile: updated, jobNeedsUpdate: !!job }); return;
         }
@@ -1689,84 +1756,69 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
           sendJson(response,409,{error:'analysis_history_scope_conflict'});return;
         }
         const supplementCandidate=queued=>reportingStage(taskContext.getStore()?.reportStage,'supplement',updating&&prior?continuedCandidate(analyzeProfileCandidate,job.session,queued.pendingEvidence[0]):analyzeProfileCandidate);
-        if (request.url === "/api/profile/answer") {
-          const profile = await profileStore.read(key);
-          if (job.session.committedAnalysis.stale ||
-              job.session.committedAnalysis.evidenceSnapshotId !== evidenceSnapshotId(profile)) {
-            sendJson(response, 409, { error: "analysis_uses_old_profile" }); return;
-          }
-          if (input.retry_pending && !job.session.pendingEvidence.length) {
-            sendJson(response, 400, { error: "no_pending_update" }); return;
-          }
-          const question = job.session.committedAnalysis.systemFollowUps.find((item) =>
-            item.id === input.follow_up_id);
-          if (!input.retry_pending && !question) {
-            sendJson(response, 400, { error: "unknown_follow_up" }); return;
-          }
-          const previousAnswer = question && job.session.userEvidence.find((item) => item.follow_up_id === question.id);
-          if (!input.retry_pending && input.choice === "unknown" && question.kind !== "minimum_duration" && !previousAnswer) {
-            if (job.session.committedAnalysis.answeredFollowUpIds.includes(question.id)) {
-              sendJson(response, 200, { workspace: buildWorkspaceModel(job.session) }); return;
-            }
-            const updatedJob = { ...job, session: skipFollowUp(job.session, question.id) };
-            await saveProfileJob(key, updatedJob, profile.revision);
-            sendJson(response, 200, { workspace: buildWorkspaceModel(updatedJob.session) }); return;
-          }
-          const rawText = input.retry_pending ? "" : question.kind === "minimum_duration" ? "" :
-            input.choice === "none" ? "我明确完全没有相关经历" : input.raw_text ?? "";
-          const queued = input.retry_pending ? job.session : queueUserEvidence(job.session,
-            { targetRequirementIds: question.requirement_ids, rawText,
-              evidencePurpose: input.choice === "none" ? "negative" : input.choice === "unknown" ? "unknown" :
-                input.evidence_purpose === "negative" ? "negative" : "factual",
-              choice: question.kind === "minimum_duration" || input.choice === "unknown" ? input.choice : null,
-              followUpId: question.id, replacesId: previousAnswer?.id ?? null });
-          const result = await applyProfilePendingEvidence(queued, profile,
-            { analyzeCandidate:supplementCandidate(queued) });
-          const latestProfile = await profileStore.read(key);
-          if (!isCurrentOperation() || latestProfile.revision !== profile.revision ||
-              !jobWorkspace.isCurrentJob(key, job)) {
-            sendJson(response, 409, { error: "superseded_request" }); return;
-          }
-          const updatedJob = { session: result.session,
-            sources: result.ok ? jobSources(profile, result.session.userEvidence,result.session.committedAnalysis.requirements) : job.sources };
-          await saveProfileJob(key, updatedJob, profile.revision);
-          sendJson(response, result.ok ? 200 : 502, { workspace: buildWorkspaceModel(updatedJob.session),
-            ...(result.ok && prior ? {continuedRecord:{scope:prior.scope,id:workspaceResultId(prior.scope,result.session)}} : {}),
-            ...(result.ok ? {} : { error: "update_unavailable" }) }); return;
-        }
-        if (request.url === "/api/profile/proactive") {
+        if (updating) {
           const profile = await profileStore.read(key);
           const committed = job.session.committedAnalysis;
           if (committed.stale || committed.evidenceSnapshotId !== evidenceSnapshotId(profile)) {
             sendJson(response, 409, { error: "analysis_uses_old_profile" }); return;
           }
-          const target = committed.requirements.find((item) => item.requirement_id === input.requirement_id);
-          const existing = job.session.userEvidence.findLast((item) => !item.duration_choice &&
-            !item.follow_up_id && item.related_requirement_ids.includes(input.requirement_id));
-          if (input.choice === "unknown" && !input.retry_pending && !existing) {
-            if (!target || target.classification === "bonus" || target.gate_type === "minimum_duration") {
+          let queued;
+          const answering = request.url === "/api/profile/answer";
+          if (answering) {
+            if (input.retry_pending && !job.session.pendingEvidence.length) {
+              sendJson(response, 400, { error: "no_pending_update" }); return;
+            }
+            const question = committed.systemFollowUps.find((item) =>
+              item.id === input.follow_up_id);
+            if (!input.retry_pending && !question) {
+              sendJson(response, 400, { error: "unknown_follow_up" }); return;
+            }
+            const previousAnswer = question && job.session.userEvidence.find((item) => item.follow_up_id === question.id);
+            if (!input.retry_pending && input.choice === "unknown" && question.kind !== "minimum_duration" && !previousAnswer) {
+              if (committed.answeredFollowUpIds.includes(question.id)) {
+                sendJson(response, 200, { workspace: buildWorkspaceModel(job.session) }); return;
+              }
+              const updatedJob = { ...job, session: skipFollowUp(job.session, question.id) };
+              await saveProfileJob(key, updatedJob, profile.revision);
+              sendJson(response, 200, { workspace: buildWorkspaceModel(updatedJob.session) }); return;
+            }
+            const rawText = input.retry_pending ? "" : question.kind === "minimum_duration" ? "" :
+              input.choice === "none" ? "我明确完全没有相关经历" : input.raw_text ?? "";
+            queued = input.retry_pending ? job.session : queueUserEvidence(job.session,
+              { targetRequirementIds: question.requirement_ids, rawText,
+                evidencePurpose: input.choice === "none" ? "negative" : input.choice === "unknown" ? "unknown" :
+                  input.evidence_purpose === "negative" ? "negative" : "factual",
+                choice: question.kind === "minimum_duration" || input.choice === "unknown" ? input.choice : null,
+                followUpId: question.id, replacesId: previousAnswer?.id ?? null });
+          } else {
+            const target = committed.requirements.find((item) => item.requirement_id === input.requirement_id);
+            const existing = job.session.userEvidence.findLast((item) => !item.duration_choice &&
+              !item.follow_up_id && item.related_requirement_ids.includes(input.requirement_id));
+            if (input.choice === "unknown" && !input.retry_pending && !existing) {
+              if (!target || target.classification === "bonus" || target.gate_type === "minimum_duration") {
+                sendJson(response, 400, { error: "invalid_proactive_evidence" }); return;
+              }
+              sendJson(response, 200, { workspace: buildWorkspaceModel(job.session), unresolved: true }); return;
+            }
+            const rawText = input.choice === "none" ? "我明确完全没有相关经历" :
+              input.choice === "unknown" ? "" : input.raw_text;
+            if (!target || target.classification === "bonus" || target.gate_type === "minimum_duration" ||
+                typeof rawText !== "string" || !rawText.trim() && !(input.choice === "unknown" && existing)) {
               sendJson(response, 400, { error: "invalid_proactive_evidence" }); return;
             }
-            sendJson(response, 200, { workspace: buildWorkspaceModel(job.session), unresolved: true }); return;
+            if (input.retry_pending && (job.session.pendingEvidence[0]?.follow_up_id ||
+                job.session.pendingEvidence[0]?.related_requirement_ids[0] !== target.requirement_id ||
+                !job.session.pendingEvidence.length)) {
+              sendJson(response, 400, { error: "no_pending_update" }); return;
+            }
+            queued = input.retry_pending ? job.session : queueUserEvidence(job.session,
+              { targetRequirementIds: [target.requirement_id], rawText, replacesId: existing?.id ?? null,
+                evidencePurpose: input.choice === "none" || input.evidence_purpose === "negative" ? "negative" :
+                  input.choice === "unknown" ? "unknown" : "factual",
+                choice: input.choice === "unknown" ? "unknown" : null });
           }
-          const rawText = input.choice === "none" ? "我明确完全没有相关经历" :
-            input.choice === "unknown" ? "" : input.raw_text;
-          if (!target || target.classification === "bonus" || target.gate_type === "minimum_duration" ||
-              typeof rawText !== "string" || !rawText.trim() && !(input.choice === "unknown" && existing)) {
-            sendJson(response, 400, { error: "invalid_proactive_evidence" }); return;
-          }
-          if (input.retry_pending && (job.session.pendingEvidence[0]?.follow_up_id ||
-              job.session.pendingEvidence[0]?.related_requirement_ids[0] !== target.requirement_id ||
-              !job.session.pendingEvidence.length)) {
-            sendJson(response, 400, { error: "no_pending_update" }); return;
-          }
-          const queued = input.retry_pending ? job.session : queueUserEvidence(job.session,
-            { targetRequirementIds: [target.requirement_id], rawText, replacesId: existing?.id ?? null,
-              evidencePurpose: input.choice === "none" || input.evidence_purpose === "negative" ? "negative" :
-                input.choice === "unknown" ? "unknown" : "factual",
-              choice: input.choice === "unknown" ? "unknown" : null });
-          const apply=prior?applyProfilePendingEvidence:applyProfileProactiveEvidence;
-          const result = await apply(queued, profile,{ analyzeCandidate:supplementCandidate(queued) });
+          const apply = answering || prior ? applyProfilePendingEvidence : applyProfileProactiveEvidence;
+          const result = await apply(queued, profile, { analyzeCandidate: supplementCandidate(queued) });
           const latestProfile = await profileStore.read(key);
           if (!isCurrentOperation() || latestProfile.revision !== profile.revision ||
               !jobWorkspace.isCurrentJob(key, job)) {
@@ -1834,7 +1886,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
         const reportStage=stage=>{access?.signal?.throwIfAborted();sendStage(stage);};
         if(includeArchive){
           const approved=await aiModels.describe(desktopProfileKey,'analysis',undefined,access.scope);
-          if(!approved.authorized){sendJson(response,403,{error:'ai_authorization_required'});return;}
+
           if(input.analysisModel?.id!==approved.model.id || input.analysisModel.signature!==approved.configurationSignature){
             sendJson(response,409,{error:'ai_configuration_changed'});return;
           }
@@ -2024,8 +2076,12 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
         contents=baseContents.toString('utf8');
         if(acceptanceEdition)contents=contents.replace(/<html(?=[\s>])/i,'<html data-acceptance-edition');
         if(roadmapTutorial)contents=contents
-          .replace(/<html(?=[\s>])/i,'<html data-acceptance-roadmap'+(roadmapPractice?' data-roadmap-practice':''))
+          .replace(/<html(?=[\s>])/i,'<html data-acceptance-roadmap'+(roadmapPractice?' data-roadmap-practice':'')
+            +(roadmapPractice?.sidebarMode==='areas'?' data-roadmap-areas':''))
           .replace(/<head>/i,'<head><link rel="stylesheet" href="/roadmap-tour.css"><script src="/roadmap-entry.js"></script>');
+        if(pointerAccent&&contents.includes('src="/session-navigation.mjs"')){
+          contents=contents.replace('<head>',()=>'<head>'+initialPointerStyle(pointerAccent()));
+        }
       }
       // This map holds shipped files frozen at startup. Desktop uses a process-local memory partition.
       const cached = cacheSessionAssets && (asset[1].startsWith('text/javascript;') || asset[1].startsWith('text/css;'));
@@ -2052,7 +2108,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
       response.once('close',()=>{if(!response.writableFinished)disconnect.abort();});
       analysis={signal:disconnect.signal,scope:desktopProfileKey&&modelExecution?'analysisFacts':undefined};
     }
-    profileContext.run(request.headers['x-profile-key'],()=>workspaceContext.run(request.headers['x-job-workspace-id'] || null, () => analysisMaterials.run(analysis,()=>handleRequest(request, response))))
+    profileContext.run(request.headers['x-profile-key'],()=>workspaceContext.run(request.headers['x-job-workspace-id'] || null, () => analysisMaterials.run(analysis,()=>transferDestination.run(request.headers['x-ai-transfer'],()=>handleRequest(request, response)))))
       .catch(() => { if (!response.headersSent) sendJson(response, 500, { error: 'request_unavailable' }); else response.end(); });
   });
   if(governance)server.once('close',()=>governance.close());
@@ -2062,7 +2118,10 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
   server.once('close',()=>aiModels.close());
   server.once('close',()=>globalMatching.close());
   server.once('close',()=>{for(const service of Object.values(allPlatformSessions))void service.close();});
-  if(desktopProfileKey)server.once('listening',()=>void workbench.start(desktopProfileKey).catch(()=>{}));
+  if(desktopProfileKey)server.once('listening',()=>{
+    void recoverProfileTasks(desktopProfileKey).catch(()=>{}); // retry on first read
+    void workbench.start(desktopProfileKey).catch(()=>{});
+  });
   return server;
 }
 

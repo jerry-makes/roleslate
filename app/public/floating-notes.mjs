@@ -1,7 +1,8 @@
+import {checkedProfileKey} from './request-json.mjs';
 import {afterPrimaryRead} from './read-state.mjs';
 import {watchActionFeedback} from './action-feedback.mjs';
 import {enterFloatingSurface,removeFloatingSurface,removeSurface} from './surface-motion.mjs';
-import {confirmAction,closeIcon,anchoredPopover,showResultToast} from './ui-surfaces.mjs';
+import {chooseAction,confirmAction,closeIcon,anchoredPopover,showResultToast} from './ui-surfaces.mjs';
 import {createDrawer,drawerFormAction} from './workbench-drawer.mjs';
 // Static, approved two-tone SVGs; persisted icon keys and note payloads are unchanged.
 const icons={"triangle":["红色三角形","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#f9dce0\" stroke=\"#bd4350\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10.65 4.6a1.55 1.55 0 0 1 2.7 0l7.2 12.5a1.55 1.55 0 0 1-1.35 2.33H4.8a1.55 1.55 0 0 1-1.35-2.33Z\"/><path d=\"m9.5 10.4 2.5-4.3\" fill=\"none\" opacity=\".52\"/></svg>"],"leaf":["绿色叶子","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#d9eee2\" stroke=\"#287a5a\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19.5 4.5c-7.7-.7-14.3 2.4-14.3 8.6a5.5 5.5 0 0 0 5.6 5.7c6.2 0 9.4-6.5 8.7-14.3Z\" stroke-width=\"1.7\"/><path d=\"m4.5 20 10.7-10.7\" fill=\"none\" stroke-width=\"1.4\"/></svg>"],"star":["星星","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#faebbc\" stroke=\"#a97616\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m12 3.3 2.65 5.43 6 .88-4.34 4.24 1.02 6-5.33-2.83-5.33 2.83 1.02-6L3.35 9.61l6-.88Z\"/><path d=\"m10.1 9.95 1.9-3.9\" fill=\"none\" opacity=\".5\"/></svg>"],"heart":["爱心","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#f6dce7\" stroke=\"#b64975\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 20s-7.7-4.65-8.55-9.27C2.5 5.64 8.24 3.34 12 7.44c3.76-4.1 9.5-1.8 8.55 3.29C19.7 15.35 12 20 12 20Z\"/><path d=\"M6.3 9.2c.1-1.1 1.06-1.8 2.1-1.5\" fill=\"none\" opacity=\".5\"/></svg>"],"bookmark":["书签","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#e0e7f9\" stroke=\"#526daf\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 3.8h10a1 1 0 0 1 1 1v15.4l-6-3.6-6 3.6V4.8a1 1 0 0 1 1-1Z\"/><path d=\"M9 7.2h6\" fill=\"none\" opacity=\".6\"/></svg>"]};
@@ -9,7 +10,6 @@ const defaults={icon:'leaf',x:.88,y:.62,expanded:false,pinned:false,positionFixe
 const node=(p,tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;p?.append(e);return e;};
 const button=(p,text,run)=>{const b=node(p,'button',text);b.type='button';b.onclick=run;return b;};
 const select=(p,label,options,value)=>{const l=node(p,'label',label),s=node(l,'select');s.setAttribute('aria-label',label);for(const [key,name]of options)s.append(new Option(name,key));s.value=value;return s;};
-const api=(path='',body)=>fetch('/api/profile/career'+(body===undefined&&!path?'/notes?compact=1':path),{method:body===undefined?'GET':'POST',headers:{'x-profile-key':localStorage.getItem('career-profile-local-key'),...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})}).then(async response=>{const result=await response.json();if(!response.ok)throw Error(result.error);return result;});
 const svg=(root,icon)=>{const [name,markup]=icons[icon]??icons.leaf;root.innerHTML=markup;root.classList.add('note-symbol');root.title=name;};
 function iconPicker(parent,value){
   const group=node(parent,'div');group.className='note-icon-picker';group.role='group';group.setAttribute('aria-label','图案');
@@ -39,6 +39,8 @@ const notePages=new Set(['/','/roles','/opportunities','/crawler','/profile','/p
 const noteDetails=new Set(['opportunity','experience-detail','resume-version-preview','drawer:方向详情','personal-details','drawer:个人资料','drawer:管理岗位','drawer:岗位分析','drawer:岗位信息','drawer:简历','drawer:投递记录','drawer:招聘邮箱','drawer:日程安排','drawer:添加日程','drawer:安排日程或待办','drawer:编辑当前岗位资料']);
 export function installFloatingNotes(){
   if(!notePages.has(location.pathname)||document.getElementById('floating-note-toolbar'))return;
+  const profileKey=localStorage.getItem('career-profile-local-key');
+  const api=async (path='',body,signal)=>fetch('/api/profile/career'+(body===undefined&&!path?'/notes?compact=1':path),{signal,method:body===undefined?'GET':'POST',headers:{'x-profile-key':checkedProfileKey(profileKey),...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})}).then(async response=>{const result=await response.json();if(!response.ok)throw Error(result.error);return result;});
   // Native manual popover provides a viewport containing block even below transformed ancestors.
   const root=node(document.body,'div');root.className='floating-notes';root.popover='manual';root.setAttribute('aria-label','悬浮随心贴');
   const toolbar=node(root,'div');toolbar.id='floating-note-toolbar';toolbar.setAttribute('aria-label','随心贴工具');
@@ -247,7 +249,7 @@ export function installFloatingNotes(){
       // A successful durable write is authoritative even if the following GET fails.
       if(result.note){data.career.notes=data.career.notes.map(note=>note.id===result.note.id?result.note:note);paint(view,result.note);}
       await refresh(true);view.actions.hidden=!view.dirty||!shortcuts.is(view);view.message.textContent='';notify();return true;
-    }catch(error){view.message.textContent=error.message==='career_revision_conflict'?'另一窗口已更新。请先保留当前文字，再重新载入。':!view.text.value.trim()?'未保存：请填写便签内容。':'未保存，输入仍保留，请重试。';return false;}
+    }catch(error){view.message.textContent=error.profileChanged?error.message:error.message==='career_revision_conflict'?'另一窗口已更新。请先保留当前文字，再重新载入。':!view.text.value.trim()?'未保存：请填写便签内容。':'未保存，输入仍保留，请重试。';return false;}
     finally{view.pending=false;for(const [control,disabled]of controls)control.disabled=disabled;view.toggle.disabled=false;view.element.removeAttribute('aria-busy');shortcuts.update(view);}
   }
   function activatePaper(element){
@@ -450,24 +452,52 @@ export function installFloatingNotes(){
       const status=node(form,'p');status.role='status';watchActionFeedback(status);const actions=node(form,'div');actions.className='actions';const saveButton=node(actions,'button','保存随心贴');saveButton.type='submit';
       const comp={element,text,palette,owner:createdOwner,dirty:false,pending:false,anchor:activeDialog?dialogEntry:entry};composers.set(key,comp);resizePaper(comp,frame=>{comp.frame=frame;placeComposers();},()=>placeComposers());form.addEventListener('input',()=>{comp.dirty=!!text.value||icon.value!=='leaf'||fixed.checked||pinned.checked;});
       const discard=()=>{composers.delete(key);removeFloatingSurface(element);placeComposers();comp.anchor.focus({preventScroll:true});};
+      let unconfirmed,created;
       comp.save=async()=>{
-        if(comp.pending)return false;if(!form.reportValidity())return false;comp.pending=true;status.textContent='';
+        if(comp.pending||!form.reportValidity())return false;
+        comp.pending=true;status.textContent='保存中…';
         const controls=[...element.querySelectorAll('button,input,textarea,select')];for(const c of controls)c.disabled=true;
-        try{const index=data.career.notes.filter(n=>sameOwner(noteOwner(n),createdOwner)).length;
-          await api('/edit',{kind:'notes',operation:'save',text:text.value,jobKey:job.value||null,appearance:{...defaults,owner:createdOwner,icon:icon.value,positionFixed:fixed.checked,pinned:pinned.checked,expanded:pinned.checked,x:1-(Math.floor(index/8)%3)*.06,y:Math.min(.85,.15+(index%8)*.08),...comp.frame}});
-          discard();await refresh(true);notify();return true;
-        }catch{status.textContent='未保存，输入仍保留，请重试。';return false;}
-        finally{comp.pending=false;for(const c of controls)c.disabled=false;}
+        try{
+          const index=data.career.notes.filter(n=>sameOwner(noteOwner(n),createdOwner)).length;
+          const draft={text:text.value,jobKey:job.value||null,appearance:{...defaults,owner:createdOwner,icon:icon.value,positionFixed:fixed.checked,pinned:pinned.checked,expanded:pinned.checked,x:1-(Math.floor(index/8)%3)*.06,y:Math.min(.85,.15+(index%8)*.08),...comp.frame}};
+          // A lost reply may already have created a note. Resolve that exact
+          // mutation before updating it with a newer edit.
+          const write=async input=>{
+            unconfirmed=input;
+            const result=await api('/edit',input,AbortSignal.timeout(5000));
+            created=result.note;unconfirmed=null;
+          };
+          if(unconfirmed)await write(unconfirmed);
+          if(!created||created.text!==draft.text.trim()||['icon','pinned','positionFixed'].some(k=>created.appearance[k]!==draft.appearance[k])){
+            await write({kind:'notes',operation:'save',...draft,...(created?{id:created.id,expectedRevision:created.revision}:{}),mutationId:crypto.randomUUID()});
+          }
+          discard();void refresh(true);notify();return true;
+        }catch(error){
+          if(error.message==='invalid_career_input')unconfirmed=null;
+          status.textContent=error.profileChanged?error.message:unconfirmed?'暂未确认保存，输入仍在。请重试或关闭。':'未保存，请检查输入后重试。';
+          return false;
+        }finally{comp.pending=false;for(const c of controls)c.disabled=false;}
       };
-      comp.close=()=>{if(!comp.pending)discard();};
+      comp.close=async()=>{
+        if(comp.pending||comp.closing)return;
+        if(!comp.dirty){discard();return;}
+        comp.closing=true;
+        try{
+          const choice=await chooseAction({title:'保留这张随心贴？',message:unconfirmed?'先前的请求可能已送达。放弃只会清除本地输入。':'放弃后，本次输入将无法恢复。',actions:[
+            {label:'继续编辑',value:'edit'},{label:'保存随心贴',value:'save',primary:true},{label:'放弃并关闭',value:'discard',danger:true}
+          ]});
+          if(choice==='discard')discard();
+          else if(choice!=='save'||!await comp.save())text.focus({preventScroll:true});
+        }finally{comp.closing=false;}
+      };
       const visibilityButton=button(heading,'',()=>{comp.concealed=true;visibility();comp.anchor.focus({preventScroll:true});});visibilityButton.className='secondary note-visibility-toggle';hideIcon(visibilityButton);
       addRecovery(comp,actions);
-      const close=button(heading,'×',comp.close);close.className='secondary note-composer-close';closeIcon(close,'关闭便签编辑');const cancel=button(actions,'取消',()=>{if(!comp.pending)discard();});cancel.className='secondary';actions.insertBefore(cancel,saveButton);
+      const close=button(heading,'×',comp.close);close.className='secondary note-composer-close';closeIcon(close,'关闭便签编辑');const cancel=button(actions,'取消',comp.close);cancel.className='secondary';actions.insertBefore(cancel,saveButton);
       form.onsubmit=event=>{event.preventDefault();void comp.save();};visibility();enterFloatingSurface(element);text.focus({preventScroll:true});
       if(element.checkVisibility({checkVisibilityCSS:true}))document.dispatchEvent(new Event('workbench-floating-open'));
     }catch{feedback.textContent='暂时无法新建便签，请重试。';}finally{openingComposers.delete(key);entry.disabled=false;}
   }
-  document.addEventListener('keydown',event=>{if(event.key!=='Escape'||root.querySelector('[popover]:popover-open'))return;const comp=composers.get(JSON.stringify(owner()));const top=dialogStack.at(-1);if(comp&&!comp.element.hidden&&(!top||noteContext(top))){event.preventDefault();event.stopPropagation();void comp.close();}},true);
+  document.addEventListener('keydown',event=>{if(event.key!=='Escape'||root.querySelector('[popover]:popover-open'))return;const comp=composers.get(JSON.stringify(owner()));const top=dialogStack.at(-1);if(comp&&!comp.closing&&!event.isComposing&&!comp.element.hidden&&(!top||noteContext(top))){event.preventDefault();event.stopPropagation();void comp.close();}},true);
   async function convert(view){
     // No calendar editor is needed just to paint the note entry on every page.
     let scheduleForm;
@@ -477,7 +507,7 @@ export function installFloatingNotes(){
     if(view.dirty&&!await save(view))return;const existing=data.career.todos.find(t=>t.sourceNoteId===view.note.id);if(existing){view.message.textContent='已关联待办，可到日历查看。';return;}
     const panel=document.createElement('section');let pending=false;
     const drawer=createDrawer('便签转为待办',()=>{},null,{unsavedCopyId:"P109",centered:true,saveOnClose:false,canClose:()=>!pending});drawer.dialog.classList.add('suite-schedule-editor');
-    const state={...data,save:async body=>{await api('/edit',{kind:'notes',operation:'to_todo',id:view.note.id,expectedRevision:view.note.revision,title:body.title,dueAt:body.dueAt,type:body.type,jobKey:body.jobKey,note:body.note});drawer.close();await refresh(true);notify();}};
+    const state={...data,profileKey,save:async body=>{await api('/edit',{kind:'notes',operation:'to_todo',id:view.note.id,expectedRevision:view.note.revision,title:body.title,dueAt:body.dueAt,type:body.type,jobKey:body.jobKey,note:body.note});drawer.close();await refresh(true);notify();}};
     const result=node(panel,'p');result.role='alert';
     const form=scheduleForm(panel,state,async work=>{if(pending)return;pending=true;const submit=form.querySelector('button[type=submit]');submit.disabled=true;result.textContent='';try{await work();}catch{result.textContent='待办未保存，填写内容仍保留，请重试。';}finally{pending=false;submit.disabled=false;}},{jobKey:view.note.jobOpportunityId?'o:'+view.note.jobOpportunityId:view.note.workspaceId?'w:'+view.note.workspaceId:''});const raw=view.note.text.trim();const firstLine=raw.split(/\r?\n/,1)[0];const title=firstLine.slice(0,100);form.querySelector('input[type=text]').value=title;form.querySelector('textarea').value=raw.slice(title.length).replace(/^(?:\r\n|\n)/,'');form.querySelector('textarea').maxLength=10000;
     drawer.open(panel);drawerFormAction(drawer,form,form.querySelector('button[type=submit]'));drawer.dialog.addEventListener('close',()=>removeSurface(drawer.dialog),{once:true});

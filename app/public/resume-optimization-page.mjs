@@ -2,10 +2,9 @@ import {pageState} from './session-navigation.mjs';
 import {watchActionFeedback} from './action-feedback.mjs';
 import {descriptionChanged,projectJobResumeMaterials} from './resume-optimization-choices.mjs';
 import {resumeBlocks} from './resume-layout.mjs';
-import {authorizeAI,aiError} from './ai-models-client.mjs';
-import {chooseAction,confirmAction,protectNavigation,dropdownChevron} from './ui-surfaces.mjs';
+import {bindAIRequest,aiError} from './ai-models-client.mjs';
+import {appendElement as node,chooseAction,confirmAction,protectNavigation,dropdownChevron} from './ui-surfaces.mjs';
 
-const node=(p,t,text,cls)=>{const n=document.createElement(t);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;p.append(n);return n;};
 const button=(p,text,fn,cls='secondary')=>{const b=node(p,'button',text,cls);b.type='button';b.onclick=fn;return b;};
 const factConflictMessage='母版和经历里的同一项事实有冲突。请在「我的经历」中确认对应事实后再生成。';
 const errorText=e=>({resume_fact_conflict:factConflictMessage,resume_fact_correction_required:'正文仍有已经更正的旧数字。请核对修改后的内容，再保存岗位版。',resume_optimization_partial:'部分要点已保留，请继续分析。',resume_optimization_stale:'简历、资料或岗位已变化，请重新分析。当前内容已保留。',resume_revision_conflict:'原简历已更新，请返回管理重新打开。当前内容已保留。',resume_job_text_required:'这个岗位还没有职位描述，请先在我的岗位补充。',resume_optimization_empty:'这份简历没有可优化的经历描述，请先编辑简历。',resume_optimization_too_large:'简历或岗位内容过长，本次未发送。请精简后再试。',resume_optimization_ambiguous:'这份旧简历的经历标识重复，请先另存后重试。',ai_invalid_response:'未获得有可靠来源的结果，请重试。原简历和当前编辑未变。'}[e.message]??(/^ai_/.test(e.message)?aiError(e):e.message)??'操作未完成，请重试。');
@@ -135,7 +134,7 @@ export function mountResumeOptimization(root,{api,data,item,jobKey,jobScope,onSo
  const setupErrors=new Set(['ai_model_required','ai_key_required','ai_strength_required','ai_model_incompatible','ai_capability_required','ai_encryption_unavailable']);
  const explain=e=>({resume_job_scope_required:'这份简历不是当前岗位的独立版本。',resume_job_unsaved_draft:'请先打开编辑并保存修改，再优化这份简历。',resume_optimization_selection_required:'请先选择要采纳的建议。'})[e.message]??errorText(e);
  root.replaceChildren();root.classList.add('ro-page');
- const heading=node(root,'header',undefined,'ro-heading');const back=button(heading,'全部简历',()=>void backToLibrary(),'rm-back');const arrow=node(back,'span',undefined,'rm-icon');arrow.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';node(heading,'h1','岗位版优化');
+ const heading=node(root,'header',undefined,'ro-heading');const back=button(heading,'全部简历',()=>void backToLibrary(),'rm-back');back.title='全部简历';back.setAttribute('aria-label',back.title);back.replaceChildren();const arrow=node(back,'span',undefined,'rm-icon');arrow.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';node(heading,'h1','岗位版优化');
  const sourceCard=node(root,'section',undefined,'ro-source-card');
  const picker=node(sourceCard,'form',undefined,'ro-picker');picker.onsubmit=e=>{e.preventDefault();void analyze();};
  const select=(title,rows,value)=>{const label=node(picker,'label',title),s=node(label,'select');s.setAttribute('aria-label',title);for(const [id,text]of rows)s.add(new Option(text,id));s.value=value;return s;};
@@ -150,6 +149,7 @@ export function mountResumeOptimization(root,{api,data,item,jobKey,jobScope,onSo
  const statusLine=node(root,'div',undefined,'ro-status-line'),status=node(statusLine,'p','','ro-status');status.role='status';status.setAttribute('aria-live','polite');watchActionFeedback(status);
  const configure=node(statusLine,'a','前往 AI 配置','ui-action-link secondary');configure.href='/api-config';configure.hidden=true;
  const edit=node(statusLine,'a','打开编辑','ui-action-link secondary');edit.hidden=true;
+ const completeJob=node(statusLine,'a','查看岗位信息','ui-action-link secondary');completeJob.hidden=true;
  const assessment=node(root,'details',undefined,'ro-assessment');assessment.hidden=true;const summary=node(assessment,'summary'),assessmentBody=node(assessment,'div',undefined,'ro-assessment-body');
  const factNotice=node(root,'p',factConflictMessage,'ro-fact-conflict');factNotice.role='status';factNotice.hidden=true;
  const jd=node(sourceCard,'details',undefined,'ro-jd');const jdSummary=node(jd,'summary'),jdSummaryLabel=node(jdSummary,'span','查看岗位要求');jdSummary.classList.add('ui-disclosure-summary');jdSummary.append(dropdownChevron());const jdBody=node(jd,'div',undefined,'ro-jd-body'),jdTitle=node(jdBody,'strong'),jdText=node(jdBody,'p'),jdError=node(jdBody,'div',undefined,'ro-jd-error');
@@ -191,8 +191,20 @@ export function mountResumeOptimization(root,{api,data,item,jobKey,jobScope,onSo
  const saveLabel=()=>scoped()?'保存这份岗位简历':'保存岗位版';
  function update(){
   const inPlace=scoped();factNotice.hidden=!context?.factConflict;
+  const destination=factNotice.hidden?actions:factNotice;
+  if(supplement.parentElement!==destination){
+   if(factNotice.hidden)actions.prepend(supplement);
+   else factNotice.append(supplement);
+  }
+  completeJob.hidden=!context||!!context.jobText||!!context.factConflict||!selectedJob;
+  if(!completeJob.hidden){
+   const field=selectedJob.startsWith('o:')?'opportunity':'job';
+   completeJob.href='/my-jobs?'+new URLSearchParams({[field]:selectedJob.replace(/^[ow]:/,''),panel:'info'});
+  }
   pending=!!proposal&&(proposal.mode!==mode()||proposal.sourceId!==selectedId||proposal.jobKey!==selectedJob||!!context&&context.fingerprint!==proposal.fingerprint);
   saveButton.disabled=busy||!proposal||pending||!context||context.factConflict||inPlace&&(!materialCount()||!context.exclusive||context.editingDraft);
+  run.dataset.reserveLabel=proposal?'✧ 重新分析':'✧ AI 分析并优化';
+  saveButton.dataset.reserveLabel=saveLabel();
   run.disabled=busy||!selectedId||!selectedJob||!context?.jobText||context.factConflict||!canAnalyzeMaterials();
   resume.disabled=busy;job.disabled=busy||!hasJobs;run.textContent=busy&&!saving?'正在分析…':proposal?'✧ 重新分析':'✧ AI 分析并优化';
   configure.hidden=!inPlace||!setupErrors.has(modelProblem?.message);edit.hidden=!inPlace||!(context?.editingDraft||context?.editableCount===0);edit.href='/resume?resume='+encodeURIComponent(selectedId);
@@ -303,7 +315,7 @@ export function mountResumeOptimization(root,{api,data,item,jobKey,jobScope,onSo
   if(!proposal){
    proposal=(data.library.optimizations??[]).findLast(p=>p.mode===kind&&!p.pending&&!p.savedAt&&!p.appliedTo&&!p.declinedAt&&p.sourceId===id&&p.jobKey===key&&p.fingerprint===context.fingerprint)??null;
    if(proposal)paintProposal(true);
-   else if(!context.jobText)status.textContent='请先在我的岗位补充职位描述。';
+   else if(!context.jobText)status.textContent='该岗位暂无职位描述。';
   }
   if(kind==='job_materials'){
    const issue=!context.exclusive?'resume_job_scope_required':context.editingDraft?'resume_job_unsaved_draft':context.editableCount===0?'resume_optimization_empty':null;
@@ -319,14 +331,18 @@ export function mountResumeOptimization(root,{api,data,item,jobKey,jobScope,onSo
   if(!alive||busy||id!==selectedId||key!==selectedJob)return;
   busy=true;request=new AbortController();const {signal}=request;update();
   try{
-   if(!await authorizeAI(api,'resume',undefined,signal,inPlace?{description:modelDescription,materials:'目标岗位要求、当前简历的经历描述，以及「我的经历」中和岗位有关的已确认事实。不包含联系方式和原始附件。',opener:run}:{opener:run}))return;
+   const signature=await bindAIRequest(api,'resume',undefined,signal,{description:inPlace?modelDescription:undefined});
    if(!alive||signal.aborted)return;
    status.textContent=inPlace?'正在分析，原简历保持不变。':'正在分析，母版保持不变。';
-   const p=await api('/api/profile/resumes/optimize',{id,expectedRevision:source().revision,jobKey:key,mode:kind},{signal});
+   const p=await api('/api/profile/resumes/optimize',{id,expectedRevision:source().revision,jobKey:key,mode:kind},{signal,optimizationSignature:signature});
    if(!alive||signal.aborted)return;
    if(proposal)forget(proposal);clearResult();proposal=p;data.library.optimizations??=[];data.library.optimizations.push(p);context={...context,fingerprint:p.fingerprint};paintProposal(false);
   }catch(e){if(alive&&e.name!=='AbortError')status.textContent=explain(e);}
-  finally{if(alive){busy=false;update();}}
+  finally{
+   if(alive&&request?.signal===signal){
+    busy=false;update();
+   }
+  }
  }
  async function reject(){
   if(busy||!proposal||pending||!scoped())return;

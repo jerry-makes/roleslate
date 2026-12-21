@@ -1,3 +1,5 @@
+import {indexSearch} from './job-index-search.mjs';
+import {retiredPlatform,allowCollection} from './recruitment-search-policy.mjs';
 import {supportsPublicSourceProbe} from './source-connection-probe.mjs';
 import {activateLicensedPublicBoard} from './licensed-public-board.mjs';
 import {createSourceSyncControls} from './source-sync-control.mjs';
@@ -29,9 +31,9 @@ import {automaticSourceId} from './discovery-source.mjs';
 import {createRecruitmentDirectory,DIRECTORY_LIMITS,recruitmentResponseEntries} from './recruitment-directory.mjs';
 import {GDRC_SOURCE} from './gdrc-jobs-adapter.mjs';
 import {BROWSER_ATS_SOURCES} from './browser-ats-adapter.mjs';
-import {BOSS_SOURCE,BOSS_MESSAGES,BOSS_RECONNECTABLE_ERRORS} from './boss-source.mjs';
+import {BOSS_MESSAGES,BOSS_RECONNECTABLE_ERRORS} from './boss-source.mjs';
 import {discoveryLoginBlocked,discoveryMetricKnown,discoverySourceBlocked,discoverySourceFailed} from './pool-progress.mjs';
-import {PLATFORM_SOURCES,JOB_PLATFORMS} from './job-platforms.mjs';
+import {JOB_PLATFORMS} from './job-platforms.mjs';
 
 export const OPPORTUNITY_DISCOVERY_ACTION='/api/profile/opportunity-discovery/refresh';
 const BEISEN_ENTRY_SOURCES=entryCatalog.beisen.map(({name,url})=>{
@@ -42,13 +44,15 @@ const BEISEN_ENTRY_SOURCES=entryCatalog.beisen.map(({name,url})=>{
 const ENTRY_SOURCES=BEISEN_ENTRY_SOURCES.flatMap((source,index)=>MOKA_WEBSITE_SOURCES[index]?[source,MOKA_WEBSITE_SOURCES[index]]:[source]);
 export const OPPORTUNITY_SOURCES=Object.freeze([
  ...ENTRY_SOURCES,
- NCSS_SOURCE,SC91_SOURCE,GDRC_SOURCE,CMB_SOURCE,{...HUST_SOURCE,category:'校招公告',coverage:'最多三页列表、二十四篇公告',recruitmentTypes:['campus'],limits:HUST_LIMITS},USTC_SOURCE,PUBLIC_ARTICLE_INDEX,JIACHEN_ARTICLES,OFFERBIU_DIRECTORY,...HOTJOB_SOURCES,...BROWSER_ATS_SOURCES,...BEISEN_API_SOURCES,BOSS_SOURCE,...PLATFORM_SOURCES
+ NCSS_SOURCE,SC91_SOURCE,GDRC_SOURCE,CMB_SOURCE,{...HUST_SOURCE,category:'校招公告',coverage:'最多三页列表、二十四篇公告',recruitmentTypes:['campus'],limits:HUST_LIMITS},USTC_SOURCE,PUBLIC_ARTICLE_INDEX,JIACHEN_ARTICLES,OFFERBIU_DIRECTORY,...HOTJOB_SOURCES,...BROWSER_ATS_SOURCES,...BEISEN_API_SOURCES
 ]);
 // Preserve every DNS answer for public-address validation; prefer IPv4 without
 // bypassing TLS or DNS pinning. POST is restricted to the official read-only forms.
 export function createDiscoveryFetcher({resolve=async(...args)=>(await lookup(...args)).sort((a,b)=>a.family-b.family),read=readPublicPage}={}){
   const get=createPublicHttpFetcher({resolve,read});
   return (url,options={})=>{
+    allowCollection(url);
+    const prior=options.beforeRead;options={...options,beforeRead:target=>{allowCollection(target);return prior?.(target);}};
     if(options.feedPoster===true){
       return readPublicPoster(url,{resolve:value=>resolveSourceTarget(value,resolve),read,signal:options.signal,validator:options.validator,beforeRead:options.beforeRead});
     }
@@ -176,10 +180,10 @@ function recoveredConnection(source,connection,last){
  if(source.id==='boss'&&connection.transport==='normal-edge-bridge'&&BOSS_RECONNECTABLE_ERRORS.has(last.error))return true;
  return discoveryLoginBlocked(last.error)&&Date.parse(connection.connectedAt)>=Date.parse(last.finishedAt);
 }
-export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher(),registry,bossService,platformServices={},sources=OPPORTUNITY_SOURCES,now=Date.now,intervalMs,directoryOptions,collectionBudget=discoveryCollectionBudget(),catalogBudget=CATALOG_COLLECTION_BUDGET,jobRadar,sourceCatalog,logEvent=()=>{},getProbeCooldown,beginCollection,licensedPublicBoards}={}){
+export function createOpportunityDiscovery({store,jobIndex,fetcher=createDiscoveryFetcher(),registry,bossService,platformServices={},sources=OPPORTUNITY_SOURCES,now=Date.now,intervalMs,directoryOptions,collectionBudget=discoveryCollectionBudget(),catalogBudget=CATALOG_COLLECTION_BUDGET,jobRadar,sourceCatalog,logEvent=()=>{},getProbeCooldown,beginCollection,licensedPublicBoards,sourceReads}={}){
   registry??=createSourceRegistry(undefined,undefined,{bossService,platformServices});
  const activeFeeds=new Map();
- const flights=new Map(),retryFlights=new Set(),running=new Map(),controls=new Map(),progress=new Map(),sourceSync=createSourceSyncControls();
+ const flights=new Map(),running=new Map(),controls=new Map(),progress=new Map(),sourceSync=createSourceSyncControls();
   const audit=event=>{try{logEvent(event);}catch{}};
   const directory=(directoryOptions?.enabled??(sources===OPPORTUNITY_SOURCES&&registry.discoveryList?.().includes('beisen_api')))?
     createRecruitmentDirectory({store,registry,fetcher,now,...directoryOptions}):null;
@@ -193,17 +197,24 @@ export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher
     const configured=defaultSources?(await sourceCatalog?.load())?.sources??[]:[];
     const byId=new Map(sources.map(source=>[source.id,source]));
     for(const source of configured)byId.set(source.id,source);
-    const builtins=defaultSources?[...byId.values()].filter(source=>!registered.has(source.id)||!curated.has(source.id)&&!source.catalogManaged):sources;
+    const builtins=defaultSources?[...byId.values()].filter(source=>!registered.has(source.id)||!curated.has(source.id)&&!source.catalogManaged):[...sources];
     if(defaultSources&&jobRadar)builtins.splice(2,0,JOBRADAR_SOURCE);
     const runtime=directory?await directory.runtimeSources(key,saved):[];
+    if(jobIndex&&!byId.has(jobIndex.source.id)&&!runtime.some(row=>row.id===jobIndex.source.id))builtins.push(jobIndex.source);
     const replacements=new Set(runtime.filter(row=>row.migration).map(row=>row.id));
     const remaining=builtins.filter(row=>!replacements.has(row.id)),known=new Set(remaining.map(row=>row.id));
     const merged=[...remaining,...runtime.filter(row=>!known.has(row.id))].map(source=>
       activateLicensedPublicBoard(source,[NCSS_SOURCE,GDRC_SOURCE].find(row=>row.id===source.id),licensedPublicBoards));
     const priority=source=>source.registrationId?0:source.preferredCatalog||['beisen_api','moka_website_api','moka_public','feishu_public'].includes(source.adapterId)?1:2;
-    return defaultSources?merged.sort((a,b)=>priority(a)-priority(b)):merged;};
+    return defaultSources?merged.filter(source=>!source.platform&&!retiredPlatform(source.sourceUrl)).sort((a,b)=>priority(a)-priority(b)):merged;};
+  const jobSearch=indexSearch({store,provider:jobIndex,now,enabled:async key=>{
+    if(!(await available(key)).includes(jobIndex.source))return null;
+    const state=await store.readDiscoveryPreferences(key);
+    return state.sourceRemoved?.[jobIndex.source.id]?null:sourceEnabled(jobIndex.source,state);
+  }});
   return {
     source:HUST_SOURCE,
+    jobSearch,
     async sourceForMigration(key,id){if(controls.has(key))throw Error('discovery_source_busy');return (await available(key)).find(row=>row.id===id&&!row.removed);},
     async sourceUrls(key){return (await available(key)).flatMap(source=>[source.sourceUrl,...source.migration?.urls??[]]);},
     async probeTarget(key,id,url){
@@ -221,15 +232,16 @@ export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher
     progress(key){const value=progress.get(key);return structuredClone(value?{...value,stopControlMetadata:true}:{status:'idle'});},
     stop(key,runId,{control:inputControl='api'}={}){const current=progress.get(key);if(!current||current.runId!==runId||!controls.has(key))throw Error('discovery_task_changed');
       const control=controls.get(key);if(control.signal.aborted)return this.progress(key);current.status='stopping';current.stopReason='stop_requested';audit({event:'discovery_stop_requested',stage:'pool_control',state:['pointer','keyboard'].includes(inputControl)?inputControl+'_control':'api_control',requestId:runId,taskId:current.taskId});control.abort(Error('discovery_stop_requested'));return this.progress(key);},
-    async listSources(key){
-      const state=await store.readDiscoveryPreferences(key);
+    async listSources(key,snapshot){
+      const state=snapshot??await store.readDiscoveryPreferences(key);
       return Promise.all((await available(key)).map(async source=>{
         const last=state.sourceStates?.[source.id]??state.lastResult?.sources?.find(row=>row.source.id===source.id)??
           legacySingleSourceResult(state.lastResult,source.id);
         const runRow=state.lastResult?.sources?.find(row=>row.source.id===source.id);
         const currentRun=Date.parse(state.lastResult?.finishedAt)>=(Date.parse(last?.finishedAt)||0);
         const skipped=currentRun&&(runRow?.status==='skipped'||['catalog_covered','manual_required'].includes(runRow?.deferredReason))?runRow:null;
-        const deferred=currentRun&&runRow?.status==='deferred'&&!skipped?runRow:null;
+        const cancelled=state.lastResult?.status==='stopped'&&['user_stopped','stop_requested'].includes(runRow?.deferredReason);
+        const deferred=currentRun&&runRow?.status==='deferred'&&!skipped&&!(cancelled&&last?.finishedAt)?runRow:null;
         const service=source.id==='boss'?bossService:platformServices[source.platform];
         const loginSupported=typeof service?.beginLogin==='function'&&typeof service?.finishLogin==='function';
         const connection=source.platform?await service?.status(key).catch(()=>({status:'not_connected',secure:false,error:'source_connection_unavailable'}))??{status:'not_connected',persistent:false,secure:true}:undefined;
@@ -250,7 +262,7 @@ export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher
         const reading=running.get(key)?.has(source.id)??false;
         const history=last?.finishedAt&&!['deferred','skipped','running'].includes(last.status)?last:null;
         const enabled=sourceEnabled(source,state),activationState=enabled?'enabled':source.enabled===false||state.sourceEnabled?.[source.id]===false?'disabled':source.defaultEnabled===false?'setup':'disabled';
-        return {...publicSource(source),probeSupported:supportsPublicSourceProbe(source),...(source.policyUrl?{policyUrl:source.policyUrl}:{}),registrationId:source.registrationId??null,verification:source.verification??null,jobCount:source.jobCount??null,removed:!!source.removed||state.sourceRemoved?.[source.id]===true,enabled:!source.removed&&state.sourceRemoved?.[source.id]!==true&&enabled,activationState,automaticEnabled:state.preferences.enabled,loginSupported,needsLogin:!!needsLogin,...(connection?{connection}:{}),
+        return {...publicSource(source),...(source.searchOnly?{searchOnly:true,searchStats:source.searchStats,defaultPinned:source.defaultPinned===true}:{}),probeSupported:supportsPublicSourceProbe(source),...(source.policyUrl?{policyUrl:source.policyUrl}:{}),registrationId:source.registrationId??null,verification:source.verification??null,jobCount:source.jobCount??null,removed:!!source.removed||state.sourceRemoved?.[source.id]===true,enabled:!source.removed&&state.sourceRemoved?.[source.id]!==true&&enabled,activationState,automaticEnabled:state.preferences.enabled,loginSupported,needsLogin:!!needsLogin,...(connection?{connection}:{}),
           lastReadStatus:history?.status??null,lastReadError:history?.error??null,lastReadReason:sourceResultReason(source,history),lastReadHasMore:history?.diagnostics?.hasMore===true,canResume:!!sourceReadCursor(history,state.revision,source),
           status:reading?'running':source.policyUrl?'blocked':skipped?'skipped':deferred?'deferred':last?.status??'never',lastSyncAt:last?.finishedAt??null,lastSuccessAt:last?.lastSuccessAt??(last?.status==='completed'?last.finishedAt:null),
           ...(source.policyUrl?{failureCode:'source_policy_restricted'}:!skipped&&last?.error?{failureCode:last.error}:{}),...(skipped?{skipReason:skipped.skipReason??skipped.deferredReason}:{}),...(deferred?{deferredReason:deferred.deferredReason}:{}),
@@ -274,7 +286,7 @@ export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher
         ...reviewed[item.id],textObservedAt:item.jobRadarObservation?.textObservedAt??null
       }]));
     },
-    async requireSource(key,id){const source=(await this.listSources(key)).find(s=>s.id===id);if(!source)throw Error('invalid_discovery_source');if(source.removed)throw Error('discovery_source_removed');if(!source.enabled)throw Error('discovery_source_disabled');if(source.policyUrl)throw Error('source_policy_restricted');return source;},
+    async requireSource(key,id){const source=(await this.listSources(key)).find(s=>s.id===id);if(!source)throw Error('invalid_discovery_source');if(source.removed)throw Error('discovery_source_removed');if(!source.enabled||source.searchOnly)throw Error('discovery_source_disabled');if(source.policyUrl)throw Error('source_policy_restricted');return source;},
     async setSource(key,id,input){
       const registered=(await available(key)).find(s=>s.id===id);
       if(!registered||!input||!['enabled','removed'].includes(Object.keys(input).join())||typeof Object.values(input)[0]!=='boolean')throw Error('invalid_discovery_source');
@@ -283,10 +295,11 @@ export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher
       if(registered.registrationId){await store.editDiscoverySources(key,rows=>rows.map(r=>r.id===registered.registrationId?{...r,...('removed' in input?{removedAt:input.removed?(r.removedAt??new Date(now()).toISOString()):null,enabled:false}:{enabled:input.enabled}),updatedAt:new Date(now()).toISOString()}:r));}
       else if('removed' in input)await store.setDiscoverySourceRemoved(key,id,input.removed);
       else await store.setDiscoverySourceEnabled(key,id,input.enabled);
+      if(registered.searchOnly&&(input.enabled===false||input.removed===true))jobSearch.cancel(key);
       if(input.enabled===false||input.removed===true)activeFeeds.get(key+'|'+id)?.abort(Error('discovery_source_disabled'));
       return {sources:await this.listSources(key)};
     },
-    async refresh(key,{force=false,sourceId,taskId,signal:taskSignal,trigger='manual',catalogSession=false,scope,restart=false,newJobLimit}={}){
+    async refresh(key,{force=false,sourceId,taskId,signal:taskSignal,trigger='manual',catalogSession=false,scope,failureRunId,restart=false,newJobLimit}={}){
       if(newJobLimit!==undefined&&(trigger!=='scheduled'||!Number.isSafeInteger(newJobLimit)||newJobLimit<1||newJobLimit>MAX_NEW_JOBS_PER_SYNC))throw Error('invalid_discovery_preferences');
       const retryFailed=scope==='failed';
       const autoPageOfferBiu=force&&trigger==='manual'&&sourceId===OFFERBIU_DIRECTORY.id;
@@ -296,10 +309,20 @@ export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher
         (sourceId===source.id||manualCatalog)&&publicPageAdapters.has(source.adapterId);
       if(restart&&!manualCatalog)throw Error('invalid_discovery_preferences');
       if(sourceId)await this.requireSource(key,sourceId);
-      if(flights.has(key)){if(restart||retryFailed||retryFlights.has(key))throw Error('task_in_progress');return flights.get(key);}
+      const identity=JSON.stringify([trigger,sourceId,newJobLimit,force,taskId,scope,failureRunId,manualCatalog,restart]);
+      const current=flights.get(key);
+      if(current){
+        if(restart||retryFailed||current.identity!==identity||current.signal!==taskSignal)throw Error('task_in_progress');
+        return current.work;
+      }
       const continuous=manualCatalog&&sources.some(source=>source.catalogManaged);
       const budget=continuous?catalogBudget:collectionBudget;
-      const control=sourceSync.begin(key,taskId,sourceId);controls.set(key,control);let stopReason=null,collectionRequests=0;
+      const control=sourceSync.begin(key,taskId,sourceId);
+      // A stop for the previous run may arrive while reading preferences.
+      // Never expose the old run ID beside the next controller.
+      progress.delete(key);
+      controls.set(key,control);
+      let stopReason=null,collectionRequests=0;
       const noteStop=()=>{if(!stopReason&&['discovery_stop_requested','discovery_source_stop_requested'].includes(control.signal.reason?.message))stopReason='stop_requested';};control.signal.addEventListener('abort',noteStop,{once:true});if(control.signal.aborted)noteStop();
       const timer=setTimeout(()=>{stopReason='run_budget';control.abort();},budget.runMs);
       let releaseCollection;
@@ -316,12 +339,18 @@ export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher
           (await store.readDiscoverySources(key)).some(row=>row.automatic&&row.enabled&&!row.foundFrom&&row.verification?.status==='pending');
         const scanAfterKnown=defaultSources&&trigger==='manual'&&!pendingUserSource;
         if(!retryFailed&&directory&&!sourceId&&!scanAfterKnown)await scanDirectory();
+        const batch=failureRunId&&state.failureRuns?.find(x=>x.runId===failureRunId);
+        if(failureRunId&&(!retryFailed||!batch))throw Error('invalid_discovery_preferences');
+        const fromBatch=batch&&new Set(batch.failures.map(x=>x.id));
         const retryIds=retryFailed?new Set((await this.listSources(key)).filter(row=>
+          (!fromBatch||fromBatch.has(row.id))&&!discoveryLoginBlocked(row.failureCode)&&
           row.id!==JOBRADAR_SOURCE.id&&row.enabled&&!row.removed&&!row.catalogDisabled&&!row.waitingForRetry&&
           (!row.needsLogin||row.connection?.status==='connected')&&row.failureStage!=='岗位入库'&&
           ['failed','partial','blocked'].includes(row.status)&&
           (transientCatalogFailure.has(row.failureCode)||row.failureCode==='source_rate_limited')).map(row=>row.id)):null;
-        const all=(await available(key)).filter(source=>(!sourceId||source.id===sourceId)&&!source.removed&&state.sourceRemoved?.[source.id]!==true&&sourceEnabled(source,state)&&
+        // Search-only sources never participate in sync, restart or retry.
+        const all=(await available(key)).filter(source=>
+          !source.searchOnly&&(!sourceId||source.id===sourceId)&&!source.removed&&state.sourceRemoved?.[source.id]!==true&&sourceEnabled(source,state)&&
           (!retryIds||retryIds.has(source.id))&&(sourceId||trigger==='manual'||!source.catalogManaged));
         const rotations=state.lastResult?.nextSourceOffsets??{};
         const legacyOffset=!defaultSources&&state.lastResult?.trigger===trigger?state.lastResult.nextSourceOffset:0;
@@ -393,6 +422,12 @@ export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher
           const source=queue.shift();
           taskSignal?.throwIfAborted();
           if(control.signal.aborted)break;
+          let releaseHost;
+          try{
+          if(sourceReads){
+            try{releaseHost=await sourceReads.enter(key,source,taskSignal?AbortSignal.any([taskSignal,control.signal]):control.signal);}
+            catch(error){if(control.signal.aborted)break;throw error;}
+          }
           examined.add(source.id);
           const saved=latest.get(source.id)??state.sourceStates?.[source.id]??legacySingleSourceResult(state.lastResult,source.id);
           const previous=saved?.source?.sourceUrl===publicSource(source).sourceUrl?saved:null;
@@ -492,6 +527,7 @@ export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher
             [...new Map([...priorPageNotices,...rows].map(row=>[row.id??JSON.stringify([row.sourceUrl,row.title,row.publishedAt]),row])).values()]:rows;
           const consumed=new Set();
           const matches=item=>{
+            // The local pool filters apply when browsing, not when saving this public batch.
             const kind=recruitmentKind(item);
             if(preferences.recruitmentType&&kind!=='unknown'&&kind!==preferences.recruitmentType)return false;
             if(preferences.cities.length&&item.location&&!preferences.cities.some(city=>item.location.includes(city)))return false;
@@ -603,7 +639,9 @@ export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher
           if(taskSignal?.aborted)throw Error('discovery_task_interrupted');
           const completion=catalog&&result.status==='completed'&&!result.error?{catalogId:catalog.id,completedIdentity:catalogIdentity(source)}:undefined;
           report(result);
-          await store.saveDiscoverySourceResult(key,result.source.id===OFFERBIU_DIRECTORY.id?sessions.get(result.source.id):result,state.revision,completion);
+          // A cancelled request with no data has no new source outcome to commit.
+          if(!(result.status==='stopped'&&stopReason==='stop_requested'&&!result.found&&previous?.finishedAt))
+            await store.saveDiscoverySourceResult(key,result.source.id===OFFERBIU_DIRECTORY.id?sessions.get(result.source.id):result,state.revision,completion);
           running.get(key)?.delete(source.id);
           if(source.registrationId){const count=store.countDiscoverySourceJobs?await store.countDiscoverySourceJobs(key,source.id):(await store.queryJobOpportunities(key,new URLSearchParams({source:source.id,status:'all'}))).total;
             await store.editDiscoverySources(key,rows=>rows.map(row=>row.id===source.registrationId?{...row,lastRunAt:result.finishedAt,
@@ -625,6 +663,7 @@ export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher
             if(source.preferredCatalog&&advanced&&!result.error)queue.unshift(source);else queue.push(source);
           }else live.completedSources++;
           total.nextSourceOffset=(all.findIndex(row=>row.id===source.id)+(stopReason==='job_limit'?0:1))%Math.max(1,all.length);
+          }finally{releaseHost?.();}
         }
         };
         // Overlap only independent public boards. Keep shared/browser sessions and job caps sequential.
@@ -678,16 +717,17 @@ export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher
         total.sources=usedParallel?selected.map(source=>sessions.get(source.id)).filter(Boolean):[...sessions.values()];
         total.unexecutedSources=total.sources.filter(row=>row.status==='deferred').map(row=>({...row.source,reason:row.deferredReason}));
         total.blockedSources=total.sources.filter(row=>discoverySourceBlocked(row.error)).map(row=>({...row.source,reason:row.error}));
-        total.executedSources=attempted;
+        total.executedSources=live.executedSources=attemptedSources.size;
         total.cached=total.sources.length>0&&total.sources.every(row=>row.cached);
         if(!retryFailed&&directory&&observed.length&&!taskSignal?.aborted)total.discoveredFromJobs=await directory.register(key,observed);
         const measured=total.sources.filter(row=>!row.cached||total.cached);total.metricsKnown=Object.fromEntries(['found','failed','added','updated'].map(key=>[key,measured.some(row=>discoveryMetricKnown(row,key))]));
         for(const result of total.sources){total.requests+=result.cached?0:result.requests;if(!result.cached||total.cached){total.found+=result.found;total.matched+=result.matched;}
-          // A cached successful source is not another new import when a failed peer retries.
-          if(!result.cached||total.cached)for(const field of resultFields)total[field].push(...(result[field]??[]));}
+          // Historical source counts are useful for browsing, never for this run's writes.
+          if(!result.cached)for(const field of resultFields)total[field].push(...(result[field]??[]));}
         const required=total.sources.filter(row=>row.status!=='skipped'&&row.status!=='unsupported');
         total.status=control.signal.aborted?'stopped':!selected.length?(total.resumedSourceCount?'completed':retryFailed?'no_retryable_failures':'disabled'):!required.length?'unsupported':
           required.every(row=>row.status==='stopped')?'stopped':required.every(row=>row.status==='failed')?'failed':required.every(row=>row.status==='completed'&&!row.error)?'completed':'partial';
+        if(total.status==='completed'&&(total.directory?.failed||total.directory?.failures?.length))total.status='partial';
         if(total.status==='unsupported')total.message=total.sources.some(row=>row.skipReason==='manual_required')?
           '这些来源仅在手动获取岗位时读取。':'已启用来源暂不覆盖这个招聘类型。请调整类型或启用其他来源。';
         total.finishedAt=new Date(now()).toISOString();
@@ -703,9 +743,16 @@ export function createOpportunityDiscovery({store,fetcher=createDiscoveryFetcher
           }
         }
         const finishedCatalogId=catalog&&(!control.signal.aborted||stopReason==='job_limit')?catalog.id:undefined;
-        await store.saveDiscoveryResult(key,total,state.revision,{sourceId,preserveFullRun:retryFailed,finishedCatalogId});live.finishedAt=total.finishedAt;live.status=total.status;live.stopReason=total.stopReason;live.phase='completed';live.source=null;return total;
+        await store.saveDiscoveryResult(key,total,state.revision,{sourceId,preserveFullRun:retryFailed,finishedCatalogId});live.finishedAt=total.finishedAt;live.status=total.status;live.stopReason=total.stopReason;live.phase='completed';live.source=null;
+        // Preserve the reason for an empty scan in progress just as in lastResult.
+        // Never copy directory URLs or diagnostics to the progress response.
+        const failures=(total.directory?.failed??0)+(total.directory?.failures?.length??0);
+        if(total.cached&&total.requests===0)live.cached=true;
+        if(failures)live.directory={failed:failures};
+        if(total.status==='unsupported'&&total.sources.length&&total.sources.every(row=>row.status==='skipped'&&row.skipReason==='manual_required'))live.onlyManualSources=true;
+        return total;
       })();
-      flights.set(key,work);if(retryFailed)retryFlights.add(key);try{return await work;}finally{releaseCollection?.();clearTimeout(timer);sourceSync.finish(key,control);flights.delete(key);retryFlights.delete(key);running.delete(key);controls.delete(key);const live=progress.get(key);if(live?.status==='running'||live?.status==='stopping')live.status='interrupted';}
+      flights.set(key,{work,identity,signal:taskSignal});try{return await work;}finally{releaseCollection?.();clearTimeout(timer);sourceSync.finish(key,control);flights.delete(key);running.delete(key);controls.delete(key);const live=progress.get(key);if(live?.status==='running'||live?.status==='stopping')live.status='interrupted';}
     }
   };
 }

@@ -108,8 +108,7 @@
 .ai-config-balance-amount>div+div{margin-top:4px}
 
 .ai-config-consent>footer{align-items:center;justify-content:flex-end;flex-wrap:wrap}
-.ai-config-consent .ai-consent-remember{display:inline-flex;align-items:center;gap:8px;max-width:100%;margin:0;flex:none;cursor:pointer}
-.ai-config-consent .ai-consent-remember input{width:1em;height:1em;margin:0;flex:none;accent-color:var(--accent)}
+
 .ai-config-consent .confirmation-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:inherit;max-width:100%}
 
 
@@ -118,13 +117,22 @@
 
 
 /* Current selection and permission share a heading, not two stacked action bars. */
-.ai-config-current{grid-column:1/-1;padding:16px 20px;display:grid;gap:10px}
-.ai-config-current .ai-config-current-top{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;padding:0;flex-wrap:wrap}
+.ai-config-current{grid-column:1/-1;padding:16px 20px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px 32px;align-items:start}
+.ai-config-current:has(.ai-config-search-group){display:flex;flex-wrap:wrap;gap:12px 28px}
+.ai-config-current-fields{display:flex;align-items:start;flex-wrap:wrap;min-width:0;gap:12px 28px;flex:1 1 280px}
+.ai-config-current-fields:has(>.ai-setup-effort:not([hidden])){flex:0 1 534px}
+.ai-config-current-fields>.ai-config-model-group,.ai-config-search-group{flex:1 1 280px}
+.ai-config-current-fields>.ai-setup-effort{flex:0 1 186px;display:grid;align-content:start;gap:10px;max-width:100%}
+.ai-config-current-fields>.ai-setup-effort>span:first-child{display:flex;align-items:center;min-height:32px;font-size:16px;font-weight:700;line-height:1.5}
+.ai-config-current-fields>.ai-setup-effort .v3-select{min-width:0}
+.ai-config-model-group{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;align-content:start}
+.ai-config-current .ai-config-model-group>.ai-config-note{margin:0;max-width:40em;overflow-wrap:anywhere}
+.ai-config-model-actions{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ai-config-model-actions:not(:has(button:not([hidden]))){display:none}
+.ai-config-current .ai-config-current-top{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;padding:0;flex-wrap:wrap;min-height:32px}
 .ai-config-current-heading{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
-.ai-config-auth-badge{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:2px 8px;background:var(--teal-bg);color:var(--teal);font-size:12px}
-.ai-config-auth-badge::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor}
-.ai-config button.ai-config-revoke{border-color:transparent;background:transparent;color:var(--muted);font-size:var(--action-font-size);min-height:30px;padding:3px 6px}
-.ai-config-current>.ai-config-field{max-width:38rem}
+
+.ai-setup .ai-config-model-group>.ai-config-field{width:100%;max-width:320px}
 .ai-config-delete-blocked{width:100%;display:grid;gap:8px;padding:13px 15px;background:var(--warn-bg);border:1px solid var(--line);border-radius:8px;color:var(--ink)}
 .ai-config-delete-blocked strong{color:var(--warn)}.ai-config-delete-blocked ul{margin:0;padding-inline-start:1.35em;overflow-wrap:anywhere}
 .ai-config-delete-blocked li small{margin-inline-start:8px;color:var(--muted)}.ai-config-delete-blocked p{margin:0;color:var(--muted)}
@@ -134,7 +142,7 @@
 .ai-config-pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(155px,1fr) auto;align-items:end;gap:12px;min-width:0}
 .ai-config-pair>.ai-config-field,.ai-config-dialog .ai-config-pair>.ai-config-field{margin:0}
 .ai-config-pair :is(select,.v3-select,.v3-select-trigger){min-width:0;width:100%;max-width:100%}
-.ai-config-current>.ai-config-field[hidden],.ai-config-pair>[hidden]{display:none}
+.ai-config-model-group>.ai-config-field[hidden],.ai-config-pair>[hidden]{display:none}
 .ai-config-new-models .ai-config-pair{grid-template-columns:minmax(0,1.5fr) minmax(135px,1fr)}
 .ai-config-new-models details[open] summary{margin-bottom:8px}
 .ai-config-current{min-width:0;container-type:inline-size}
@@ -207,9 +215,8 @@
 .ai-setup .ai-config-field{margin:0;min-width:0;max-width:none;font-weight:500;line-height:1.5}
 .ai-setup :is(input,select,.v3-select,.v3-select-trigger){min-width:0;max-width:100%;width:100%;font-weight:400}
 .ai-setup .ai-config-current,.ai-setup .ai-config-service-detail{overflow:visible}
-.ai-setup-choices{display:flex;flex-wrap:wrap;align-items:end;gap:10px 20px;min-width:0}
-.ai-setup-choices>.ai-config-field{flex:1 1 200px;max-width:38rem}
-.ai-setup-choices>.ai-setup-effort{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;flex:0 1 19rem}
+.ai-setup-choices{display:grid;grid-template-columns:minmax(0,320px);gap:10px;min-width:0}
+.ai-setup-choices>.ai-config-field{width:100%;max-width:320px}
 .ai-setup-effort>span{white-space:nowrap}
 .ai-setup .ai-config-detail-head{flex-wrap:wrap}
 .ai-setup .ai-config-identity{flex:1 1 180px;overflow-wrap:anywhere}
@@ -220,7 +227,7 @@
 .ai-connection-editor .ai-config-field{min-width:0}
 .ai-connection-editor .ai-setup-info:not([hidden]){margin-bottom:12px}
 .ai-setup .ai-config-identity{min-width:0}
-.ai-setup .ai-setup-choices>:is(.primary,.ai-setup-test){min-height:38px}
+.ai-setup .ai-config-model-actions>:is(.primary,.ai-setup-test){min-height:34px}
 .ai-setup-test-copy{margin:4px 0 16px;line-height:1.65;color:var(--muted)}
 .ai-probe-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding-block:14px;border:1px solid var(--line);border-radius:8px}
 .ai-probe-results>div{display:grid;min-width:0;justify-items:center;align-content:start;gap:8px;padding-inline:4px}
@@ -228,12 +235,34 @@
 .ai-probe-results dt{color:var(--ink);font-size:13px;line-height:1.5;text-align:center}
 .ai-probe-results dd.ai-config-badge{justify-self:center;margin:0}
 .ai-probe-results+.ai-config-inline-error{margin:12px 0 0}
-@container (max-width:535px){
- .ai-setup-choices>.ai-config-field{flex-basis:100%}
-}
 @media(max-width:760px){
  .ai-setup .ai-config-service-rows{max-height:184px;overflow:auto}
 }
 @media(max-width:540px){
  .ai-connection-editor .ai-config-editor-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Provider and model share the workbench select's native value, portal and focus lifecycle. */
+/* The popover remains painted during its discrete exit. Keep both columns until display:none. */
+body.v3-native .ai-provider-pool:popover-open{display:grid}
+body.v3-native .ai-provider-pool{
+ grid-template-columns:minmax(0,37%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);overflow:hidden;
+}
+.ai-provider-pool :is(.pool-providers,.pool-models){overflow:auto;min-width:0;overscroll-behavior:contain}
+.ai-provider-pool .pool-providers{border-inline-end:1px solid var(--line);padding-inline-end:6px}
+.ai-provider-pool .pool-models{padding-inline-start:6px}
+.ai-provider-pool .pool-models h3{color:var(--muted);overflow-wrap:anywhere}
+body.v3-native .ai-provider-pool .pool-providers button{justify-content:space-between;gap:4px}
+.ai-provider-pool .pool-providers svg{width:14px;height:14px;flex:none;transform:rotate(-90deg)}
+body.v3-native .ai-provider-pool button[role=option]{text-align:left;white-space:normal;overflow-wrap:anywhere;height:auto;box-shadow:none}
+body.v3-native .ai-provider-pool button[role=option]:not([aria-selected=true]):not(:hover):not(:focus-visible){background:transparent;color:var(--ink)}
+.ai-provider-pool button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-reduce-motion=true]) .ai-provider-pool:popover-open .pool-models{animation:ai-pool-list 170ms ease-out}
+ html:not([data-reduce-motion=true]) .ai-config :is(.ai-config-tabs button,.ai-service-row,.v3-select-trigger,.ai-setup-test),
+ html:not([data-reduce-motion=true]) .ai-config-dialog :is(.v3-select-trigger,summary){
+  transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease,box-shadow 160ms ease;
+ }
+ html:not([data-reduce-motion=true]) .ai-config-current .ai-setup-effort:not([hidden]){animation:ai-pool-list 170ms ease-out}
+}
+@keyframes ai-pool-list{from{opacity:.55;translate:3px 0}to{opacity:1;translate:0 0}}

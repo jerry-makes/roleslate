@@ -1,8 +1,9 @@
+import {revealPanelContent} from './panel-motion.mjs';
 import {autoSaveSetting} from './gear-preferences.mjs';
 import {highlightSearch} from './search-highlight.mjs';
 import {updateTourInventory} from './product-tour-examples.mjs';
 import {tutorialPreview} from './product-tour-topics.mjs';
-import {settlePageRead} from './read-state.mjs';
+import {settlePageRead,releaseReadLayer} from './read-state.mjs';
 import {showResultToast} from './ui-surfaces.mjs';
 import {pageState,returningToPage,poolQueryState} from './session-navigation.mjs';
 import {createPoolTable,installPoolTableLayout} from './pool-table.mjs';
@@ -10,7 +11,7 @@ import {installPoolCompanyView} from './pool-company-view.mjs';
 import {noticeLink,noticeMaterialReader} from './notice-material-client.mjs';
 import {createImportWizard} from './import-wizard.mjs';
 import {GEOGRAPHY_PROVINCES,completeGeographyOptions,canonicalProvince,canonicalCity} from '/geography-catalog.mjs';
-import {installPoolGalleryLayout,centeredPoolOptions,installPoolHeaderA} from './opportunity-gallery.mjs';
+import {updatePoolNumber,installPoolGalleryLayout,centeredPoolOptions,installPoolHeaderA} from './opportunity-gallery.mjs';
 import {dropdownChevron} from './ui-surfaces.mjs';
 import {renderJobInformation,renderJobFacts,renderJobSource,salaryLabel,pageTarget,indexLabels,sourceLabels,visibleSourceName,jobPublishedLabel,jobSourceLabel,comparisonJobContent} from './job-presentation.mjs';
 import {compactValues,poolCardFacts} from './pool-summary.mjs';
@@ -23,11 +24,13 @@ import {RISK_GROUP_LABELS} from '/job-risk-policy.mjs';
 import {emptyState,anchoredPopover} from './ui-surfaces.mjs';
 import { processingFeedback,installFeedbackTriggers } from '/processing-feedback.mjs';
 import {poolWaitingNotice} from './pool-waiting-notice.mjs';
-import {afterSurfaceExit} from './surface-motion.mjs';
+import {afterSurfaceExit,reducedSurfaceMotion} from './surface-motion.mjs';
 import {manualJobEditor} from './manual-job-editor.mjs';
 import {installPoolUpdateCard} from './pool-update-card.mjs';
 import {comparablePoolScope} from './pool-update-statistics.mjs';
 import {JOB_POOL_CAPACITY} from '/public/job-pool-capacity.mjs';
+import {createIndexClient} from './job-index-client.mjs';
+import {indexRecord} from './job-index-links.mjs';
 import {taskDialog} from '/task-dialog.mjs';
 import {installPoolMatching,matchLabels} from '/pool-matching.mjs';
 const $ = id => document.getElementById(id);
@@ -78,7 +81,7 @@ field('salaryDisclosure','薪资说明',[['all','不限薪资说明'],['disclose
 field('experience','经验要求',[['','不限经验'],['entry','应届 / 无经验要求'],['1-3','1–3年'],['3-5','3–5年'],['5+','5年以上'],['unknown','未说明']],more);
 for(const input of advancedPanel.querySelectorAll('input,select,textarea'))input.setAttribute('form','pool-query');
 const collections=document.createElement('nav');collections.className='pool-collections';collections.setAttribute('aria-label','收藏视图');
-for(const [value,text]of [['all','全部机会'],['saved','已收藏'],['my_jobs','跟进中']]){const b=document.createElement('button');b.type='button';b.textContent=text;b.className='secondary';b.dataset.collection=value;b.onclick=()=>{const next=new URLSearchParams(params);if(value==='all')next.delete('userState');else next.set('userState',value);next.delete('page');void applyCommonQuery(next);};collections.append(b);}
+for(const [value,text]of [['all','全部机会'],['saved','已收藏'],['my_jobs','跟进中']]){const b=document.createElement('button');b.type='button';b.textContent=text;b.className='secondary';b.dataset.collection=value;b.onclick=()=>{void applyCommonQuery(filterQuery(params,{userState:value==='all'?null:value}));};collections.append(b);}
 document.querySelector('.pool-results-heading').prepend(collections);const sortLabel=$('pool-sort').closest('label');$('pool-sort').setAttribute('form','pool-query');document.querySelector('.pool-results-heading>.actions').prepend(sortLabel);
 const toolbar=document.querySelector('.pool-results-heading'),toolbarSummary=document.createElement('div');toolbarSummary.className='pool-toolbar-summary';toolbarSummary.append(collections,$('opportunity-count').parentElement);toolbar.prepend(toolbarSummary);const toolbarTools=toolbar.querySelector(':scope>.actions');toolbarTools.classList.add('pool-toolbar-tools');const comparisonTools=document.createElement('div');comparisonTools.className='pool-comparison-tools';comparisonTools.setAttribute('role','group');comparisonTools.setAttribute('aria-label','岗位比较');comparisonTools.append($('compare-count'),$('pool-compare'),$('compare-clear'));toolbarTools.append(comparisonTools);const views=document.createElement('div');views.className='pool-view-tools';views.setAttribute('role','group');views.setAttribute('aria-label','视图');const viewLabel=document.createElement('span');viewLabel.textContent='视图';views.append(viewLabel);const viewButtons=[];let poolView=['table','cards'].includes(sessionStorage.getItem('career-pool-display-b'))?sessionStorage.getItem('career-pool-display-b'):'cards';for(const [value,label]of [['table','表格'],['cards','卡片']]){const b=document.createElement('button');b.type='button';b.className='small';b.textContent=label;b.onclick=()=>void changePoolView(value);views.append(b);viewButtons.push([b,value]);}toolbarTools.prepend(views);
 
@@ -88,23 +91,29 @@ const matchSortOption=new Option('匹配度优先','matchFit');$('pool-sort').ad
 // Gallery layout moves work nature outside the form; keep its real form owner.
 for(const input of advancedPanel.querySelectorAll('input,select,textarea'))input.setAttribute('form','pool-query');
 const defaults = {salaryDisclosure:'all',matchFit:'all',deadlineWithin:'any',employmentType:'all', hasPlan:'any', status: 'active',recruitmentStatus:'all',userState:'all',recruitmentType:'all',personalFit:'all',newOnly:'any', publishedWithin: 'any', discoveredWithin: 'any', sort: 'publishedDesc', pageSize: '20' };
-$('pool-pageSize').options[0].after(new Option('24 条','24'));
 function defaultPageSize(query,view=poolView){
   return view==='cards'&&!['company','announcements'].includes(query.get('poolMetric'))?'24':defaults.pageSize;
 }
 async function changePoolView(view){
-  if(busy||!result||wantsCompanyView()||wantsAnnouncements()||$('opportunity-list').hasAttribute('data-view-read')||view===poolView)return;
+  if(busy||!result||wantsCompanyView()||wantsAnnouncements()||view===poolView)return;
   const previous=poolView, previousSize=defaultPageSize(params,previous);
   poolView=view;
   try{sessionStorage.setItem('career-pool-display-b',view);}catch{/* The view still works without session storage. */}
   const size=defaultPageSize(params,view);
-  if(params.has('pageSize')||size===previousSize){render();return;}
+  const pending=poolNavigation||$('opportunity-list').hasAttribute('data-view-read');
+  const resize=!params.has('pageSize')&&size!==previousSize;
+  if(!pending&&!resize){render();revealPanelContent($('opportunity-list'));return;}
   const target=new URLSearchParams(params);
-  if(result.page>1)target.set('page',String(Math.floor((result.page-1)*result.pageSize/Number(size))+1));
-  await applyCommonQuery(target);
+  // Anchor repeated switches to the last successful page, never to another filter's results.
+  if(resize&&result.page>1&&samePoolQuery(target,renderedQuery,['page'])){
+    target.set('page',String(Math.floor((result.page-1)*result.pageSize/Number(size))+1));
+  }
+  // A cached page for the same URL may have a different implicit page size.
+  await navigatePool(target,{forceRead:true});
 }
 let sourceJump;try{sourceJump=JSON.parse(sessionStorage.getItem('career-source-jobs-scope')||'null');}catch{}
 let params = new URLSearchParams(location.search), result = null, items = [], selected = null, busy = false, poolUpdateCard=null;
+const assistantVisit=params.get('from')==='assistant';
 let directionKeyword=params.get('from')==='direction'?params.get('q'):null;
 params.delete('from');
 const directionSearch=()=>!!directionKeyword&&params.get('q')===directionKeyword&&!params.has('matchScope');
@@ -216,7 +225,9 @@ function ensureDetailDialog(){
   document.body.style.overflow='hidden';
   detailDialog.showModal();
 }
+let recentJoin;
 function clearDetailSelection(){
+  recentJoin=undefined;
   detailRevision++;selected=null;
   const detail=$('opportunity-detail');
   if(detailDialog.open)detail.hidden=true;
@@ -244,6 +255,7 @@ const detailReadView=document.createElement('section');
    detailOpener=opener??detailOpener;
    delete detailDialog.dataset.noteObject;
    clearDetailSelection();
+   if(item.searchPreview)return showPreview(item);
    const read=new AbortController(),signal=AbortSignal.any([read.signal,AbortSignal.timeout(15000)]);
    detailRead=read;
    const trigger=opener?.tagName==='BUTTON'?opener:null;
@@ -260,7 +272,7 @@ const detailReadView=document.createElement('section');
    for(let i=0;i<3;i++)add(shapes,'div','','pool-detail-read-line skeleton-shape');
    setDetailReadState('loading');ensureDetailDialog();
    $('opportunity-back').focus({preventScroll:true});
-   detailReadView.parentElement.scrollTop=0;
+   detailDialog.scrollTop=0;
    try{
      await show(item,{signal});
      signal.throwIfAborted();
@@ -338,7 +350,24 @@ function updateVisibleUserState(id,field,value){
   if(selected?.id===id)context={...context,[field]:value};
 }
 async function setUserState(item,input){
-  const {inMyJobs}=await writeUserState(item,input);
+  const revision=detailRevision;
+  let saved;
+  try{saved=await writeUserState(item,input);}
+  catch(error){
+    if(!input.undoJoin||error.message!=='opportunity_version_conflict')throw error;
+    status.textContent='';
+    if(activePoolDetail(item,revision)){
+      recentJoin=undefined;
+      renderDetailActions();
+      showResultToast('跟进记录已变化，未撤销。',{error:true});
+    }
+    return false;
+  }
+  const {inMyJobs}=saved;
+  if(activePoolDetail(item,revision)){
+    recentJoin=saved.joinReceipt?{id:item.id,token:saved.joinReceipt}:undefined;
+    if(inMyJobs&&!recentJoin&&input.allowUndo)showResultToast('已加入我的岗位');
+  }
   updateVisibleUserState(item.id,'inMyJobs',inMyJobs);
   document.dispatchEvent(new Event('career-data-changed'));
   if(selected?.id===item.id)renderDetailActions();
@@ -361,8 +390,12 @@ function userActions(parent,item,state,origin){
 function appendTrackingAction(parent,item,joined,origin){
   const table=parent.classList.contains('pool-table-actions');
   const group=joined&&!origin&&!table?add(parent,'span','','pool-joined'):parent;
-  const label=joined?(table?'取消跟进':'取消加入'):(origin||table?'加入跟进':'加入我的岗位');
-  button(group,label,()=>run(()=>setUserState(item,{inMyJobs:!joined}),joined?'正在移出列表…':'正在加入我的岗位…')).classList.add('pool-track-toggle');
+  const detail=parent.id==='opportunity-detail-actions';
+  const receipt=detail&&joined&&recentJoin?.id===item.id?recentJoin.token:null;
+  if(receipt)add(group,'span','已加入','pool-join-result').role='status';
+  const label=receipt?'撤销':joined?(table?'取消跟进':'取消加入'):(origin||table?'加入跟进':'加入我的岗位');
+  const input=receipt?{undoJoin:receipt}:detail&&!joined?{inMyJobs:true,allowUndo:true}:{inMyJobs:!joined};
+  button(group,label,()=>run(()=>setUserState(item,input),joined?'正在移出列表…':'正在加入我的岗位…')).classList.add('pool-track-toggle');
   if(!joined||table)return;
   const link=add(origin??group,'a','','ui-action-link pool-my-jobs-link');link.href='/my-jobs?opportunity='+encodeURIComponent(item.id);link.setAttribute('aria-label','查看我的岗位');link.title='查看我的岗位';link.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v13H4zM9 7V4h6v3M4 12h16M10 12v3h4v-3"/></svg>';
 }
@@ -387,19 +420,32 @@ function companyFavorite(parent,item,choose){
 }
 function paintFavorite(control,id){
  const request=favoriteRequests.get(id),confirmed=control.dataset.confirmed==='true',table=control.closest('.pool-table-actions,.pool-company-job-actions');
- control.disabled=request?.pending??false;control.textContent=request?.error?'失败重试':confirmed?'已收藏':'收藏';
+ // Keep the native hit target, icon and label nodes through both halves of a save.
+ control.disabled=request?.pending??false;
+ const text=request?.error?'失败重试':confirmed?'已收藏':'收藏';
+ const labelNode=control.lastChild;
+ if(labelNode?.nodeType!==Node.TEXT_NODE)control.append(text);
+ else if(labelNode.data!==text)labelNode.data=text;
  control.setAttribute('aria-pressed',String(confirmed));control.setAttribute('aria-busy',String(!!request?.pending));
  if(request?.error||confirmed)control.title=request?.error??'取消收藏';else control.removeAttribute('title');
  const label=request?.error?`失败重试：${request.error}；原状态${confirmed?'已收藏':'未收藏'}`:confirmed?'取消收藏':'收藏';
  control.setAttribute('aria-label',label+(control.dataset.favoriteTitle?'：'+control.dataset.favoriteTitle:''));
  control.classList.toggle('favorite-error',!!request?.error);control.classList.toggle('is-saved',confirmed);
- if(table||control.closest('.pool-card-actions'))control.prepend(bookmarkIcon(confirmed&&!!table));
+ if(table||control.closest('.pool-card-actions')){
+   const icon=control.querySelector('svg');
+   if(!icon)control.prepend(bookmarkIcon(confirmed&&!!table));
+   else if(table)icon.querySelector('path').setAttribute('fill',confirmed?'currentColor':'none');
+ }
 }
-async function saveFavorite(item,state,trigger){const previous=favoriteRequests.get(item.id);if(previous?.pending)return;const restoreFocus=document.activeElement?.dataset.favoriteId===item.id;const confirmed=trigger?trigger.dataset.confirmed==='true':state.favorite;const target=previous?.error?previous.target:!confirmed;favoriteRequests.set(item.id,{pending:true,target});const paint=()=>document.querySelectorAll(`[data-favorite-id="${CSS.escape(item.id)}"]`).forEach(control=>paintFavorite(control,item.id));paint();
- try{const updated=(await api('/'+item.id+'/context','PATCH',{favorite:target})).context;favoriteRequests.delete(item.id);state.favorite=updated.favorite;showResultToast(updated.favorite?'已收藏':'已取消收藏');document.querySelectorAll(`[data-favorite-id="${CSS.escape(item.id)}"]`).forEach(control=>{control.dataset.confirmed=String(updated.favorite);});updateVisibleUserState(item.id,'favorite',updated.favorite);try{if(needsUserStateRefresh('favorite'))await refresh();}catch{status.textContent='收藏已保存，列表读取未完成，请刷新列表。';}if(selected?.id===item.id)renderDetailActions();if(!document.querySelector(`[data-opportunity-id="${CSS.escape(item.id)}"]`))$('opportunity-list').focus({preventScroll:true});}
+async function saveFavorite(item,state,trigger){const previous=favoriteRequests.get(item.id);if(previous?.pending)return;let starred=false;const restoreFocus=document.activeElement?.dataset.favoriteId===item.id;const confirmed=trigger?trigger.dataset.confirmed==='true':state.favorite;const target=previous?.error?previous.target:!confirmed;favoriteRequests.set(item.id,{pending:true,target});const paint=()=>document.querySelectorAll(`[data-favorite-id="${CSS.escape(item.id)}"]`).forEach(control=>paintFavorite(control,item.id));paint();
+ try{const updated=(await api('/'+item.id+'/context','PATCH',{favorite:target})).context;favoriteRequests.delete(item.id);state.favorite=updated.favorite;starred=target&&!confirmed&&updated.favorite;if(!starred||!trigger?.closest('.pool-card-actions'))showResultToast(updated.favorite?'已收藏':'已取消收藏');document.querySelectorAll(`[data-favorite-id="${CSS.escape(item.id)}"]`).forEach(control=>{control.dataset.confirmed=String(updated.favorite);});updateVisibleUserState(item.id,'favorite',updated.favorite);try{if(needsUserStateRefresh('favorite'))await refresh();}catch{status.textContent='收藏已保存，列表读取未完成，请刷新列表。';}if(selected?.id===item.id)renderDetailActions();if(!document.querySelector(`[data-opportunity-id="${CSS.escape(item.id)}"]`))$('opportunity-list').focus({preventScroll:true});}
  catch{favoriteRequests.set(item.id,{target,error:'保存未完成，请重试，原收藏状态未改变'});showResultToast('收藏未保存，请重试',{error:true,retry:()=>saveFavorite(item,state)});}
  finally{
   paint();
+  if(starred&&!reducedSurfaceMotion()){
+   const toggle=trigger?.isConnected?trigger:document.querySelector('[data-favorite-id="'+CSS.escape(item.id)+'"]');
+   toggle?.querySelector('svg')?.animate([{scale:1},{scale:1.23,offset:.42},{scale:1}],{duration:235,easing:'ease-out',id:'favorite-saved'});
+  }
   if(restoreFocus&&document.activeElement===document.body){
    if(trigger?.closest('.pool-company-picker:not([hidden])'))trigger.focus({preventScroll:true});
    else if(!document.querySelector('dialog[open]'))document.querySelector('[data-favorite-id="'+CSS.escape(item.id)+'"]')?.focus({preventScroll:true});
@@ -422,6 +468,7 @@ async function run(action, label,{notify=false,feedback=false,noticeHost}={}) {
     job_membership_failed:'岗位已在岗位池，未能全部加入我的岗位，请重试加入。',
     invalid_opportunity_query: '筛选参数无效，请清空筛选后重试。',
     source_identity_conflict:'岗位身份不一致，请核对原文后重新读取。',
+    index_preview_expired:'搜索结果已过期，请重新搜索。',
     source_preview_expired:'读取结果已过期，请重新读取链接；已填写内容仍保留。',
     opportunity_version_conflict:'岗位已经更新，请重新打开详情再编辑。',
     invalid_job_context: '标签最多 20 个、每个最多 40 字；备注最多 10000 字。请检查输入。',
@@ -432,9 +479,9 @@ async function run(action, label,{notify=false,feedback=false,noticeHost}={}) {
   finally { finishNotice({error:status.dataset.phase==='error'?status.textContent:null});delete status.dataset.phase;busy = false; done({notify:succeeded&&(notify||/保存|加入|移出|删除|导入/.test(label))}); if(status.textContent==='已完成')status.textContent=''; updatePaging(); updateComparisonSelection(); flushCommonQuery(); }
 }
 function updatePaging() {
-  const unavailable=$('opportunity-list').hasAttribute('data-view-read');
+  const unavailable=$('opportunity-list').matches('[data-view-read],[aria-busy=true]');
   const onePage=!unavailable&&result?.total>0&&result.total<=result.pageSize;
-  root.toggleAttribute('data-single-page',onePage);
+  if(!$('opportunity-list').inert)root.toggleAttribute('data-single-page',onePage);
   $('pool-previous').disabled = unavailable||!result || result.page <= 1;
   $('pool-next').disabled = unavailable||!result || result.page >= Math.max(1, Math.ceil(result.total / result.pageSize));
   if(typeof jumpInput!=='undefined'){jumpInput.disabled=unavailable||!result?.total||onePage;jumpButton.disabled=jumpInput.disabled;if(result){jumpInput.value=String(result.page);jumpInput.setCustomValidity('');}}
@@ -449,11 +496,13 @@ function updateComparisonSelection() {
 let renderedQuery='';
 let metricReadSequence=0,lastPaintedMetricRead=0,lastPaintedListRead=0,lastPaintedNoticeRead=0,navigationVersion=0;
 
-function poolMetricQuery(input){
+function poolScope(input,omit=[]){
   const query=new URLSearchParams(input);
-  for(const name of ['page','pageSize','sort','poolMetric'])query.delete(name);
+  for(const name of omit)query.delete(name);
   query.sort();return query.toString();
 }
+const poolMetricQuery=input=>poolScope(input,['page','pageSize','sort','poolMetric']);
+const samePoolQuery=(left,right,omit)=>poolScope(left,omit)===poolScope(right,omit);
 const metricParams=()=>wantsAnnouncements()?parkedJobQuery??new URLSearchParams():params;
 function paintPoolMetrics(counts,scope,read){
   const query=metricParams();
@@ -481,10 +530,6 @@ async function refreshPoolMetrics(signal){
 
 function wantsCompanyView(query=params){return query.get('poolMetric')==='company';}
 function usesPoolNavigation(query=params){return wantsAnnouncements(query)||['company','recent'].includes(query.get('poolMetric'));}
-function samePoolQuery(left,right){
-  const a=new URLSearchParams(left),b=new URLSearchParams(right);
-  a.sort();b.sort();return a.toString()===b.toString();
-}
 function setPoolLayout(companyMode){
   const noticeMode=wantsAnnouncements(),main=root.closest('main');
   main.classList.toggle('pool-company-mode',companyMode);
@@ -493,6 +538,7 @@ function setPoolLayout(companyMode){
 
   noticeForm.hidden=!noticeMode;
   views.hidden=companyMode||noticeMode;
+  for(const [b,value]of viewButtons)b.setAttribute('aria-pressed',String(value===poolView));
   tableLayout.update(companyMode||noticeMode?'table':poolView,!companyMode&&!noticeMode);
 }
 const resultName=()=>wantsAnnouncements()?'招聘公告':wantsCompanyView()?'公司':'岗位';
@@ -500,6 +546,7 @@ function paintPoolNavigation(state,retry){
   const list=$('opportunity-list'),companyMode=wantsCompanyView();
   if(!result)root.dataset.readState=state==='loading'?'navigating':'navigation-error';
   list.replaceChildren();
+  list.inert=false;
   list.dataset.viewRead=state;
   list.classList.remove('pool-empty','pool-card-mode','pool-recent-empty');
   $('opportunity-count').textContent=state==='loading'?'':'结果暂不可用';
@@ -515,67 +562,131 @@ function paintPoolNavigation(state,retry){
   }else emptyState(list,{title:'暂时无法读取'+resultName(),icon:'job',primary:{label:'重新读取',onClick:retry}});
   updatePaging();
 }
-function navigatePool(next,{initial=false,forceRead=false}={}){
+function navigatePool(next,{initial=false,forceRead=false,fromMetric=false}={}){
+  indexClient.navigate(next);
   navigationVersion++;
-  const returning=!forceRead&&poolNavigation&&result&&!discoveryBusy&&samePoolQuery(next,renderedQuery);
+  const pageSize=next.get('pageSize')??defaultPageSize(next);
+  const returning=!forceRead&&poolNavigation&&result&&!discoveryBusy&&
+    String(result.pageSize)===pageSize&&samePoolQuery(next,renderedQuery);
+  clearTimeout(poolNavigation?.timer);
   poolNavigation?.controller.abort();
+  poolNavigation?.layer?.remove();
+  poolNavigation?.status?.remove();
+  $('opportunity-list').querySelector(':scope > .pool-view-skeleton[data-retained]')?.remove();
   if(returning){
     poolNavigation=null;params=next;
     poolUpdateCard?.selectMetric(params.get('poolMetric')??'all');
     if(!wantsAnnouncements())readControls();
-    render();updatePoolURL();
+    render();updatePoolURL();revealPanelContent($('opportunity-list'));
     return Promise.resolve(true);
   }
-  const controller=new AbortController(), navigation={controller};
+  const offset=fromMetric?Math.min($('main-scroll')?.scrollTop??0,root.querySelector('.pool-update-card')?.offsetHeight??0):0;
+  const controller=new AbortController(), navigation={controller,offset};
   poolNavigation=navigation;params=next;
+  $('pool-pageSize').value=pageSize;
   if(wantsAnnouncements()){noticeSearch.value=next.get('q')??'';noticeSource.value=next.get('source')??'';}
   poolReadState.hidden=true;
   poolUpdateCard?.selectMetric(params.get('poolMetric')??'all');
-  paintPoolNavigation('loading');
-  const read=async()=>{
-    try{return await refresh({signal:controller.signal});}
+  // Keep a stable, non-interactive result until this read owns either
+  // a skeleton or its content. Stale reads must not touch the next view.
+  const list=$('opportunity-list');
+  const retained=result&&list.childElementCount&&!list.dataset.viewRead;
+  if(retained){
+    list.inert=true;
+    list.setAttribute('aria-busy','true');
+    updatePaging();
+    navigation.timer=setTimeout(()=>{
+      if(poolNavigation!==navigation)return;
+      // Keep the previous list inert underneath. A near-boundary response
+      // can reverse a faint skeleton instead of flashing a full replacement.
+      const layer=navigation.layer=add(list,'div','','pool-view-skeleton');
+      layer.dataset.retained='';
+      // The old list is inert. Keep the announcement outside its subtree.
+      const status=navigation.status=document.createElement('span');
+      status.className='visually-hidden';status.role='status';
+      list.after(status);status.textContent='正在读取'+resultName()+'…';
+      sizePoolResultLayout();
+    },400);
+  }else paintPoolNavigation('loading');
+  navigation.promise=read();
+  return navigation.promise;
+
+  async function read(){
+    try{
+      const ready=await refresh({signal:controller.signal});
+      if(!ready||navigation!==poolNavigation||!retained)return ready;
+      // Only the data-free layer may finish over the committed list.
+      const {layer,strength}=navigation;
+      if(!layer)revealPanelContent(list);
+      else if(strength>0){
+        layer.style.animation='none';
+        layer.style.opacity=String(strength);
+        list.append(layer);
+        releaseReadLayer(layer);
+      }
+      return ready;
+    }
     catch(error){
       if(controller.signal.aborted||navigation!==poolNavigation)return false;
       if(initial&&error.message==='beta_access_required')throw error;
       paintPoolNavigation('error',()=>void navigatePool(new URLSearchParams(params)));
       return false;
-    }finally{if(navigation===poolNavigation)poolNavigation=null;}
-  };
-  navigation.promise=read();
-  return navigation.promise;
+    }finally{
+      clearTimeout(navigation.timer);
+      navigation.status?.remove();
+      if(navigation===poolNavigation){
+        poolNavigation=null;
+        if(list.inert){list.inert=false;list.removeAttribute('aria-busy');updatePaging();}
+      }
+    }
+  }
 }
 function render() {
-  const query=params.toString(),scroll=document.getElementById('main-scroll'),pagePosition=query===renderedQuery?scroll?.scrollTop??0:0,position=query===renderedQuery?$('opportunity-list').scrollTop:0;renderedQuery=query;
+  const query=params.toString(),scroll=document.getElementById('main-scroll'),pagePosition=query===renderedQuery?scroll?.scrollTop??0:poolNavigation?.offset??0,position=query===renderedQuery?$('opportunity-list').scrollTop:0;renderedQuery=query;
   const companyMode=result.grouping==='company',list=$('opportunity-list');
+  if(poolNavigation?.layer?.isConnected)
+    poolNavigation.strength=Number(getComputedStyle(poolNavigation.layer).opacity);
   poolMatching?.bindScope(result.matchScope??null);
-  delete list.dataset.viewRead;list.removeAttribute('aria-busy');
+  list.inert=false;delete list.dataset.viewRead;list.removeAttribute('aria-busy');
   list.classList.remove('pool-recent-empty');
   list.setAttribute('aria-label',resultName()+'列表');
-  if(wantsAnnouncements()){
-    renderAnnouncements(list);
-    list.scrollTop=position;if(scroll)scroll.scrollTop=pagePosition;
-    return;
-  }
+  if(wantsAnnouncements())renderAnnouncements(list);
+  else renderJobs(list,companyMode,pagePosition);
+  list.scrollTop=position;if(scroll)scroll.scrollTop=pagePosition;
+}
+function renderJobs(list,companyMode,pagePosition){
   paintGeography();syncQuickFilters();
-  for(const [key,value]of Object.entries({companies:result.grouping?result.total:undefined,jobs:result.totalJobs??result.total,new:result.summary?.recruiting,risk:result.summary?.discoveredToday}))metricsValues.get(key).textContent=poolCountText(value);
+  for(const [key,value]of Object.entries({companies:result.grouping?result.total:undefined,jobs:result.totalJobs??result.total,new:result.summary?.recruiting,risk:result.summary?.discoveredToday})){
+    const node=metricsValues.get(key);
+    if(key==='jobs'||key==='companies')updatePoolNumber(node,poolCountText(value));
+    else node.textContent=poolCountText(value);
+  }
   list.replaceChildren();gallery.update(result);
   list.classList.toggle('pool-empty',companyMode&&!result.companies.length);
   $('pool-total').textContent=`本地 ${result.poolTotal} 个岗位`;$('pool-total').hidden=!([...params].some(([name,value])=>!['page','pageSize','sort'].includes(name)&&value&&value!==defaults[name]));
   $('pool-count-scope').textContent='当前搜索与筛选范围'+((params.get('status')??'active')==='active'?'（不含已忽略岗位）':'');
-  $('pool-result-info').textContent='';$('pool-result-info').hidden=true;for(const b of collections.children)b.setAttribute('aria-pressed',String(b.dataset.collection===(['saved','my_jobs'].includes(params.get('userState'))?params.get('userState'):'all')));
+  indexClient.report();for(const b of collections.children)b.setAttribute('aria-pressed',String(b.dataset.collection===(['saved','my_jobs'].includes(params.get('userState'))?params.get('userState'):'all')));
   const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
   $('pool-page-info').textContent = `第 ${result.page} / ${pages} 页`;
   updatePaging();
   if(companyMode)companyView.render(result.companies);
-  const tableBody=poolView==='table'&&items.length?createPoolTable($('opportunity-list')):null;
-  for (const item of items) {
+  const rows=companyMode?items:items.concat(indexClient.rows());
+  const tableBody=poolView==='table'&&rows.length?createPoolTable(list):null;
+  renderJobRows(rows,tableBody);
+  paintPoolContentState(pagePosition);
+}
+function renderJobRows(rows,tableBody){
+  for(const item of rows){
     const card = add(tableBody??$('opportunity-list'), tableBody?'tr':'article', '', tableBody?'pool-table-row':'workspace-section pool-job-card');
-    card.dataset.opportunityId=item.id;card.tabIndex=0;
+    if(item.searchPreview)card.dataset.searchPreview=item.id;else card.dataset.opportunityId=item.id;
+    card.tabIndex=0;
     const indexState=result.jobRadar?.[item.id]?.state;
     const indexNote=indexState&&indexState!=='seen'?indexLabels[indexState]:null;
     const openCard=()=>void openJobDetail(item,card);
     card.onclick=event=>{if(!event.target.closest('button,a,input,label,select,summary,details'))openCard();};
     card.onkeydown=event=>{if(event.target===card&&(event.key==='Enter'||(poolView==='cards'&&event.key===' '))){event.preventDefault();openCard();}};
+    if(item.searchPreview){if(tableBody)add(card,'td','');}
+    else{
     const choice = add(tableBody?add(card,'td','','pool-table-choice'):card, 'label', '选择比较 '), checkbox = document.createElement('input');
     checkbox.type = 'checkbox';checkbox.disabled=!!item.historicalOnly; checkbox.checked = compareIds.has(item.id); choice.prepend(checkbox);
     checkbox.onchange = () => {
@@ -584,13 +695,14 @@ function render() {
       updateComparisonSelection();
     };
     checkbox.setAttribute('aria-label','选择'+item.title);
+    }
     if(poolView==='cards'){
       card.classList.add('pool-vacancy-card');card.setAttribute('aria-roledescription','可打开详情的岗位卡片');card.setAttribute('aria-keyshortcuts','Enter Space');card.setAttribute('aria-label',(item.company||'公司未说明')+' · '+item.title);
       const inner=add(card,'div','','pool-card-inner'),company=add(inner,'div','','pool-card-company');add(company,'span',item.company?.slice(0,1)||'职','v3-company-mark');
       const copy=add(company,'div','','pool-card-company-copy'),name=add(copy,'p',item.company||'公司未说明');name.title=item.company||'公司未说明';
       const level=directionSearch()?null:result.matchLevels?.[item.id];
       const sourceRow=matchLabels[level]||recruitmentLabel(item)?add(copy,'div','','pool-card-source-row'):copy;
-      const origin=add(sourceRow,'div','','pool-card-origin'),category=result.sourceCategories?.[item.id];add(origin,'span',item.source?.startsWith('ai-source-')?'AI 检索':({company:'公司招聘平台',official:'官方招聘平台',software:'招聘软件',other:'其他来源'})[category]||visibleSourceName(item.sourceName)||'来源未说明');
+      const origin=add(sourceRow,'div','','pool-card-origin'),category=result.sourceCategories?.[item.id];add(origin,'span',indexRecord(item)?jobSourceLabel(item)+(item.searchPreview?' · 未保存':''):item.source?.startsWith('ai-source-')?'AI 检索':({company:'公司招聘平台',official:'官方招聘平台',software:'招聘软件',other:'其他来源'})[category]||visibleSourceName(item.sourceName)||'来源未说明');
       if(sourceRow!==copy)showPoolBadges(sourceRow,item,level);
       if(indexNote)add(origin,'span',indexNote);
       const titleBox=add(inner,'div','','pool-card-title-box');add(titleBox,'h3',item.title,'pool-card-title');
@@ -599,12 +711,18 @@ function render() {
       if(facts.deadline){const year=new Date(facts.deadlineISO).getFullYear(),label=(year!==new Date().getFullYear()?year+'-':'')+facts.deadline;const deadline=add(terms,'time',label+' 截止','pool-card-deadline');deadline.dateTime=facts.deadlineISO;deadline.title='招聘截止：'+dateLabel(facts.deadlineISO);}
       else add(terms,'span','截止未说明','pool-card-deadline pool-unknown-deadline');
       if(result.riskGroups[item.id]==='high')warning(inner,result.riskHints?.[item.id],{evidence:true});
+      if(item.searchPreview){
+        const actions=add(card,'div','','pool-card-actions');
+        button(actions,'查看详情',event=>void openJobDetail(item,event.currentTarget));
+        savePreviewButton(actions,item);continue;
+      }
       if(item.historicalOnly)continue;
       const actions=add(card,'div','','pool-card-actions'),state=result.userStates[item.id];userActions(actions,item,state,origin);paintFavorite(actions.querySelector('.pool-favorite'),item.id);
       continue;
     }
     const main=add(card,'td','','pool-table-identity'),title=button(main,item.title,event=>void openJobDetail(item,event.currentTarget));title.className='pool-table-title pool-job-title pool-detail-open';title.setAttribute('aria-label','查看详情：'+item.title);
     const company=add(main,'span',item.company||'公司未说明','pool-table-company');company.title=item.company||'公司未说明';
+    if(indexRecord(item))add(main,'span',jobSourceLabel(item)+(item.searchPreview?' · 未保存':''),'pool-source-tag');
     if(item.source?.startsWith('ai-source-'))add(main,'span','AI 检索','pool-source-tag');
     showPoolBadges(main,item,directionSearch()?null:result.matchLevels?.[item.id]);
     if(result.riskGroups[item.id]==='high')warning(main,result.riskHints?.[item.id]);if(item.pendingSourceUpdate){const marker=add(main,'span','来源有更新','pool-table-clue');marker.title='显示已保存的岗位内容';}
@@ -613,13 +731,11 @@ function render() {
     for(const text of [item.education||'学历未说明',summary.experience])add(conditions,'span',text,'pool-table-cell-text').title=text;
     const pay=add(card,'td','','pool-table-pay');const salary=add(pay,'strong',salaryLabel(item),'pool-salary');salary.title=salaryLabel(item);
     const actions=add(card,'td','','pool-table-actions');const viewButton=button(actions,'查看详情',event=>void openJobDetail(item,event.currentTarget));viewButton.className='pool-table-open';viewButton.setAttribute('aria-label','查看岗位详情：'+item.title);
+    if(item.searchPreview){savePreviewButton(actions,item);continue;}
     if(item.historicalOnly)continue;
     userActions(actions,item,result.userStates[item.id]);const favorite=actions.querySelector('.pool-favorite');favorite.dataset.favoriteTitle=item.title;paintFavorite(favorite,item.id);
 
   }
-  paintPoolContentState();
-  for(const [b,value]of viewButtons)b.setAttribute('aria-pressed',String(value===poolView));
-  $('opportunity-list').scrollTop=position;if(scroll)scroll.scrollTop=pagePosition;
 }
 function recruitmentLabel(item,{includeActive=false}={}){
   const state=item?.recruitmentCheck?.status;
@@ -643,14 +759,14 @@ function showGrade(parent,level){
   const label=['extreme','high','medium','low'].includes(level)?matchLabels[level]+'匹配':matchLabels[level];
   const badge=add(parent,'span',label,'pool-match-grade');badge.dataset.level=level;
 }
-function paintPoolContentState(){
+function paintPoolContentState(pagePosition){
   const list=$('opportunity-list');
   const companyMode=result.grouping==='company',metric=params.get('poolMetric')??'all';
-  const empty=companyMode?!result.companies.length:!items.length;
+  const empty=companyMode?!result.companies.length:!items.length&&!indexClient.rows().length;
   list.classList.toggle('pool-empty',empty);
   list.classList.toggle('pool-recent-empty',!companyMode&&empty&&metric==='recent');
   list.classList.toggle('pool-card-mode',!companyMode&&poolView==='cards'&&!empty);
-  if(!companyMode&&!items.length){
+  if(!companyMode&&empty){
       if(poolView==='table')createPoolTable(list);
       const defaultScope=comparablePoolScope(params,defaults)&&(params.get('riskGroup')??'all')==='all';
       const mainViewer=metric==='recent'&&defaultScope;
@@ -669,15 +785,18 @@ function paintPoolContentState(){
         fetchButton.disabled=$('discovery-refresh').disabled;
       }
   }
-  setPoolLayout(companyMode);sizePoolResultLayout();
+  setPoolLayout(companyMode);sizePoolResultLayout(pagePosition);
 }
-function noticeQuery(){
-  const next=new URLSearchParams(params);
+function filterQuery(input,changes){
+  const next=new URLSearchParams(input);
   next.delete('page');
-  for(const [field,value] of [['q',noticeSearch.value.trim()],['source',noticeSource.value]]){
-    if(value)next.set(field,value);else next.delete(field);
+  for(const [field,value] of Object.entries(changes)){
+    if(value==null)next.delete(field);else next.set(field,value);
   }
   return next;
+}
+function noticeQuery(){
+  return filterQuery(params,{q:noticeSearch.value.trim()||null,source:noticeSource.value||null});
 }
 noticeForm.onsubmit=event=>{event.preventDefault();void navigatePool(noticeQuery());};
 noticeSource.onchange=()=>void navigatePool(noticeQuery());
@@ -725,22 +844,27 @@ function renderAnnouncements(list){
     primary:filtered?{label:'清空筛选',onClick:clearNoticeFilters}:undefined});
   setPoolLayout(false);updatePaging();sizePoolResultLayout();
 }
-function sizePoolResultLayout(){
+function sizePoolResultLayout(pagePosition){
  const list=$('opportunity-list'),viewport=$('main-scroll');
  if(!viewport||root.hidden)return;
  const empty=list.classList.contains('pool-empty'),single=root.hasAttribute('data-single-page');
- const available=(node,endGap=22)=>viewport.getBoundingClientRect().bottom-node.getBoundingClientRect().top-viewport.scrollTop-endGap;
+ // A short or empty result fills the visible remainder, including the
+ // already scrolled part of the metric header. Keep the pager at the bottom.
+ const offset=empty||single
+   ?Math.min(Number.isFinite(pagePosition)?pagePosition:viewport.scrollTop,root.querySelector('.pool-update-card')?.offsetHeight??0)
+   :0;
+ const available=(node,endGap=22)=>viewport.getBoundingClientRect().bottom-node.getBoundingClientRect().top-viewport.scrollTop+offset-endGap;
  const skeleton=list.querySelector('.pool-view-skeleton');
  if(skeleton){
   const height=Math.max(120,Math.floor(viewport.getBoundingClientRect().bottom-list.getBoundingClientRect().top-22));
   skeleton.style.setProperty('--pool-loading-height',height+'px');
-  const count=Math.max(2,Math.ceil((height-24)/56));
-  while(skeleton.childElementCount-1>count)skeleton.lastElementChild.remove();
-  while(skeleton.childElementCount-1<count)add(skeleton,'div','','pool-view-skeleton-row skeleton-shape').setAttribute('aria-hidden','true');
+  const count=Math.max(2,Math.ceil((height-24)/56))+(skeleton.hasAttribute('data-retained')?0:1);
+  while(skeleton.childElementCount>count)skeleton.lastElementChild.remove();
+  while(skeleton.childElementCount<count)add(skeleton,'div','','pool-view-skeleton-row skeleton-shape').setAttribute('aria-hidden','true');
  }
  if(empty)list.style.setProperty('--pool-empty-fill',Math.max(150,Math.floor(available(list)))+'px');
  else list.style.removeProperty('--pool-empty-fill');
- if(single)root.style.setProperty('--pool-frame-height',Math.max(0,Math.floor(available(root,0)))+'px');
+ if(single||(empty&&offset>0))root.style.setProperty('--pool-frame-height',Math.max(0,Math.ceil(available(root,0)))+'px');
  else root.style.removeProperty('--pool-frame-height');
 }
 function readControls() {
@@ -748,15 +872,17 @@ function readControls() {
   if(searchDraft===params.get('q')||searchDraft===''&&!params.has('q'))searchDraft=null;
   paintClearFilters();
 }
-function renderChips(){const shown=([name,value])=>!(name==='status'&&value==='all'&&!result?.hasIgnoredJobs);const count=[...params].filter(entry=>shown(entry)).filter(([k,v])=>!['q','page','pageSize','sort','riskGroup'].includes(k)&&v!==defaults[k]).length;compactFilters.textContent='筛选'+(count?'（'+count+'）':'');const root=$('pool-filter-chips');
+function renderChips(){const shown=([name,value])=>!(name==='status'&&value==='all'&&!result?.hasIgnoredJobs);const count=[...params].filter(entry=>shown(entry)).filter(([k,v])=>!['q','page','pageSize','sort'].includes(k)&&v!==defaults[k]).length;compactFilters.textContent='筛选'+(count?'（'+count+'）':'');const root=$('pool-filter-chips');
   const chips=()=>[...root.querySelectorAll('button[data-filter-key]')];
   const oldChips=chips(),focused=document.activeElement;
   const oldIndex=oldChips.indexOf(focused),oldKey=focused?.dataset.filterKey;
   const matching=root.querySelector(':scope>.pool-match-filter');
   for(const chip of [...root.children])if(chip!==matching)chip.remove();
-  for(const [name,value]of params){if(['page','pageSize','sort','riskGroup'].includes(name)||value===defaults[name]||!shown([name,value]))continue;const control=$('pool-'+name);if(!control)continue;
-    const label=name==='q'?'关键词':control.closest('label')?.childNodes[0]?.textContent.trim()||name;
-    const text=control.tagName==='SELECT'?[...control.options].find(o=>o.value===value)?.textContent??value:value;
+  for(const [name,value]of params){if(['page','pageSize','sort'].includes(name)||value===defaults[name]||!shown([name,value]))continue;const control=$('pool-'+name);
+    const risk=name==='riskGroup'&&({high:'高风险',non_high:'非高风险'})[value];
+    if(!risk&&!control)continue;
+    const label=({q:'关键词',riskGroup:'风险',province:'省份',city:'城市',tag:'标签',source:'来源',userState:'收藏视图',company:'公司',location:'地点'})[name]||control.closest('label')?.childNodes[0]?.textContent.trim()||name;
+    const text=risk||(control.tagName==='SELECT'?[...control.options].find(o=>o.value===value)?.textContent??value:value);
     const caption=name==='status'&&value==='all'?'含已忽略岗位':`${label}：${text}`;
     const chip=button(root,caption+' ×',async()=>{
       const restore=document.activeElement===chip,index=chips().indexOf(chip);
@@ -765,7 +891,10 @@ function renderChips(){const shown=([name,value])=>!(name==='status'&&value==='a
         const keep=next.getAll('tag').filter(v=>v!==value);
         next.delete('tag');for(const tag of keep)next.append('tag',tag);
       }else next.delete(name);
-      if(name==='source'&&fullSource){next.delete('status');next.delete('recruitmentStatus');}
+      if(name==='province')next.delete('city');
+      if(name==='source'&&params.get('status')==='all'&&params.get('recruitmentStatus')==='all'){
+        next.delete('status');next.delete('recruitmentStatus');
+      }
       next.delete('page');await applyCommonQuery(next);
       if(restore&&document.activeElement===document.body){
         const items=chips();
@@ -774,6 +903,8 @@ function renderChips(){const shown=([name,value])=>!(name==='status'&&value==='a
     });
     if(matching)root.insertBefore(chip,matching);
     chip.dataset.filterKey=JSON.stringify([name,value]);
+    chip.setAttribute('aria-label','清除'+caption);
+    chip.title='清除'+caption;
     chip.onkeydown=event=>{
       if(event.altKey||event.ctrlKey||event.metaKey||event.isComposing)return;
       const items=chips(),index=items.indexOf(chip);
@@ -807,64 +938,65 @@ async function readPool({background=false,signal}={}) {
   if(!noticeMode&&!params.has('sort'))params.set('sort','publishedDesc');
   const query=new URLSearchParams(params),queryAtStart=params.toString(),read=++metricReadSequence,version=navigationVersion;
   if(!query.has('pageSize'))query.set('pageSize',defaultPageSize(params));
+  const companyMode=wantsCompanyView(query);
+  const path=noticeMode?'/announcements':companyMode?'/companies':'';
+  if(noticeMode)query.delete('poolMetric');
+  else{
+    query.set('compactFacets','1');
+    if(companyMode)query.set('companyView','summary');
+  }
+  const next=await api(path+'?'+query,'GET',undefined,{signal});
+  if(signal?.aborted||version!==navigationVersion||read<lastPaintedListRead||
+    queryAtStart!==params.toString()||(background&&busy))return false;
+  if(!noticeMode){
+    if(!result&&returningToPage()&&params.has('matchScope')&&next.matchScope&&!next.matchScope.id){
+      params=priorMatchQuery??new URLSearchParams();priorMatchQuery=null;updatePoolURL();return refresh({background,signal});
+    }
+    const provinceAlias=params.get('province');
+    if(provinceAlias&&canonicalProvince(provinceAlias)!==provinceAlias){params.set('province',canonicalProvince(provinceAlias));return refresh({background,signal});}
+    const legacyCity=params.get('city');if(legacyCity&&!next.filterOptions.cities.includes(legacyCity)){const canonical=canonicalCity(legacyCity,params.get('province')??'');const matches=next.filterOptions.cities.filter(city=>city===canonical||legacyCity.includes(city));if(matches.length===1)params.set('city',matches[0]);else params.delete('city');return refresh({background,signal});}
+  }
+  const unit=noticeMode?' 条公告':next.grouping?' 家公司':' 条';
+  lastPaintedListRead=read;
+  result=next;
+  root.dataset.readState='ready';poolReadState.hidden=true;
+  for(const option of $('pool-pageSize').options)option.textContent=option.value+unit;
+  $('pool-pageSize').value=String(result.pageSize);
+  if(params.has('page'))params.set('page',String(result.page));
+  updatePoolURL();
   if(noticeMode){
-    query.delete('poolMetric');
-    const next=await api('/announcements?'+query,'GET',undefined,{signal});
-    if(!currentRead())return false;
-    acceptRead(next,' 条公告');
     items=[];
     paintAnnouncementCount(next.announcementCount,read);
-    render();
-    return true;
+  }else{
+    paintPoolMetrics(result.poolMetrics??{all:result.riskCounts?.all??result.totalJobs??result.total,company:result.companyTotal},poolMetricQuery(params),read);
+    items = result.items;
+    options('pool-location', result.filterOptions.locations, '全部地点'); options('pool-company', result.filterOptions.companies, '全部公司');
+    options('pool-province',GEOGRAPHY_PROVINCES,'全部省份');
+    const province=params.get('province');
+    options('pool-city',province?completeGeographyOptions(province).cities:[],'全部城市');
+    options('pool-source', result.filterOptions.sources, '全部来源');
+    readControls();
+    $('pool-tag').replaceChildren();
+    for (const tag of result.filterOptions.tags) { const option = add($('pool-tag'), 'option', tag); option.value = tag; option.selected = params.getAll('tag').some(value => value.toLowerCase() === tag.toLowerCase()); }
+    $('pool-tags-empty').hidden=!!result.filterOptions.tags.length;
+    renderChips();
   }
-  if(!query.has('sort'))query.set('sort','recommended');
-  const companyMode=query.get('poolMetric')==='company';
-  query.set('compactFacets','1');
-  if(companyMode)query.set('companyView','summary');
-  const next=await api((companyMode?'/companies':'')+'?'+query.toString(),'GET',undefined,{signal});
-  if(!currentRead())return false;
-  if(!result&&returningToPage()&&params.has('matchScope')&&next.matchScope&&!next.matchScope.id){
-    params=priorMatchQuery??new URLSearchParams();priorMatchQuery=null;updatePoolURL();return refresh({background,signal});
-  }
-  const provinceAlias=params.get('province');
-  if(provinceAlias&&canonicalProvince(provinceAlias)!==provinceAlias){params.set('province',canonicalProvince(provinceAlias));return refresh({background,signal});}
-  const legacyCity=params.get('city');if(legacyCity&&!next.filterOptions.cities.includes(legacyCity)){const canonical=canonicalCity(legacyCity,params.get('province')??'');const matches=next.filterOptions.cities.filter(city=>city===canonical||legacyCity.includes(city));if(matches.length===1)params.set('city',matches[0]);else params.delete('city');return refresh({background,signal});}
-  acceptRead(next,next.grouping?' 家公司':' 条');
-  paintPoolMetrics(result.poolMetrics??{all:result.riskCounts?.all??result.totalJobs??result.total,company:result.companyTotal},poolMetricQuery(params),read);
-  items = result.items;
-  options('pool-location', result.filterOptions.locations, '全部地点'); options('pool-company', result.filterOptions.companies, '全部公司');
-  options('pool-province',GEOGRAPHY_PROVINCES,'全部省份');
-  const province=params.get('province');
-  options('pool-city',province?completeGeographyOptions(province).cities:[],'全部城市');
-  options('pool-source', result.filterOptions.sources, '全部来源');
-  readControls();
-  $('pool-tag').replaceChildren();
-  for (const tag of result.filterOptions.tags) { const option = add($('pool-tag'), 'option', tag); option.value = tag; option.selected = params.getAll('tag').some(value => value.toLowerCase() === tag.toLowerCase()); }
-  $('pool-tags-empty').hidden=!!result.filterOptions.tags.length;
-  renderChips();
   render();
   return true;
-  function currentRead(){
-    return !signal?.aborted&&version===navigationVersion&&read>=lastPaintedListRead&&
-      queryAtStart===params.toString()&&(!background||!busy);
-  }
-  function acceptRead(next,unit){
-    lastPaintedListRead=read;
-    result=next;
-    root.dataset.readState='ready';poolReadState.hidden=true;
-    for(const option of $('pool-pageSize').options)option.textContent=option.value+unit;
-    $('pool-pageSize').value=String(result.pageSize);
-    if(params.has('page'))params.set('page',String(result.page));
-    updatePoolURL();
-  }
 }
 function clearedPoolQuery(){const scope=params.get('matchScope');return scope?new URLSearchParams({matchScope:scope,sort:'matchFit',status:'all'}):new URLSearchParams();}
+function markPoolChoices(){
+ $('pool-q').toggleAttribute('data-filtered',!!$('pool-q').value.trim());
+ $('pool-city').closest('label')?.toggleAttribute('data-city-filtered',!!$('pool-city').value);
+}
 function paintClearFilters(){
+ markPoolChoices();
  const baseline=clearedPoolQuery();
  const filtered=[...params].some(([field,value])=>!['page','pageSize','sort'].includes(field)&&value&&value!==(baseline.get(field)??defaults[field]??(field==='riskGroup'||field==='poolMetric'?'all':'')));
  $('pool-clear').hidden=!filtered&&!$('pool-q').value.trim();
 }
 function clearFilters() {
+  indexClient.reset();
   if(document.activeElement===$('pool-clear'))$('pool-q').focus({preventScroll:true});
   clearTimeout(searchTimer);searchDraft=null;pendingCommonQuery=null;
   if(!busy){void navigatePool(clearedPoolQuery());return;}
@@ -897,11 +1029,57 @@ function formQuery(group=params.get('riskGroup')){
   }
   return query;
 }
-$('pool-query').onsubmit = event => {event.preventDefault();if(searchComposing)return;clearTimeout(searchTimer);const next=formQuery();if(busy)pendingCommonQuery=next;else void applyCommonQuery(next);$('pool-more-filters').open=false;advancedPopup.hide();};
-$('pool-q').addEventListener('compositionstart',()=>{searchComposing=true;clearTimeout(searchTimer);});
+const searchSubmit=$('pool-query').querySelector('button[type=submit]');
+const indexClient=createIndexClient({
+ api,field:$('pool-q'),submit:searchSubmit,info:$('pool-result-info'),counts:$('opportunity-count'),current:()=>params,
+ append(rows){
+   if(!items.length){render();return;}
+   const list=$('opportunity-list');
+   renderJobRows(rows,poolView==='table'?list.querySelector('tbody'):null);
+   sizePoolResultLayout();
+ },
+ clear(){
+   const list=$('opportunity-list');
+   for(const preview of list.querySelectorAll('[data-search-preview]'))preview.remove();
+   if(result&&!items.length&&!wantsAnnouncements()&&!wantsCompanyView()&&!poolNavigation)render();
+ }
+});
+function savePreviewButton(parent,item){
+ const save=button(parent,'保存到岗位池',async()=>{
+  if(busy||save.disabled)return;
+  save.disabled=true;
+  try{
+   await run(async()=>{
+    const saved=await api('/index-save','POST',{id:item.id,token:item.searchPreview}).catch(error=>{
+     if(error.message==='source_preview_expired')throw Error('index_preview_expired');
+     throw error;
+    });
+    indexClient.saved(item);
+    if(detailDialog.open&&detailDialog.dataset.detailRead==='preview')await closeDetail();
+    await refresh();
+    showResultToast(saved.added?'已保存到岗位池':'岗位已在岗位池',{status:'info'});
+   },'正在保存…');
+  }finally{save.disabled=false;}
+ });
+ save.dataset.savePreview='';
+}
+function showPreview(item){
+ detailReadView.replaceChildren();
+ add(detailReadView,'h2',item.title).id='pool-detail-read-title';
+ add(detailReadView,'p',item.company+' · 未保存','pool-detail-read-company');
+ renderJobFacts(add(detailReadView,'div','','pool-detail-facts'),item);
+ renderJobSource(add(detailReadView,'div','','job-source'),item,true);
+ renderJobInformation(add(detailReadView,'div','','pool-detail-panel'),item);
+ savePreviewButton(detailReadView,item);
+ setDetailReadState('preview');ensureDetailDialog();
+ detailReadView.parentElement.scrollTop=0;
+ $('opportunity-back').focus({preventScroll:true});
+}
+$('pool-query').onsubmit = event => {event.preventDefault();if(searchComposing)return;clearTimeout(searchTimer);const next=formQuery();if(!applyingAdvanced&&event.submitter===searchSubmit)indexClient.arm(next);void applyCommonQuery(next);$('pool-more-filters').open=false;advancedPopup.hide();};
+$('pool-q').addEventListener('compositionstart',()=>{searchComposing=true;indexClient.reset();clearTimeout(searchTimer);});
 $('pool-q').addEventListener('compositionend',()=>{searchComposing=false;$('pool-q').dispatchEvent(new Event('input'));});
-$('pool-q').oninput=event=>{searchDraft=$('pool-q').value;paintClearFilters();clearTimeout(searchTimer);if(searchComposing||event.isComposing)return;const q=searchDraft.trim();searchTimer=setTimeout(()=>{const next=new URLSearchParams(pendingCommonQuery??params);q?next.set('q',q):next.delete('q');next.delete('page');if(busy)pendingCommonQuery=next;else void applyCommonQuery(next);},220);};
-$('pool-q').onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing&&!searchComposing){event.preventDefault();$('pool-query').requestSubmit();}};
+$('pool-q').oninput=event=>{indexClient.reset();searchDraft=$('pool-q').value;paintClearFilters();clearTimeout(searchTimer);if(searchComposing||event.isComposing)return;const q=searchDraft.trim();searchTimer=setTimeout(()=>void applyCommonQuery(filterQuery(pendingCommonQuery??params,{q:q||null})),220);};
+$('pool-q').onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing&&!searchComposing){event.preventDefault();if(!event.repeat)$('pool-query').requestSubmit(searchSubmit);}};
 // Common filters apply immediately; advanced fields remain staged until Apply.
 const advanced=$('pool-more-filters'),advancedControls=[...advancedPanel.querySelectorAll('select')].filter(e=>e.id!=='pool-pageSize');
 function resetAdvanced(){for(const control of advancedControls){if(control.multiple)for(const option of control.options)option.selected=false;else control.value=defaults[control.name]??'';control.dispatchEvent(new Event('change',{bubbles:true}));}syncQuickFilters();}
@@ -912,7 +1090,9 @@ advanced.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preve
 document.addEventListener('click',event=>{if(advanced.open&&!advanced.contains(event.target)&&!advancedPanel.contains(event.target)&&!advancedPopup.dialog.contains(event.target))cancelAdvanced();});
 function applyCommonQuery(next){
   if(busy){pendingCommonQuery=next;return Promise.resolve(false);}
-  return navigatePool(next);
+  const local=navigatePool(next);
+  void indexClient.afterLocal(next,local);
+  return local;
 }
 function flushCommonQuery(){
   if(busy||!pendingCommonQuery)return;
@@ -920,22 +1100,23 @@ function flushCommonQuery(){
   void followPoolPageFocus(pendingPageFocus.get(next),()=>applyCommonQuery(next));
 }
 for(const field of ['matchFit','province','city','recruitmentType','sourceCategory','sort','pageSize'])$('pool-'+field).onchange=()=>{
+  markPoolChoices();
   if(wantsAnnouncements()){
-    if(field==='pageSize'){
-      const next=new URLSearchParams(params);next.set('pageSize',$('pool-pageSize').value);next.delete('page');
-      void navigatePool(next);
-    }
+    if(field==='pageSize')void navigatePool(filterQuery(params,{pageSize:$('pool-pageSize').value}));
     return;
   }
-  const next=new URLSearchParams(pendingCommonQuery??params);if(field==='province'){
+  const value=$('pool-'+field).value;
+  const next=filterQuery(pendingCommonQuery??params,{
+    [field]:value&&(field==='pageSize'||value!==defaults[field])?value:null,
+    q:$('pool-q').value.trim()||null
+  });
+  if(field==='province'){
     const province=$('pool-province').value,available=province?completeGeographyOptions(province).cities:[];
     const city=canonicalCity(next.get('city')??'',province);
     if(!available.includes(city))next.delete('city');else next.set('city',city);
     options('pool-city',available,'全部城市',next.get('city')??'');$('pool-city').value=next.get('city')??'';
   }
-  const value=$('pool-'+field).value,q=$('pool-q').value.trim();
-  if(value&&(field==='pageSize'||value!==defaults[field]))next.set(field,value);else next.delete(field);if(q)next.set('q',q);else next.delete('q');next.delete('page');
-  if(busy)pendingCommonQuery=next;else void applyCommonQuery(next);
+  void applyCommonQuery(next);
 };
 // Draft state follows persisted input, not UI controls created after the dialog is built.
 const manualDraftIds=['title','company','location','url','description','salary','education','experience','type','source-name','external-id','published','requirements'];
@@ -1061,43 +1242,39 @@ const progressRow=document.createElement('div');progressRow.className='pool-disc
 const showFailedSources=true;let lastProgress={status:'starting'};
 function paintDiscoveryProgress(value,options){lastProgress=value;progressText.textContent=poolProgressText(value,{includeFailedSources:showFailedSources});poolUpdateCard?.setProgress(value,options);}
 $('pool-clear').onclick = clearFilters;
+function selectJobMetric(query,metric){
+  query.delete('page');query.delete('poolMetric');
+  if(metric!=='all')query.set('poolMetric',metric);
+}
 for(const button of document.querySelectorAll('[data-pool-metric]'))button.onclick=()=>{
   if(busy)return;
   clearTimeout(searchTimer);
   const metric=button.dataset.poolMetric;
-  if(metric==='announcements'){
-    if(wantsAnnouncements()){
+  if(wantsAnnouncements()){
+    if(metric==='announcements'){
       if($('opportunity-list').dataset.viewRead==='error')void navigatePool(new URLSearchParams(params));
       return;
     }
-    parkedJobQuery=new URLSearchParams(params);
-    const q=$('pool-q').value.trim();
-    if(q!==(parkedJobQuery.get('q')??'')){
-      if(q)parkedJobQuery.set('q',q);else parkedJobQuery.delete('q');
-      parkedJobQuery.delete('page');
-    }
-    geographyPopup.hide();advancedPopup.hide();
-    void navigatePool(new URLSearchParams(parkedNoticeQuery));
-    return;
-  }
-  if(wantsAnnouncements()){
     parkedNoticeQuery=new URLSearchParams(params);
     const next=new URLSearchParams(parkedJobQuery??'');
-    if(metric!==(next.get('poolMetric')??'all')){
-      next.delete('page');next.delete('poolMetric');
-      if(metric!=='all')next.set('poolMetric',metric);
-    }
+    if(metric!==(next.get('poolMetric')??'all'))selectJobMetric(next,metric);
     searchDraft=null;
     void navigatePool(next);
     return;
   }
+  const q=$('pool-q').value.trim();
+  if(metric==='announcements'){
+    parkedJobQuery=q===(params.get('q')??'')?new URLSearchParams(params):filterQuery(params,{q:q||null});
+    geographyPopup.hide();advancedPopup.hide();
+    void navigatePool(new URLSearchParams(parkedNoticeQuery));
+    return;
+  }
   const next=new URLSearchParams(params);
-  next.delete('page');next.delete('poolMetric');
-  if(button.dataset.poolMetric!=='all')next.set('poolMetric',button.dataset.poolMetric);
-  const q=$('pool-q').value.trim();if(q)next.set('q',q);else next.delete('q');
+  selectJobMetric(next,metric);
+  if(q)next.set('q',q);else next.delete('q');
   if(samePoolQuery(next,params)&&(poolNavigation||result)&&$('opportunity-list').dataset.viewRead!=='error')return;
-  root.querySelector('.pool-table-controls').scrollTop=0;
-  void navigatePool(next);
+  // Changing a metric resets the results page, not the visible filter strip.
+  void navigatePool(next,{fromMetric:true});
 };
 const pagePosition=$('pool-page-info');
 pagePosition.tabIndex=-1;
@@ -1308,7 +1485,7 @@ async function show(item,{signal,fromCompany=false}={}) {
   detailDialog.dataset.noteObject=item.id;
   if(fromCompany||detailDialog.hasAttribute('data-company-picker'))companyView.enterJob();
   ensureDetailDialog();
-  if(!sameDetail)detailDialog.querySelector('.opportunity-dialog-scroll').scrollTop=0;
+  if(!sameDetail)detailDialog.scrollTop=0;
 }
 const riskFieldLabels={description:'职责描述',requirements:'岗位要求',rawContent:'岗位原文',publishedAt:'发布时间','sourceDetails.validThrough':'原记录截止日期',recruitmentStatus:'已记录招聘状态'};
 function renderRisk(root,risk){
@@ -1338,7 +1515,7 @@ $('pool-compare').onclick = event => {comparisonOpener=event.currentTarget;retur
     for (const {opportunity,tags} of jobs) { const cell = add(row,'td');add(cell,'div',value(opportunity,tags) || '未提供').className='pool-comparison-text'; }
   }
   const actions=add(body,'tr');actions.className='pool-comparison-actions';add(actions,'th','查看岗位');for(const {opportunity}of jobs){const cell=add(actions,'td');button(cell,'查看完整岗位',event => {detailOpener=event.currentTarget;return run(() => show(opportunity),'正在读取岗位…');});}
-  $('job-comparison').hidden = false;compareTask.show();compareTask.body.scrollTop=0;
+  $('job-comparison').hidden = false;compareTask.show();compareTask.dialog.scrollTop=0;
 }, '正在读取比较…');};
 $('compare-clear').onclick = () => {const restore=document.activeElement===$('compare-clear');compareIds.clear(); render(); updateComparisonSelection();if(restore)$('opportunity-list').focus({preventScroll:true}); };
 $('compare-close').onclick = () => compareTask.close();
@@ -1486,44 +1663,46 @@ function discoveryFeedback(result,{historical=false}={}){
   const rateLimited=blocked.filter(row=>row.reason==='source_rate_limited').length;
   const localBudget=result.sources?.some(row=>row.error==='discovery_request_budget');
   const cachedFailures=!previous?result.sources?.filter(row=>row.cached&&discoverySourceFailed(row)).length:0;
-  const issues=[[login,'来源需登录或验证'],[rateLimited,'原站限流'],[blocked.length-login-rateLimited,'读取受限'],[progress.failedSources?.length,'读取失败'],[cachedFailures,'读取失败待重试'],[result.status==='stopped'&&progress.stopReason==='stop_requested'?0:result.unexecutedSources?.length,'本轮未执行']]
+  const issues=[[login,'来源需登录或验证'],[rateLimited,'原站限流'],[blocked.length-login-rateLimited,'读取受限'],[cachedFailures,'读取失败待重试'],[result.status==='stopped'&&progress.stopReason==='stop_requested'?0:result.unexecutedSources?.length,'本轮未执行']]
     .filter(([count])=>count>0).map(([count,label])=>count+' 个'+label).join('、');
   feedback.toggleAttribute('data-stop-summary',result.status==='stopped'&&progress.stopReason==='stop_requested');
   feedback.textContent=result.status==='stopped'?poolStoppedPanelNote(progress,issues):
     result.status==='no_retryable_failures'?'可在来源管理查看需登录、限流或停用的来源。':
     result.status==='unsupported'?(result.message??'当前来源不覆盖所选招聘类型。'):
     result.status==='disabled'?'请先启用岗位来源。':localBudget?'旧版请求上限已停止读取，可继续获取。'+(issues?' '+issues:''):issues?issues:
-    result.status==='partial'?'部分来源尚未完成。':result.status==='failed'?'获取未完成，请查看来源状态。':'';
+    progress.failedSources?.length?'':result.status==='partial'?'部分来源尚未完成。':result.status==='failed'?'获取未完成，请查看来源状态。':'';
 }
 function setPoolFetchDisabled(disabled){
   $('discovery-refresh').disabled=disabled;
   const emptyFetch=$('pool-empty-fetch');if(emptyFetch)emptyFetch.disabled=disabled;
 }
-async function discover(force=false,existingTask=null,trigger='manual',scope=existingTask?.input?.scope,{restart=false}={}){
+async function discover(force=false,existingTask=null,trigger='manual',scope=existingTask?.input?.scope,{restart=false,failureRunId}={}){
   if(discoveryBusy)return;discoveryBusy=true;setPoolFetchDisabled(true);poolUpdateCard.setCollectionDisabled(true);
   const liveReads=new AbortController();
   let completedResult=null,lastListBatch='',lastMetricBatch='',lastListAt=0,listRead,metricRead,listReadNotice,metricNotice;
   const userStarted=trigger==='manual'&&!existingTask;
-  poolUpdateCard?.panel.begin(existingTask?.started_at??existingTask?.created_at,scope,{reattach:!!existingTask,expandOnStart:userStarted});progressRow.hidden=false;paintDiscoveryProgress({status:'starting',scope});discoveryStopping=false;$('discovery-stop').disabled=true;
+  let accepted=false;
   $('discovery-feedback').textContent='';$('discovery-feedback').removeAttribute('data-stop-summary');$('discovery-preferences').setAttribute('aria-busy','true');
   try{
     await jobCapWrite.catch(()=>{});
-    // A first click opens the progress panel before the preference write returns.
     if(userStarted&&!scope&&!discoveryState?.preferences.enabled){
       try{discoveryState=(await discoveryAPI('preferences','POST',{...discoveryState.preferences,enabled:true})).state;}
       catch{
-        paintDiscoveryProgress({...lastProgress,status:'failed'});
         $('discovery-feedback').textContent='无法开始获取，请重试。';
         return;
       }
     }
-    const task=existingTask??(await discoveryAPI('refresh','POST',{force,trigger,...(scope?{scope}:{}),...(restart?{restart:true}:{})})).task;let current=task,polls=0;
+    const task=existingTask??(await discoveryAPI('refresh','POST',{force,trigger,...(failureRunId?{failureRunId}:{}),...(scope?{scope}:{}),...(restart?{restart:true}:{})})).task;let current=task,polls=0;
+    accepted=true;
+    poolUpdateCard?.panel.begin(task.started_at??task.created_at,scope,{reattach:!!existingTask,expandOnStart:userStarted});
+    progressRow.hidden=false;paintDiscoveryProgress({status:'starting',scope});discoveryStopping=false;$('discovery-stop').disabled=true;
     while(['pending','running'].includes(current.status)){
       await new Promise(resolve=>setTimeout(resolve,polls<5?300:1200));
-      const value=await requestJson('/api/profile/tasks',{headers:{'x-profile-key':key}});
+      const value=await requestJson('/api/profile/tasks?id='+encodeURIComponent(task.task_id),{headers:{'x-profile-key':key}});
       if(value.task?.task_id!==task.task_id)throw Error('discovery_task_changed');current=value.task;
       const {progress}=await discoveryAPI('progress');
-      if(progress.runId&&(!progress.taskId||progress.taskId===task.task_id)){discoveryRunId=progress.runId;
+      const sameTask=progress.taskId?progress.taskId===task.task_id:progress.trigger!=='scheduled';
+      if(progress.runId&&sameTask){discoveryRunId=progress.runId;
         paintDiscoveryProgress(discoveryStopping&&['starting','running'].includes(progress.status)?{...progress,status:'stopping'}:progress);discoveryStopping=discoveryStopping||progress.status==='stopping';$('discovery-stop').disabled=discoveryStopping;
         const batch=progress.runId+':'+(progress.committedBatches??[progress.processed,progress.added,progress.updated].join(':'));
         const metricBatch=batch+':'+poolMetricQuery(metricParams());
@@ -1555,10 +1734,16 @@ async function discover(force=false,existingTask=null,trigger='manual',scope=exi
       .then(painted=>{refreshFinalList=painted;if(!painted&&!busy)return refresh({background:true,signal});})
       .catch(()=>refresh({signal}));
     [discoveryState]=await Promise.all([discoveryAPI('preferences'),finalCounts]);
+    poolUpdateCard.panel.setRuns(discoveryState.failureRuns);
     poolUpdateCard?.setHistory(discoveryState.poolUpdateHistory,{settled:true});
     if(refreshFinalList&&!busy)void refresh({background:true,signal:AbortSignal.timeout(12000)})
       .catch(()=>showResultToast('列表暂未刷新，可重新读取。',{error:true}));
-  }catch(error){if(completedResult){paintDiscoveryProgress(discoveryResultProgress(completedResult));$('discovery-feedback').textContent='更新结果已保存，部分统计尚未读取完成，请重新读取。';}else{paintDiscoveryProgress({...lastProgress,status:'failed'});if(!lastProgress?.committedBatches)poolUpdateCard.invalidateComparison();$('discovery-feedback').textContent=error.message==='task_in_progress'?'已有任务正在运行，请完成后再刷新岗位。':'发现未完成，原有岗位和偏好仍保留，请稍后重试。';}}
+  }catch(error){
+    if(!accepted){
+      $('discovery-feedback').textContent=error.message==='task_in_progress'?'另一次岗位获取正在进行，请完成后再试。':'未能开始获取，请重试。';
+      return;
+    }
+    if(completedResult){paintDiscoveryProgress(discoveryResultProgress(completedResult));$('discovery-feedback').textContent='更新结果已保存，部分统计尚未读取完成，请重新读取。';}else{paintDiscoveryProgress({...lastProgress,status:'failed'});if(!lastProgress?.committedBatches)poolUpdateCard.invalidateComparison();$('discovery-feedback').textContent='获取未完成，原有岗位和偏好仍保留，请稍后重试。';}}
   finally{liveReads.abort();metricNotice?.dismiss?.();listReadNotice?.dismiss?.();discoveryBusy=false;discoveryRunId=null;$('discovery-preferences').setAttribute('aria-busy','false');setPoolFetchDisabled(false);poolUpdateCard.setCollectionDisabled(false);}
 }
 async function loadDiscovery(){
@@ -1568,17 +1753,19 @@ async function loadDiscovery(){
   const preferences=discoveryState.preferences;
   poolUpdateCard?.setHistory(discoveryState.poolUpdateHistory);
   poolUpdateCard.panel.setRuntime(discoveryState.poolRuntimeId);
-  const taskState=await requestJson('/api/profile/tasks',{headers:{'x-profile-key':key}}).catch(()=>null),task=taskState?.task;
+  poolUpdateCard.panel.setRuns(discoveryState.failureRuns);
+  const taskState=await requestJson('/api/profile/tasks?scope=collection',{headers:{'x-profile-key':key}}).catch(()=>null),task=taskState?.task;
   const active=['pending','running'].includes(task?.status),last=discoveryState.lastResult,progress=discoveryState.poolProgress;
   const result=task?.result?.discovery;
   if(progress?.runId&&!progress.requestedSourceId&&progress.runId===result?.runId)discoveryFeedback(result,{historical:true});
   else if(progress?.runId&&!progress.requestedSourceId&&progress.runId===last?.runId)discoveryFeedback(last,{historical:true});
   else if(progress?.runId&&!progress.requestedSourceId&&!['starting','running','stopping'].includes(progress.status))paintDiscoveryProgress(progress,{historical:true});
+  else if(last?.runId&&!last.requestedSourceId)discoveryFeedback(last,{historical:true});
   else paintDiscoveryProgress({status:'idle'});
   poolUpdateCard.setCollectionDisabled(false);
   setPoolFetchDisabled(false);
   if(active&&task.task_type==='/api/profile/opportunity-discovery/refresh'&&!task.input?.sourceId)void discover(false,task);
-  else if(!tutorialPreview&&taskState&&!active&&preferences.enabled&&last?.status!=='stopped'&&!(last?.trigger==='manual'&&['partial','failed'].includes(last.status)))void discover(false,null,'automatic');
+  else if(!assistantVisit&&!tutorialPreview&&taskState&&!active&&preferences.enabled&&last?.status!=='stopped'&&!(last?.trigger==='manual'&&['partial','failed'].includes(last.status)))void discover(false,null,'automatic');
 }
 const jobCapInput=$('discovery-max-jobs');
 const saveJobCap=autoSaveSetting(()=>jobCapInput.validity.valid?(jobCapInput.value===''?null:jobCapInput.valueAsNumber):undefined,
@@ -1626,7 +1813,7 @@ installPoolHeaderA({root,heading:gallery.heading});
 poolUpdateCard=installPoolUpdateCard({root,progressRow,settingsPanel:preferencePanel,
  onSettingsOpen:()=>{jobCapInput.max=String(JOB_POOL_CAPACITY);jobCapInput.value=saveJobCap.current(discoveryState?.preferences.maxNewJobs??null)??'';},
  onRestart:()=>void discover(true,null,'manual',undefined,{restart:true}),
- onRetryFailed:()=>{if(!discoveryState?.preferences.enabled){showResultToast('采集尚未启用，请先获取岗位。',{status:'info'});return;}void discover(true,null,'manual','failed');}});
+ onRetryFailed:failureRunId=>{if(!discoveryState?.preferences.enabled){showResultToast('采集尚未启用，请先获取岗位。',{status:'info'});return;}void discover(true,null,'manual','failed',{failureRunId});}});
 poolUpdateCard.element.addEventListener('workbench-notification-in-view',()=>{
  if(!discoveryBusy)void refresh({background:true}).catch(()=>{});
 });

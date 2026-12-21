@@ -1,9 +1,8 @@
 import {highlightSearch} from './search-highlight.mjs';
 import {removeSurface} from './surface-motion.mjs';
-import {confirmAction,closeIcon} from './ui-surfaces.mjs';
+import {appendTextElement as node,confirmAction,closeIcon} from './ui-surfaces.mjs';
 import {resumeExperienceSource} from './resume-experience-source.mjs';
 import {experienceKinds,formatPeriod} from './profile-content.mjs';
-const node=(p,t,text)=>{const n=document.createElement(t);if(text!==undefined)n.textContent=text;p.append(n);return n;};
 
 export async function openResumeExperiencePicker({sources,getDocument,changed,render,isCurrent=()=>true,updateReferences,section}){
  const allowed={education:['education'],work:['work','internship'],project:['project'],campus:['campus','organization'],other:['competition','other']}[section];

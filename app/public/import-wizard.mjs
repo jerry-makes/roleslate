@@ -30,7 +30,26 @@ export function createImportWizard({task,importPanel,manualPanel,manualForm,sour
   footer.toggleAttribute('data-batch-selection',selectedBatch);
   if(selectedBatch)caption.setAttribute('role','status');else caption.removeAttribute('role');
  }
- function advance(){if(isBusy())return;if(step===1){chooseMode(mode);return;}if(step===2){if(mode==='manual'){if(!validate(manualForm))return;fillReview();}else{kind=resultKind();if(!kind)return;}step=3;paint();focusContent();return;}if(mode==='manual'){if(validate(manualForm))manualForm.requestSubmit(manualSubmit);return;}const control=target();if(!control||control.disabled)return;if(kind==='single'&&sourceExisting.hidden){const form=sourceSave;if(!validate(form))return;form.requestSubmit(control);}else control.click();}
+ const name=manualForm.querySelector('#opportunity-title');
+ const hint=el('span','请填写岗位名称',name.parentElement);
+ hint.id='manual-name-error';hint.className='form-error';hint.hidden=true;hint.role='alert';
+ const described=name.getAttribute('aria-describedby');
+ function clearNameError(){
+  if(hint.hidden)return;
+  hint.hidden=true;name.removeAttribute('aria-invalid');
+  if(described)name.setAttribute('aria-describedby',described);else name.removeAttribute('aria-describedby');
+ }
+ name.addEventListener('input',clearNameError);
+ manualForm.addEventListener('reset',clearNameError);
+ task.dialog.addEventListener('close',clearNameError);
+ function advance(){if(isBusy())return;
+  if(step===2&&mode==='manual'&&!name.value.trim()){
+    name.setAttribute('aria-invalid','true');
+    name.setAttribute('aria-describedby',[described,hint.id].filter(Boolean).join(' '));
+    hint.hidden=false;name.focus();return;
+  }
+  clearNameError();
+  if(step===1){chooseMode(mode);return;}if(step===2){if(mode==='manual'){if(!validate(manualForm))return;fillReview();}else{kind=resultKind();if(!kind)return;}step=3;paint();focusContent();return;}if(mode==='manual'){if(validate(manualForm))manualForm.requestSubmit(manualSubmit);return;}const control=target();if(!control||control.disabled)return;if(kind==='single'&&sourceExisting.hidden){const form=sourceSave;if(!validate(form))return;form.requestSubmit(control);}else control.click();}
  manualForm.addEventListener('submit',event=>{
   if(step===2){event.preventDefault();event.stopImmediatePropagation();advance();}
  },true);

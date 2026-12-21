@@ -248,8 +248,9 @@ export function createOrganizationExtractor(execute,{allowRecovery=false}={}){re
  const checkedRanges=recover?sections.filter(s=>coverage.entries.some(e=>s.start===e.start&&s.end===e.end)).map(s=>s.id):[];
  const checkedPrompt=checkedRanges.length?'\n原文中以下范围的明确项目或教育经历将由本地逐条整理：'+JSON.stringify(checkedRanges)+'。不要重复输出这些项目或教育经历；继续独立整理其他范围的经历，以及全文明确的技能、证书与其他信息。如没有其他项，返回空 items 和 questions。':'';
  const prompt=checkedPrompt+organizationPrompt+(ctx.reviewMaterialFields?'\n'+instructions:'')+(!ctx.reportAnswer?'\n'+periodPrompt+' 当前年月 '+new Date(ctx.now??Date.now()).toISOString().slice(0,7)+'。':'')+(bindings?'\n'+fieldInstructions:'')+(indexed||owners.length?'\n以下索引均为 '+materialKey+' 中按 UTF-16 计数的左闭右开位置。'+JSON.stringify({material_ranges:ranges,answer_owners:owners}):'');
- let output,candidate;const ownersById=new Map();
+ let output,candidate,emptyOutput;const ownersById=new Map();
  const validateResult=value=>{
+  if(emptyOutput&&value===emptyOutput)return [];
   try{ownersById.clear();candidate=organizationFromOutput(source,supportedCandidates(value,schema),ctx,ownersById);output=value;return [];}
   catch{return ['Invalid organization source binding.'];}
  };
@@ -265,6 +266,13 @@ export function createOrganizationExtractor(execute,{allowRecovery=false}={}){re
   })};
  };
  const prepareResult=(value,spec)=>{
+  // Only an explicit empty response qualifies. Never turn rejected rows, missing
+  // fields, answer claims or locally recoverable imports into a successful no-op.
+  if(!recover&&!ctx.reportAnswer&&Array.isArray(value?.items)&&!value.items.length&&
+     Array.isArray(value.questions)&&!value.questions.length&&!validateShape(value,spec).length){
+   emptyOutput=value;
+   return value;
+  }
   // Some providers omit the question list entirely when they propose no questions.
   // Employment follow-ups are derived locally after validating the candidates.
   if(Array.isArray(value?.items)){
@@ -301,6 +309,7 @@ export function createOrganizationExtractor(execute,{allowRecovery=false}={}){re
   if(!local.items.length||validateResult(local).length)return result;
   result={ok:true,value:local};
  }
+ if(emptyOutput&&result.value===emptyOutput)return {ok:true,empty:true,attempts:result.attempts};
  if(output!==result.value&&validateResult(result.value).length)return {ok:false,error:'invalid_structure',failure:{stage:'structure'}};
  if(ctx.reviewMaterialFields&&!ctx.reportAnswer){
   const stop=await completeMaterialFields(candidate,ownersById,execute,ctx);
@@ -315,7 +324,7 @@ export function createOrganizationExtractor(execute,{allowRecovery=false}={}){re
    if(follow.ok){
     const reviewed=inspectFields(candidate,ctx,first.pending,follow.value.answer_fields??[]);
     first.accepted.push(...reviewed.accepted);
-   }else if(ctx.isCurrent?.()===false||follow.governanceStop&&follow.error!=='invalid_structure'||['ai_extraction_limit','ai_extraction_empty','ai_extraction_incomplete','ai_configuration_changed','ai_authorization_required','ai_unauthorized','ai_consent_required','ai_aborted','ai_cancelled'].includes(follow.error))return follow;
+   }else if(ctx.isCurrent?.()===false||follow.governanceStop&&follow.error!=='invalid_structure'||['ai_extraction_limit','ai_extraction_empty','ai_extraction_incomplete','ai_configuration_changed','ai_unauthorized','ai_consent_required','ai_aborted','ai_cancelled'].includes(follow.error))return follow;
   }
   applyFields(candidate,ctx,first.accepted);validateProfile(candidate);
  }

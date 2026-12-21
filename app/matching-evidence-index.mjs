@@ -1,3 +1,5 @@
+import {GEOGRAPHY_CITIES} from './geography-catalog.mjs';
+const cityNames=GEOGRAPHY_CITIES.map(city=>city.replace(/市$/u,''));
 // Shared by the local ranking worker and by the per-job prompt builder.
 // Method families describe observable work. A family match never supplies a new claim or quotation.
 const methods = [
@@ -24,10 +26,13 @@ const canonicalWords=new Set('sql join 去重 查重 透视表 仪表盘 仪表�
 const shortTech=/(?<![\w])(?:c\+\+|c#|f#|\.net)(?![\w+])/gi;
 const negative=/(?:没有|没(?:做过|用过|接触过|参与过|掌握)|从未|并未|尚未|未曾|未能|未(?:亲自|实际|独立|直接)(?:做|用|参与|负责|操作)|未接触|未实践|未开展|未参加|未负责|未掌握|未参与|未做|未使用|不(?:曾|会|具备|涉及|熟悉|掌握|负责|要求|需要|考虑|擅长|使用)|无(?:须|需)|无[^，。；;]{1,16}(?:经验|经历|基础)|(?:计划|打算|希望)学习|想学|而非|而不是|并非|仅(?:听说|了解)|\b(?:no experience|never|not required|unfamiliar)\b)/iu;
 
-function positiveClauses(value){
+const restriction=/(?:从来没|没(?:写|尝试|开发|参与|带|独立|负责)|拒绝|不懂|零基础|未曾|不能|无法|不接受|不愿|不支持|不去|不了解|不希望|未用|未学|未操作|没学|没操作|尚无|缺乏|经验不足|经验不够|不会|不具备|\b(?:cannot|unable to|no prior|have not)\b)/iu;
+const clauses=value=>norm(value).split(/[\n。；;！!？?，,]+|但是|但|然而|不过|同时也|而是|(?=而非|而不是|并非)|(?:并且|且|并)(?=不|未|无法|从未|需|要求|必须|可以|能|愿意|可接受|只接受|拒绝)/u);
+function positiveClauses(value,profile=false){
  const result=[];
- for(const raw of norm(value).split(/[\n。；;！!？?，,]+|但是|但|然而|不过|同时也|而是|(?=而非|而不是|并非)/u)){
+ for(const raw of clauses(value)){
   const clause=raw.trim();if(!clause)continue;
+  if(profile&&restriction.test(clause))continue;
   const neg=negative.exec(clause);
   if(!neg){result.push(clause);continue;}
   // A trailing denial can qualify the subject to its left. Retain only clearly separate positive clauses.
@@ -58,7 +63,7 @@ export function buildEvidenceIndex(profile,criteria){
   const text=norm(value);
   if(!vocabulary.has(text)){
    const keys=new Set();
-   for(const clause of positiveClauses(text))for(const key of wordFeatures(clause))keys.add(key);
+   for(const clause of positiveClauses(text,true))for(const key of wordFeatures(clause))keys.add(key);
    vocabulary.set(text,keys);
   }
   return vocabulary.get(text);
@@ -67,7 +72,7 @@ export function buildEvidenceIndex(profile,criteria){
  for(const f of profile.facts){for(const key of collect(f.text)){feature(key);add(postings,key,f.id);}}
  for(const skill of profile.skills){
   const keys=new Set(collect(skill)),name=norm(skill);
-  if(name&&!generic.has(name)&&!negative.test(name)&&!canonicalWords.has(name))keys.add(lexical(name));
+  if(name&&!generic.has(name)&&!negative.test(name)&&!restriction.test(name)&&!canonicalWords.has(name))keys.add(lexical(name));
   for(const key of keys){feature(key).skill=true;add(skillNames,key,skill);}
  }
  const addRole=(name,i)=>{
@@ -89,7 +94,11 @@ export function buildEvidenceIndex(profile,criteria){
   entry.weight=!entry.support?0:!word?12:entry.skill?10:specific?8:5;
   if(word&&count>=4&&count*2>distinct.size)entry.weight=Math.max(3,entry.weight-2);
  }
- return {lexicon,postings,skillNames};
+ let contextLookup;
+ return {lexicon,postings,skillNames,contextFor(job,positive){
+  contextLookup??=buildContextLookup(profile.facts);
+  return contextLookup(job,positive);
+ }};
 }
 
 // Failure links make a multi-pattern scan linear in the job text plus the matches, even for long common prefixes.
@@ -130,6 +139,15 @@ function wordMatcher(lexicon){
   }
  };
 }
+function workText(value){
+  // Remove clearly labelled benefits/company boilerplate while keeping unlabelled work descriptions.
+  let ignore=false;
+  return value.split(/[\n；;。]|(?=【)/u).filter(line=>{
+   if(/^\s*(?:【|\[)?(?:福利待遇|薪酬福利|薪资福利|岗位福利|公司介绍|公司简介|关于我们)(?:】|\]|[:：]|\s*$)/u.test(line))ignore=true;
+   else if(/^\s*(?:【|\[)?(?:岗位职责|职位职责|工作职责|工作内容|职责描述|任职要求|任职资格|岗位要求|职位要求|任职条件)(?:】|\]|[:：]|\s*$)/u.test(line))ignore=false;
+   return !ignore;
+  }).join('\n');
+}
 export function createJobMatcher(lexicon){
  const words=wordMatcher(lexicon),byKey=new Map(lexicon.map((e,i)=>[e.key,i]));
  const activeMethods=methods.filter(([key])=>byKey.has(key));
@@ -138,13 +156,7 @@ export function createJobMatcher(lexicon){
   if(!value)return empty.keys;
   const cached=cache.get(value);if(cached)return cached;
   const result=new Set();
-  // Remove clearly labelled benefits/company boilerplate while keeping unlabelled work descriptions.
-  let ignore=false;
-  const work=value.split(/[\n；;。]|(?=【)/u).filter(line=>{
-   if(/^\s*(?:【|\[)?(?:福利待遇|薪酬福利|薪资福利|岗位福利|公司介绍|公司简介|关于我们)(?:】|\]|[:：]|\s*$)/u.test(line))ignore=true;
-   else if(/^\s*(?:【|\[)?(?:岗位职责|职位职责|工作职责|工作内容|职责描述|任职要求|任职资格|岗位要求|职位要求|任职条件)(?:】|\]|[:：]|\s*$)/u.test(line))ignore=false;
-   return !ignore;
-  }).join('\n');
+  const work=workText(value);
   for(const clause of positiveClauses(work)){words(clause,result);for(const [key,re] of activeMethods)if(re.test(clause))result.add(byKey.get(key));}
   const list=[...result];
   if(value.length<=4096){if(cache.size===2048)cache.delete(cache.keys().next().value);cache.set(value,list);}
@@ -183,7 +195,7 @@ export function createJobMatcher(lexicon){
   const lane=strongest&&lexicon[strongest[0]].weight>=7?(role?-role:strongest[0]+1):0;
   return {priority,lane,keys:strength.keys()};
  }
- return {evaluate};
+ return {evaluate,hits};
 }
 export function materialsForJob(job,index,matcher){
  const {keys}=matcher.evaluate(job),ids=new Set(),skills=new Set(),weak=new Set();
@@ -196,5 +208,118 @@ export function materialsForJob(job,index,matcher){
   }
   for(const name of index.skillNames.get(entry.key)||[])skills.add(name);
  }
- return {ids,skills};
+ return {ids,skills,context:index.contextFor(job,ids)};
+}
+// Extra context is only consulted for jobs already in a round. It never enters the
+// ranking lexicon: mentioning a tool in a denial must not boost a job using it.
+const contextNoise=new Set('必须 独立 至少 最多 目前 曾经 任何 实际 从事 主要 亲自 直接 具体 接受 考虑 参加 没有 接触 操作 条件 资格 相关人员 选择 希望 意向 本人 限制 不足 不能 负责 处理 准备 岗位要求 有限 说明 能力 有过 包括 学习 尝试 过往 只有 熟练掌握 掌握 年限 系统 精通 时间 线上 线下 日常 方式 水平 独自 岗位 职场'.split(' '));
+// These are topics to compare, not rules for deciding eligibility. In particular,
+// a rotating shift is not itself proof that night work is required.
+const facets=[
+ /(?:早班|日班|白班|白天(?:上班|到岗|工作|值[班守]))/u,
+ /夜班|夜间值[班守]|通宵(?:班|值班)|大夜|日夜(?:轮|倒)|昼夜(?:轮|倒)|夜间工作|(?:仅|只)(?:接受|能上|能|考虑)?(?:白班|日班|白天)/u,
+ /晚班|晚间值[班守]/u,
+ /周[六日天末]|星期[六日天]|双休|周一至周五/u,
+ /(?:每周|一周|每星期).{0,10}[天日]|(?:到岗|出勤).{0,6}天/u,
+ /出差|差旅/u,
+ /远程办公|远程工作|居家办公|到岗办公|现场办公|坐班/u,
+ /(?:本科|专科|大专|硕士|博士|高中|中专|学历)/u,
+ /驾驶证|驾照|驾[驶车].{0,4}(?:手动挡|自动挡)/u,
+];
+function contextTerms(clause){
+ const keys=wordFeatures(clause);
+ // Recover the named occupation when the tokenizer separates a role suffix
+ // from its root. A duration alone never identifies the relevant trade.
+ const role=clause.match(/(?:[\d一二三四五六七八九十两半]+(?:年半?|个月|月))\s*(?:的)?([\p{Script=Han}]{2,12}?)(?:(?:相关)?(?:工作|从业|实习)?(?:经验|经历)|(?<=[员工师手岗])$)/u)?.[1];
+ if(role)keys.add(lexical(role));
+ // ICU often splits compact Chinese trade terms into individual characters.
+ // Join adjacent singletons, without arbitrary slices across word boundaries.
+ let previous='';
+ for(const {segment,isWordLike} of segmenter.segment(clause)){
+  if(isWordLike&&/^\p{Script=Han}$/u.test(segment)){
+   const pair=previous+segment;
+   previous=segment;
+   if(pair.length===2&&!/[的了和为有没不未能去写做我只在各对每用与从可要须需及将到]/u.test(pair))keys.add(lexical(pair));
+  }else previous='';
+ }
+ for(const key of keys)if(key.startsWith('word:')){
+  const word=key.slice(5);
+  if(generic.has(word)||contextNoise.has(word)||/^[一二三四五六七八九十\d]+[个月年天日]$/u.test(word))keys.delete(key);
+ }
+ return keys;
+}
+function buildContextLookup(facts){
+ const terms=new Map(),entries=[],topics=facets.map(()=>new Set()),places=[];
+ const add=(key,record)=>{
+  if(!terms.has(key)){terms.set(key,entries.length);entries.push({key,records:new Set()});}
+  entries[terms.get(key)].records.add(record);
+ };
+ const texts=new Map(facts.map(f=>[f.id,norm(f.text)]));
+ for(const [id,text] of texts){
+  for(const clause of clauses(text)){
+   if(!clause)continue;
+   const denied=negative.test(clause)||restriction.test(clause);
+   const record={id,denied,clause};
+   for(const key of contextTerms(clause))add(key,record);
+   facets.forEach((re,i)=>{if(re.test(clause))topics[i].add(id);});
+   const only=/(?:仅限|只考虑|只能|仅考虑|只接受|只在)/u.test(clause);
+   if(only||/(?:不接受|不能|无法|不考虑|不去|不愿|愿意|可以|可接受|接受|能去)/u.test(clause)){
+    const cities=cityNames.filter(city=>clause.includes(city));
+    // A city in a past course, visit or employer name is not an availability constraint.
+    const availability=/(?:上班|到岗|工作|任职|就业|办公|驻场|驻点|求职|入职|实习)(?!过)/u.test(clause)||
+     cities.some(city=>clause.endsWith(city)||clause.endsWith(city+'市'));
+    if(cities.length&&availability)places.push({id,cities,only});
+   }
+  }
+ }
+ const matcher=createJobMatcher(entries);
+ return (job,positive)=>{
+  const candidates=new Map(),weak=new Map();
+  const offer=(id,weight,topic)=>{
+   if(!candidates.has(id)||candidates.get(id).weight<weight)candidates.set(id,{weight,topic});
+  };
+  const fields=(...values)=>values.filter(Boolean).flatMap(v=>positiveClauses(workText(v))).join('\n');
+  const title=fields(job.title),duties=fields(job.requirements,job.description);
+  const work=[title,duties,fields(job.education,job.experience,job.type)].join('\n');
+  for(const {cities,id,only} of places){
+   if(!job.location)continue;
+   const listed=cities.some(c=>job.location.includes(c));
+   if(only!==listed)offer(id,5,'location');
+  }
+  facets.forEach((re,i)=>{if(re.test(work))for(const id of topics[i])offer(id,5,'facet:'+i);});
+  for(const i of matcher.hits(work)){
+   const {key,records}=entries[i];
+   const word=key.slice(5),strong=!key.startsWith('word:')||ascii(word[0])||word.length>=3;
+   for(const {id,denied,clause} of records){
+    // A lone short action ("train") may refer to a different object. Require
+    // corroboration, or a term directly qualified by a limitation or duration.
+    const qualified=word!=='模型'&&(denied||/(?:年|个月|半年).{0,8}经验/u.test(clause))&&
+     (clause.endsWith(word)||['经验','经历','基础','能力','证书','工作'].some(s=>clause.includes(word+s)));
+    const corroborated=!strong&&title.includes(word)&&duties.includes(word)&&
+     /(?:熟悉|掌握|负责|会做|会用|擅长|做过|从事|操作过|经验|参与|完成|熟练|具备)/u.test(clause);
+    if(strong||qualified||corroborated)offer(id,denied?4:2,key);
+    else if(weak.has(id)&&weak.get(id)!==key)offer(id,denied?4:1,key);
+    else weak.set(id,key);
+   }
+  }
+  const seen=new Set([...positive].map(id=>texts.get(id))),context=new Set();
+  // Stable across input order. Bound additional material only, never truncate
+  // the original facts, and leave the per-request packing limits in force.
+  const sorted=[...candidates].sort(([a,x],[b,y])=>
+   y.weight-x.weight||texts.get(a).localeCompare(texts.get(b),'zh')||a.localeCompare(b));
+  // Repeated statements about one tool must not crowd out a work constraint.
+  const topicsSeen=new Set(),first=[],rest=[];
+  for(const [id,{topic}] of sorted){
+   if(seen.has(texts.get(id)))continue;
+   (topicsSeen.has(topic)?rest:first).push(id);
+   topicsSeen.add(topic);
+  }
+  for(const id of first.concat(rest)){
+   const text=texts.get(id);
+   if(seen.has(text))continue;
+   seen.add(text);context.add(id);
+   if(context.size===8)break;
+  }
+  return context;
+ };
 }

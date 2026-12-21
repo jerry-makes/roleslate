@@ -19,8 +19,8 @@ body.v3-native dialog::backdrop{background:#29253545;backdrop-filter:blur(3px)}
 body.v3-native:not([data-route="/settings"]) dialog::backdrop{background:rgb(0 0 0 / 50%);backdrop-filter:none}
 body.v3-native:not([data-route="/settings"]) dialog:not(#context-rail-dialog):not(.workbench-drawer){--workbench-popover-radius:var(--workbench-dialog-radius)}
 body.v3-native :is(.drawer-heading,.drawer-footer,.resume-versions-dialog>header,.resume-versions-dialog>footer,.ui-confirm>header,.ui-confirm>footer){background:var(--surface)!important;border-color:var(--line)!important}
-body.v3-native :is(.drawer-heading,.resume-versions-dialog>header){padding:16px 20px!important;gap:16px}
-body.v3-native :is(.drawer-footer,.resume-versions-dialog>footer){padding:14px 20px!important;gap:9px;flex-wrap:wrap}
+body.v3-native :is(.drawer-heading,.resume-versions-dialog>header){padding:10px 16px!important;gap:12px;border-bottom:1px solid var(--line)!important;flex:none;min-height:max-content}
+body.v3-native :is(.drawer-footer,.resume-versions-dialog>footer){padding:9px 16px!important;gap:9px;flex-wrap:wrap;border-top:1px solid var(--line)!important;flex:none;min-height:max-content}
 body.v3-native :is(dialog,[role=dialog]) :is(h2,h3){color:var(--ink)}
 body.v3-native :is(.panel,.career-item,.mail-account,.mail-reader-relation,.resume-selector-row,.resume-job-choice,.calendar-a-event){border-color:var(--line)}
 /* Standard actions retain semantic states. Do not turn navigation or switch tracks into cards. */
@@ -36,7 +36,7 @@ body.v3-native :is(button.danger,.ui-confirm-danger,.resume-danger,.suite-delete
 body.v3-native :is(button:disabled,button[aria-disabled=true],.ui-action-link[aria-disabled=true]):not(.analysis-workspace-tab){opacity:1!important;background:var(--subtle)!important;border-color:var(--line)!important;color:var(--muted)!important;box-shadow:none!important;cursor:not-allowed}
 body.v3-native :is(button,.ui-action-link,a,summary,[tabindex],input[type=checkbox],input[type=radio]):focus-visible{outline:var(--control-focus-outline,2px solid var(--focus-line))!important;outline-offset:2px}
 :where(:root:is([data-color-mode=dark],[data-accent=blue],[data-accent=teal])) body.v3-native :is(button,.ui-action-link,a,summary,[tabindex],input[type=checkbox],input[type=radio]):not(:where(.automation-view-tab,.analysis-workspace-tab)):focus-visible{box-shadow:0 0 0 3px #b49acb1c}
-body.v3-native :is(button.primary,button.secondary,button.small,button.ui-primary,button[data-form-primary],.ui-action-link,.v3-select-trigger):not(:where(.danger,.ui-confirm-danger,.resume-danger,.suite-delete,.resume-selector-delete)):not(:disabled):not([aria-disabled=true]){font-size:var(--action-font-size);font-weight:500;line-height:1.5}
+body.v3-native :is(button.primary,button.secondary,button.small,button.ui-primary,button[data-form-primary],.ui-action-link,.v3-select-trigger):not(.danger,.ui-confirm-danger,.resume-danger):not(.suite-delete,.resume-selector-delete){font-size:var(--action-font-size);font-weight:500;line-height:1.5}
 body.v3-native :is(button.small,.ui-action-link){min-height:var(--control-compact-height)}
 /* Text fields: a single fine theme-colored line and soft glow, never a second outline. */
 body.v3-native :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]),textarea,select,[contenteditable=true],.v3-select-trigger){border-radius:var(--workbench-control-radius,8px)!important;border-color:var(--line-strong)!important;background:var(--surface);color:var(--ink);font-size:14px;line-height:1.5;transition:border-color .16s,box-shadow .16s}
@@ -53,7 +53,7 @@ body.v3-native .suite-analysis-upload:focus-within,body.v3-native .resume-refere
   }
   #app-sidebar{--keyboard-edge:#d6e6ed}
   @layer keyboard-feedback {
-    :root:not([data-pointer-focus],[data-color-mode=dark],[data-accent=blue],[data-accent=teal]) body.v3-native :is(button,.ui-action-link,a,summary,[tabindex],input[type=checkbox],input[type=radio]):focus-visible:not(:where(.v3-select-trigger,input:not([type=checkbox],[type=radio]),textarea,select,[contenteditable=true],[data-navigation-focus],.workbench-tour button,[data-tour-click-cue])),
+    :root:not([data-pointer-focus],[data-color-mode=dark],[data-accent=blue],[data-accent=teal]) body.v3-native :is(button,.ui-action-link,a,summary,[tabindex],input[type=checkbox],input[type=radio]):focus-visible:not(:where(.v3-select-trigger,.automation-view-tab,input:not([type=checkbox],[type=radio]),textarea,select,[contenteditable=true],[data-navigation-focus],.workbench-tour button,[data-tour-click-cue])),
     :root:not([data-pointer-focus],[data-color-mode=dark],[data-accent=blue],[data-accent=teal]) body.v3-native :is(.suite-analysis-upload:has(:focus-visible),.resume-reference-row:has(>button:focus-visible),.resume-job-choice:has(input:focus-visible)){
       outline:1px solid var(--keyboard-edge)!important;outline-offset:-1px!important;
     }
@@ -157,6 +157,9 @@ html[data-reduce-motion=true] body.v3-native .shared-result-toast{animation:none
 @media screen{
 body.v3-native{--surface-enter:220ms;--surface-exit:150ms;--surface-ease:cubic-bezier(.16,1,.3,1)}
 @supports (transition-behavior:allow-discrete){
+ /* The native exit already animates scale/translate. Don't stack the legacy
+    closed-dialog transform on the first frame without [open]. */
+ body.v3-native dialog:not([open]):where(:not(#context-rail-dialog,#job-agent)){transform:none}
  body.v3-native dialog:not(#context-rail-dialog){flex-direction:column;opacity:0;translate:0 var(--workbench-modal-rise,8px);scale:var(--workbench-modal-scale,.985);animation:none;--dialog-surface-transition:opacity var(--surface-exit) ease-in,translate var(--surface-exit) ease-in,scale var(--surface-exit) ease-in,display var(--surface-exit) allow-discrete,overlay var(--surface-exit) allow-discrete;transition:var(--dialog-surface-transition)}
  body.v3-native dialog[open]:not(#context-rail-dialog):not([data-closing=true]){opacity:1;translate:0 0;scale:1;transition-duration:var(--surface-enter)}
  body.v3-native dialog:not([open]),body.v3-native dialog:not([open])::backdrop,body.v3-native dialog[data-closing=true],body.v3-native [popover]:not(:popover-open),[data-floating-exit]{pointer-events:none}
@@ -174,8 +177,8 @@ body.v3-native{--surface-enter:220ms;--surface-exit:150ms;--surface-ease:cubic-b
  body.v3-native details::details-content{block-size:0;opacity:0;overflow:clip;transition:block-size var(--disclosure-duration,280ms) cubic-bezier(.32,0,.25,1),opacity var(--disclosure-duration,280ms) ease,content-visibility var(--disclosure-duration,280ms) allow-discrete}
  body.v3-native details[open]::details-content{block-size:auto;opacity:1}
 }
-@media(prefers-reduced-motion:reduce){body.v3-native :is(dialog,[popover]),body.v3-native dialog::backdrop,body.v3-native details::details-content{animation:none;transition:none;translate:none;scale:none}}
-html[data-reduce-motion=true] body.v3-native :is(dialog,[popover]),html[data-reduce-motion=true] body.v3-native dialog::backdrop,html[data-reduce-motion=true] body.v3-native details::details-content{animation:none;transition:none;translate:none;scale:none}
+@media(prefers-reduced-motion:reduce){body.v3-native :is(dialog,[popover]),body.v3-native dialog::backdrop,body.v3-native details::details-content{animation:none!important;transition:none!important;translate:none;scale:none}}
+html[data-reduce-motion=true] body.v3-native :is(dialog,[popover]),html[data-reduce-motion=true] body.v3-native dialog::backdrop,html[data-reduce-motion=true] body.v3-native details::details-content{animation:none!important;transition:none!important;translate:none;scale:none}
 }
 /* Operation feedback leaves the document geometry unchanged. Business states stay in flow. */
 .action-feedback-live{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;border:0!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important}
@@ -200,6 +203,14 @@ body.v3-native button.inline-processing{overflow:hidden;text-overflow:ellipsis;w
 #main-scroll{position:relative}
 main[data-page-read=loading]{opacity:0;pointer-events:none}
 .page-read-indicator{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+html[data-rail-workspace] .page-read-indicator,.pool-view-skeleton[data-retained]{background:var(--canvas)}
+@keyframes read-layer-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-reduce-motion=true]) .pool-view-skeleton[data-retained]{animation:read-layer-in 150ms ease-in-out both}
+  /* The route snapshot itself fades for the full panel duration. Do not
+     superimpose a second slow fade on the incoming loading surface. */
+  html[data-rail-workspace]:not([data-reduce-motion=true]) .page-read-indicator:not([hidden]){animation:read-layer-in 90ms ease-out both}
+}
 :is(.page-skeleton,.pool-view-skeleton){--skeleton-base:color-mix(in srgb,var(--line) 48%,var(--surface));--skeleton-light:var(--surface)}
 .page-skeleton{box-sizing:border-box;inline-size:100%;block-size:100%;margin-inline:auto;padding:20px var(--page-inline-gutter) 24px;display:flex;flex-direction:column;gap:20px;overflow:hidden}
 .page-read-indicator[data-skeleton-layout=home]>.page-skeleton{padding-top:24px}
@@ -493,12 +504,22 @@ body.v3-native dialog:is(.resume-reference-b,.job-resume-selecting) .resume-refe
 .task-progress-floating.task-progress-card .task-card-status-line{display:flex;justify-content:space-between;align-items:baseline;gap:6px 12px;flex-wrap:wrap;margin:0 0 14px}
 .task-progress-floating.task-progress-card .task-progress-stage{display:flex;align-items:center;min-width:0;gap:8px;margin:0;font-size:13px;overflow-wrap:anywhere}
 .task-progress-floating.task-progress-card .task-card-clocks{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin-inline-start:auto}
+#pool-sync-panel .pool-progress-source-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#pool-sync-panel .task-progress-actions :is(button,a){min-height:34px}
+@media(max-width:959px){
+ #pool-sync-panel .task-progress-actions:has(#pool-retry-failed:not([hidden])):has(.pool-progress-footer-controls button:not([hidden]) ~ button:not([hidden])){
+  & :is(.pool-progress-source-controls,.pool-progress-footer-controls){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ }
+}
+@media(min-width:960px){
+ #pool-sync-panel[data-expanded=true]:has(#pool-retry-failed:not([hidden])){width:min(496px,calc(100vw - 24px))}
+}
 .task-progress-floating.task-progress-card .pool-progress-footer-controls{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-inline-start:auto}
 .task-progress-floating.task-progress-card .task-card-clock:not([hidden]){display:inline-flex;align-items:baseline;gap:5px;margin-inline-start:auto;color:var(--muted);font-size:12px;white-space:nowrap}
 .task-progress-floating.task-progress-card .task-card-clock time{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:600}.task-progress-floating.task-progress-card .task-progress-stage::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
 .task-progress-floating.task-progress-card .task-progress-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}.task-progress-floating.task-progress-card .task-progress-stats>div{padding:10px 12px;border-radius:8px;background:var(--subtle);min-width:0}.task-progress-floating.task-progress-card .task-progress-stats dt{font-size:12px}.task-progress-floating.task-progress-card .task-progress-stats dd{font-size:20px;line-height:1.4;font-weight:550;margin:4px 0 0;overflow-wrap:anywhere}
 .task-progress-floating.task-progress-card .task-progress-note{font-size:12px;line-height:1.8;margin:13px 0 0}.task-progress-floating.task-progress-card .task-progress-note:empty{display:none}
-.task-progress-floating.task-progress-card .task-progress-actions{margin:0;padding:12px 16px;justify-content:space-between;flex-wrap:wrap;gap:8px;flex:none;border-top:1px solid var(--line);background:var(--surface)}.task-progress-floating.task-progress-card .task-progress-actions>a{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:6px 12px;border:1px solid var(--line-strong);border-radius:8px;color:var(--ink);text-decoration:none;line-height:1.5}.task-progress-floating.task-progress-card .task-progress-actions :is(#discovery-stop,.mail-sync-stop):not(:disabled){background:var(--action-primary-bg);border-color:var(--action-primary-border);color:var(--action-primary-text)}
+.task-progress-floating.task-progress-card .task-progress-actions{margin:0;padding:12px 16px;justify-content:space-between;flex-wrap:wrap;gap:8px;flex:none;border-top:1px solid var(--line);background:var(--surface)}.task-progress-floating.task-progress-card .task-progress-actions>a,#pool-sync-panel .pool-progress-source-controls>a{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:6px 12px;border:1px solid var(--line-strong);border-radius:8px;color:var(--ink);text-decoration:none;line-height:1.5}.task-progress-floating.task-progress-card .task-progress-actions :is(#discovery-stop,.mail-sync-stop):not(:disabled){background:var(--action-primary-bg);border-color:var(--action-primary-border);color:var(--action-primary-text)}
 .task-progress-floating.task-progress-card[data-expanded=false] .task-card-content{max-height:0;opacity:0;visibility:hidden;transition-delay:0s,0s,var(--surface-enter,220ms)}
 @media(max-width:760px){.task-progress-floating.task-progress-card{right:12px;bottom:12px;max-height:calc(100dvh - 84px)}.task-progress-floating.task-progress-card .task-card-content{max-height:min(54dvh,430px)}}
 @media(prefers-reduced-motion:reduce){.task-progress-floating.task-progress-card .task-card-content{transition:none}}
@@ -558,3 +579,34 @@ body.driver-active .update-ready-card{display:none}
 }
 @keyframes update-ready-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @media print{.update-ready-card{display:none}}
+/* The detail dialog already exits via individual scale/translate. */
+@supports (transition-behavior:allow-discrete){
+ body.v3-native #opportunity-dialog:not([open]){transform:none}
+}
+body.v3-native #manual-name-error:not([hidden]){display:block;color:var(--danger,currentColor)}
+/* Use the existing hold/read lifecycle and wave, never a second loader. */
+.page-skeleton .skeleton-pool-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));grid-auto-rows:minmax(132px,1fr);gap:14px;overflow:hidden}
+.page-skeleton .skeleton-pool-cards .skeleton-panel{align-content:space-between}
+.page-read-indicator[data-skeleton-layout=library] .skeleton-avatar{border-radius:4px;aspect-ratio:5/7;height:auto}
+.page-read-indicator[data-skeleton-layout=library] .skeleton-row-end{height:26px}
+/* Text-only actions reserve their longest label in a zero-height grid track.
+   No fixed pixel widths, extra accessible text or measurement on click. */
+body.v3-native {
+ & [data-book-action=save] { --reserve-action:"保存经历" }
+ & [form=pool-manual-edit-form] { --reserve-action:"保存修改" }
+ & .managed-record-editor footer button[type=submit] { --reserve-action:"保存中" }
+ & .resume-binding-dialog footer button.resume-primary { --reserve-action:"保存关联" }
+ & [data-analysis-stop] { --reserve-action:"停止分析" }
+ & [data-source-stop] { --reserve-action:"停止同步" }
+ & .analysis-answer-form button[type=submit] { --reserve-action:"正在更新…" }
+ & button[data-reserve-label] { --reserve-action:attr(data-reserve-label) }
+ & button:is([data-reserve-label],[data-book-action=save],[form=pool-manual-edit-form],
+   .managed-record-editor footer button[type=submit],.resume-binding-dialog footer button.resume-primary,
+   [data-analysis-stop],[data-source-stop],.analysis-answer-form button[type=submit]):not([hidden]){
+   display:inline-grid;grid-template-columns:minmax(0,auto);place-content:center;row-gap:0;
+   &::before{
+    content:var(--reserve-action) / "";grid-area:2/1;visibility:hidden;
+    block-size:0;overflow:hidden;pointer-events:none;
+   }
+ }
+}

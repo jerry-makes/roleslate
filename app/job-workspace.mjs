@@ -43,8 +43,8 @@ export function createJobWorkspace(baseStore, getWorkspaceId) {
     },
     rememberJob(key, job) { jobs.set(scopedKey(key), job); },
     isCurrentJob(key, job) { return jobs.get(scopedKey(key)) === job; },
-    claimOperation(key) {
-      const scoped = scopedKey(key), token = (operations.get(scoped) ?? 0) + 1;
+    claimOperation(key,scope='profile') {
+      const scoped = scopedKey(key)+':'+scope, token = (operations.get(scoped) ?? 0) + 1;
       operations.set(scoped, token);
       return () => operations.get(scoped) === token;
     },

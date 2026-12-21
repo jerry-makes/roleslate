@@ -4,7 +4,29 @@ import {salaryDisclosed} from './job-pool.mjs';
 import {calendarEntries,managedJobs} from './career-management.mjs';
 import {createHash} from 'node:crypto';
 import {dateKey} from './public/automation-schedule.mjs';
+
 const dayMs=86400000;
+// Bind unattended runs to the destination shown when the schedule was enabled.
+// No credential material or historical model permissions are copied.
+export function scheduleDestination(model){
+  if(!model)return null;
+  return createHash('sha256').update(JSON.stringify([model.provider,model.baseUrl,model.protocol,model.connectionId??null,model.secretRef])).digest('hex');
+}
+
+// A recurring plan follows the connection. A pending user click is for one exact model.
+export function taskConfirmation(model){
+  if(!model)return null;
+  return createHash('sha256').update(JSON.stringify([scheduleDestination(model),model.id,
+    model.modelId,model.version,model.reasoningEffort??null])).digest('hex');
+}
+
+export function currentScheduleModel(settings){
+  const model=settings?.models.find(m=>m.id===settings.defaultId);
+  if(!model?.connectionId)return model;
+  const owner=settings.connections?.find(c=>c.id===model.connectionId);
+  if(!owner)return null;
+  return {...model,provider:owner.provider,baseUrl:owner.baseUrl,protocol:owner.protocol,secretRef:owner.secretRef,ownerName:owner.name};
+}
 export const automationPlanSignature=t=>createHash('sha256').update(JSON.stringify([t.type,t.aiModelId??null,t.conditions??{},[...(t.triggers??[t.frequency??'daily'])].sort(),t.dailyTime??t.time,t.weeklyTime??t.time,[...(t.weekdays??[])].sort(),t.timeZone,t.timeZoneMode??'fixed'])).digest('hex');
 export function sameSummaryScope(first, second) {
   return first.type === 'summarize_jobs' && second.type === first.type &&
@@ -15,7 +37,7 @@ export function conditionPreview(c){const labels={query:'岗位关键词',recent
 export function taskConditions(type,value={}){
   const bad=()=>{throw Error('assistant_invalid_input');};
   if(!value||typeof value!=='object'||Array.isArray(value))bad();
-  const allowed={search_public_jobs:['query','recentDays','searchLimit'],update_jobs:['maxNewJobs'],sync_mail:['mailLimit'],summarize_jobs:['directions','cities','recruitmentType','lookbackDays','salaryDisclosure'],check_mail:['mailTypes','syncFirst','mailLimit'],check_calendar:['reminderDays'],check_applications:['staleDays'],check_followups:['reminderDays','staleDays'],daily_overview:['reminderDays','staleDays']}[type]??[];
+  const allowed={search_public_jobs:['query','recentDays','searchLimit','cities'],update_jobs:['maxNewJobs'],sync_mail:['mailLimit'],summarize_jobs:['directions','cities','recruitmentType','lookbackDays','salaryDisclosure'],check_mail:['mailTypes','syncFirst','mailLimit'],check_calendar:['reminderDays'],check_applications:['staleDays'],check_followups:['reminderDays','staleDays'],daily_overview:['reminderDays','staleDays']}[type]??[];
   if(Object.keys(value).some(k=>!allowed.includes(k)))bad();const c={...value};
   for(const [field,defaultValue,min,max]of [['lookbackDays',7,1,90],['reminderDays',7,0,90],['staleDays',7,1,365]])if(allowed.includes(field)){c[field]??=defaultValue;if(!Number.isInteger(c[field])||c[field]<min||c[field]>max)bad();}
   for(const field of ['directions','cities'])if(allowed.includes(field)){c[field]??=[];if(!Array.isArray(c[field])||c[field].length>12||c[field].some(s=>typeof s!=='string'||!s.trim()||s.length>80))bad();c[field]=c[field].map(s=>s.trim());}
@@ -25,6 +47,7 @@ export function taskConditions(type,value={}){
   if(type==='search_public_jobs'){
     c.query??='';c.recentDays??=0;c.searchLimit??=10;
     if(typeof c.query!=='string'||c.query.length>120||!Number.isSafeInteger(c.recentDays)||c.recentDays<0||!Number.isSafeInteger(c.searchLimit)||c.searchLimit<1||c.searchLimit>MAX_NEW_JOBS_PER_SYNC)bad();
+    if(c.cities?.length>1)bad();if(!c.cities?.length)delete c.cities;
     c.query=c.query.trim();if(!publicDirectoryQuery(c.query))throw Error('automation_public_query_unsupported');
   }
   if(type==='check_mail'){c.mailTypes??=['interview','written_test','assessment','offer'];if(!Array.isArray(c.mailTypes)||!c.mailTypes.length||c.mailTypes.length>8||c.mailTypes.some(s=>!['interview','written_test','assessment','offer','screening','applied','rejection','recruitment'].includes(s)))bad();c.syncFirst??=false;if(typeof c.syncFirst!=='boolean'||!c.syncFirst&&c.mailLimit!==undefined)bad();}

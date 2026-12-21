@@ -2,13 +2,12 @@ import {captureTab,animateTab} from './navigation-indicator.mjs';
 import {updateTourInventory} from './product-tour-examples.mjs';
 import {beginRegionRead} from './read-state.mjs';
 import {watchActionFeedback} from './action-feedback.mjs';
-import {confirmAction,showResultToast,emptyState} from './ui-surfaces.mjs';
+import {makeElement as node,confirmAction,showResultToast,emptyState} from './ui-surfaces.mjs';
 import {createDrawer} from './workbench-drawer.mjs';
 import {resumeBlocks,hasResumeContent} from './resume-layout.mjs';
 import {historyButton} from './analysis-history-client.mjs';
 import {installAnalysisRunProgress} from './analysis-run-progress.mjs';
 import {reducedSurfaceMotion} from './surface-motion.mjs';
-const node=(parent,tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;parent?.append(n);return n;};
 const text=(element,value)=>{if(element.textContent!==value)element.textContent=value;};
 export function savedResumeText(item){
  const doc=new DOMParser().parseFromString(resumeBlocks(item.document).join('\n'),'text/html');

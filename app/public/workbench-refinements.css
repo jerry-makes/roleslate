@@ -95,9 +95,11 @@
  html:root body[data-route='/my-jobs'] .my-jobs-a .mj-panel .job-stage-node:not([aria-current=step]):not([aria-pressed=true]):not([data-state=failed]) .journey-step-mark {
   background:var(--subtle); color:var(--muted)!important; border-color:var(--line);
  }
+ html:root body[data-route='/my-jobs'] #main-scroll .my-jobs-a .mj-panel .journey-answer>button.primary {
+  min-height:38px; padding-inline:15px; font-weight:650;
+ }
  html:root body[data-route='/my-jobs'] #main-scroll .my-jobs-a .mj-panel .journey-answer>button.primary:not(:disabled) {
   --action-primary-text:var(--workbench-review-progress-ink);
-  min-height:38px; padding-inline:15px; font-weight:650;
   background:var(--workbench-review-progress-fill)!important; border-color:var(--workbench-review-progress-fill)!important;
  }
  html:root body[data-route='/my-jobs'] #main-scroll .my-jobs-a .mj-panel .journey-answer>button.primary:not(:disabled):hover {
@@ -147,8 +149,78 @@
  html:root #opportunity-app:has(#pool-query:not([hidden])):not(:has(.pool-filters-open)) .pool-update-actions>button {display:none;}
  html:root .pool-a-page .pool-update-card .pool-update-metrics {grid-template-columns:repeat(5,minmax(0,1fr));}
  html:root .pool-a-page .pool-update-card .pool-update-metrics>.pool-update-metric {min-height:64px;}
+ /* Five summary cards share one row here. Give labels the full card width. */
+ @container pool-updates (max-width:775px) {
+  html:root .pool-a-page .pool-update-card .pool-update-metrics>.pool-update-metric {
+   grid-template-columns:24px minmax(0,1fr);
+   column-gap:5px;
+   padding-inline:4px;
+   &>span {grid-column:1/-1;text-align:center;text-wrap:balance;}
+   &::before,&::after {grid-row:2/4;}
+   &::after {inline-size:17px;block-size:17px;}
+  }
+ }
 }
 
+
+/* On short desktops and small windows, use the existing disclosure.
+   The six positions are five real selectors and the More action. */
+@media (max-width:1170px), (max-height:830px) {
+ html:root #main-scroll #opportunity-app[data-header-layout=a] .pool-search.pool-filters-open #pool-query:not([hidden]) {
+  --field-gap:8px;
+  grid-template-columns:minmax(0,1fr) auto auto;
+  align-items:center;gap:var(--field-gap);
+  & > .pool-search-line {grid-row:1;grid-column:1}
+  & > .pool-header-primary-actions {grid-row:1;grid-column:2;justify-content:flex-end}
+  & > .pool-narrow-toggle {grid-row:1;grid-column:3}
+  & > .pool-gallery-fields {
+   grid-column:1/-1;grid-row:2;display:grid;gap:var(--field-gap);max-width:none;
+   grid-template-columns:repeat(var(--field-count,3),minmax(0,1fr));
+  }
+  /* Share the row track and reserve just the final vacant cell. */
+  & > .pool-search-actions {
+   grid-column:1/-1;grid-row:2;align-self:end;justify-self:end;
+   width:calc((100% + var(--field-gap)) / var(--field-count,3) - var(--field-gap));
+   display:flex;align-items:center;justify-content:flex-start;margin:0;
+  }
+  & > #pool-filter-chips {grid-column:1/-1;grid-row:auto}
+  & #pool-more-filters,& #pool-more-filters > summary {width:100%;box-sizing:border-box;justify-content:center}
+ }
+ @container (min-width:921px) {
+  html:root #main-scroll #opportunity-app .pool-search.pool-filters-open #pool-query {--field-count:6}
+ }
+ @container (max-width:560px) {
+  html:root #main-scroll #opportunity-app .pool-search.pool-filters-open #pool-query {--field-count:2}
+ }
+ @container (max-width:525px) {
+  html:root #main-scroll #opportunity-app[data-header-layout=a] .pool-search:is(.pool-search,.pool-filters-open.pool-search) #pool-query:not([hidden]) {
+   grid-template-columns:auto minmax(0,1fr) auto;gap:8px;
+   & > .pool-search-line {display:contents}
+   & #pool-q {grid-row:1;grid-column:1/-1;width:100%;min-width:0;box-sizing:border-box}
+   & .pool-search-line:has(>button[type=submit]:not([hidden])) {
+    & #pool-q {grid-column:1/3}
+    & >button[type=submit] {grid-row:1;grid-column:3;justify-self:end}
+   }
+   & .pool-matching-panel {grid-row:2;grid-column:1}
+   & > .pool-header-primary-actions {grid-row:2;grid-column:2;justify-content:center}
+   & > .pool-narrow-toggle {grid-row:2;grid-column:3}
+   & > :is(.pool-gallery-fields,.pool-search-actions) {grid-row:3}
+  }
+ }
+ @container (max-width:348px) {
+  html:root #main-scroll #opportunity-app[data-header-layout=a] .pool-search:is(.pool-search,.pool-filters-open.pool-search) #pool-query:not([hidden]) {
+   column-gap:5px;
+   & :is(#pool-ai-match,#pool-add,.pool-narrow-toggle) {font-size:12px;min-height:36px;padding-inline:6px;gap:4px}
+  }
+ }
+ @container (max-width:284px) {
+  html:root #main-scroll #opportunity-app[data-header-layout=a] .pool-search:is(.pool-search,.pool-filters-open.pool-search) #pool-query:not([hidden]) {
+   grid-template-columns:1fr auto;
+   & #pool-q {grid-column:1}
+   & > .pool-narrow-toggle {grid-row:1;grid-column:2}
+  }
+ }
+}
 
 /* Empty views use the space below persistent controls, not a fixed-height message box. */
 html:root :is(.v3-ai-settings-dialog > .ai-config,#main-content .ai-config):has(#ai-config-panel-balance:not([hidden]) > .ui-empty,#ai-config-panel-usage:not([hidden]) .ai-config-usage-layout) {
@@ -189,10 +261,14 @@ html:root body[data-route='/my-jobs'] .my-jobs-a.managed-no-results .density-mas
 }
 html:root body[data-route='/my-jobs'] .my-jobs-a.managed-no-results .density-detail {display:none;}
 
-html:root body[data-route='/resumes'] .rm-empty:has(> button.primary) {
+.calendar-a-detail > .calendar-a-empty:has(+ .calendar-a-add) {
+ margin:0;padding:0;border:0;
+}
+
+html:root body[data-route='/resumes'] .rm-empty:has(> button) {
  display:flex;flex-direction:column;align-items:center;gap:12px;
 }
-html:root body[data-route='/resumes'] .rm-empty:has(> button.primary) h2 {margin:0;}
+html:root body[data-route='/resumes'] .rm-empty:has(> button) h2 {margin:0;}
 
 
 
@@ -382,7 +458,7 @@ html:root #pool-sync-panel .pool-resume-names {
 
 /* The update and filter sections scroll with results instead of pinning above them. */
 html:root body[data-route='/opportunities'] #main-scroll:has(.pool-a-page[data-pool-view]) {
- height:100%;overflow:auto;
+ height:100%;overflow:auto;scrollbar-gutter:stable;
 }
 html:root .pool-a-page[data-pool-view],
 html:root .pool-a-page[data-pool-view] #opportunity-app:not([hidden]) {
@@ -396,6 +472,10 @@ html:root .pool-a-page[data-pool-view=cards] #pool-results,
 html:root .pool-a-page[data-pool-view=cards] #opportunity-list {overflow:visible;max-height:none;}
 html:root .pool-a-page[data-pool-view=table] #opportunity-list {
  overflow-x:auto;max-height:none;overscroll-behavior-y:auto;
+}
+
+html:root .pool-a-page[data-pool-view] #opportunity-app:has(#opportunity-list.pool-empty) {
+ min-block-size:var(--pool-frame-height,0px);
 }
 
 /* Shared footer geometry; single-page fill and multi-page scrolling stay distinct. */
@@ -437,3 +517,242 @@ html:root .workbench-experience-nudge{
  margin:6px 0 8px;font-size:13px;line-height:1.5;color:var(--muted);
 }
 html:root .workbench-experience-nudge a{font-weight:600;text-underline-offset:3px;}
+
+/* Fixed bars must reserve their own wrapped content before the scroll area. */
+body[data-route="/opportunities"] #opportunity-dialog > .opportunity-dialog-heading,
+body[data-route="/opportunities"] #opportunity-dialog > #pool-detail-footer{
+  box-sizing:border-box; flex:0 0 auto; height:auto; min-block-size:max-content;
+  padding-block:9px; gap:8px; align-items:center; flex-wrap:wrap;
+}
+body[data-route="/opportunities"] #opportunity-dialog > .opportunity-dialog-heading{
+  border-bottom:1px solid var(--line);
+}
+body[data-route="/opportunities"] #opportunity-dialog > .opportunity-dialog-heading > strong{
+  overflow-wrap:anywhere; white-space:normal; margin-block:0; line-height:1.4;
+}
+body[data-route="/opportunities"] #opportunity-dialog > #pool-detail-footer{border-top:1px solid var(--line)}
+body[data-route="/opportunities"] #opportunity-dialog > .opportunity-dialog-scroll,
+body.v3-native dialog > .drawer-body{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+body .experience-book .book-head{padding-block:10px;min-height:0;border-bottom:1px solid var(--line);margin:0;gap:10px;flex-wrap:wrap}
+body .experience-book .book-head>div:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+body .experience-book .book-head :is(.book-back,h2){margin-block:0}
+body .experience-book .book-footer{padding-block:8px;border-top:1px solid var(--line);flex-wrap:wrap}
+body .experience-book .book-tabs{background:var(--canvas);padding-block:6px;margin-bottom:12px}
+body .experience-book .book-document-identity .book-search-hit{grid-column:1/-1;white-space:normal;display:block;overflow-wrap:anywhere;line-height:1.55}
+body .experience-book .book-support-summary:has(mark){display:block;white-space:normal}
+body .experience-book button:focus-visible,.mail-list-row:focus-visible,.calendar-a-day:focus-visible{outline:2px solid var(--accent,var(--ink));outline-offset:-2px}
+body .experience-book button[data-book-action=manual]:not(:disabled):is(:hover,:active){color:var(--ink);background:var(--surface-hover,var(--surface));border-color:var(--accent,var(--ink))}
+body .ai-config-current-heading .capability-result{font-size:13px;line-height:1.4;color:var(--muted);font-weight:500;white-space:normal}
+body .ai-config-current-heading{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+
+/* A back action travels with its heading even when the title wraps. */
+:root{--return-title-gap:18px}
+.return-title-row{display:flex;align-items:center;gap:var(--return-title-gap);min-width:0}
+.return-title-row>button{flex:none;white-space:nowrap}
+.return-title-row>:is(h2,h3,.rm-title-row){margin-block:0;min-width:0;overflow-wrap:anywhere}
+.return-title-row>.rm-back,.mail-workspace-a .return-title-row>.mail-reader-back{margin:0}
+/* These pane headers lack an outside gutter. Keep their headings on the content axis. */
+:is(.notification-group,.mail-reader-heading) .return-title-row{align-items:flex-start;justify-content:space-between;gap:10px}
+:is(.notification-group,.mail-reader-heading) .return-title-row>button{order:1}
+body .experience-book .book-head>div:first-child:has(.book-back){
+  position:relative;flex-wrap:nowrap;
+}
+body .experience-book .book-head button.book-back{
+  position:absolute;inset-inline-end:calc(100% + var(--return-title-gap));margin:0;white-space:nowrap;
+  min-inline-size:32px;min-block-size:32px;padding:3px;justify-content:center;
+}
+@container (width < 1380px){
+  body .experience-book .book-head button.book-back span{display:none}
+}
+@media(max-width:760px){
+  body .experience-book:is([data-screen=sources],[data-screen=organizations]) .book-head:has(.book-back){padding-inline-start:36px}
+  body .experience-book:not([data-screen=sources],[data-screen=organizations]) .book-head button.book-back{
+    inset-inline-end:calc(100% + 4px);min-inline-size:24px;width:24px;padding:0
+  }
+  body[data-route='/my-jobs'] .my-jobs-a .mj-heading>.managed-back{
+    grid-area:1/1;margin:0;width:36px;height:36px;min-width:0;padding:0;
+    align-items:center;justify-content:center;font-size:22px;
+  }
+  body[data-route='/my-jobs'] .my-jobs-a .mj-heading:has(.managed-back){column-gap:10px}
+  body[data-route='/my-jobs'] .my-jobs-a .mj-heading:has(.managed-back)>.time-company-mark{display:none}
+}
+.ro-fact-conflict:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+
+/* Only reading surfaces scroll as a unit. Editors, pickers, and archive
+   source/organization readers keep their independent action bars. */
+/* Native dialogs leave the top layer after [open] clears. Keep the same
+   scroll owner and child layout throughout that interval. */
+body.v3-native dialog:not([hidden]):is(
+  .book-raw-dialog:not([data-archive-source]),.book-support-dialog,
+  #source-detail-dialog,#source-verification-dialog,
+  #opportunity-dialog:not([data-company-picker]),#pool-compare-dialog,
+  .analysis-history-dialog,#automation-history-dialog,.ai-config-dialog:has(.ai-config-tutorial),
+  .career-manager:is([data-management-window="岗位信息"],[data-management-window="投递记录"],[data-management-window="招聘邮箱"]),
+  .career-manager:is([data-management-window="岗位判断"],[data-management-window="简历"]):not(:has(form:not([hidden]))),
+  .resume-library-dialog:is(.resume-history-compact,.resume-manager-a),#resume-version-preview
+){
+  &[open]{display:flex}
+  flex-direction:column;
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  & > :is(header,footer,.drawer-heading,.drawer-footer,.analysis-report-jump,.opportunity-dialog-heading){
+    position:relative;inset-block:auto;flex-shrink:0;
+  }
+  & > :is(.drawer-body,.pool-task-body,.dialog-body,.opportunity-dialog-scroll,.resume-readonly-content,.resume-versions-body),
+  &.ai-config-dialog > form, &.ai-config-dialog .ui-dialog-body{
+    flex:1 0 auto;max-height:none;overflow:visible;scrollbar-gutter:auto;
+  }
+  & .analysis-history{flex:1 0 auto}
+  & .resume-history-list{flex:none;overflow:visible;max-height:none}
+  &.resume-history-compact > .resume-versions-body{display:block}
+}
+#resume-version-preview .resume-readonly-content>iframe,
+dialog.resume-history-compact .resume-history-canvas>.resume-library-print{flex:none}
+
+/* Native cursors use CSS-pixel hotspots. No pointer tracking or overlay.
+   The shell and isolated sidebar share one theme palette for arrows and editing gestures. */
+@media screen and (pointer:fine) and (hover:hover) and (forced-colors:none) and (prefers-contrast:no-preference) {
+ /* Route and in-page snapshot capture briefly hit html instead of the link.
+    Only that capture layer needs the released arrow. The live document
+    keeps its own text, resize, drag and control cursors. */
+ html:is(:active-view-transition-type(workbench-route),:active-view-transition-type(workbench-screen)){
+  cursor:var(--wb-point);
+ }
+ /* These actions lock for a read/write. Keep the idle arrow until the
+    action returns; an unchanged form still has its real disabled cursor. */
+ body.v3-native :is(.save-modal[aria-busy=true],[data-book-action=save][aria-busy=true],
+                     #quick-note-open,.note-composer button[type=submit]):disabled{
+  cursor:var(--wb-arrow);
+ }
+ body.v3-native {
+  cursor:var(--wb-arrow,auto);
+ }
+ /* Keep controls embedded in prose and text inside clickable cards distinct. */
+ body.v3-native iframe {cursor:auto}
+ body.v3-native :where(label,.v3-select,.resume-month-control,.roadmap-panel,history-scroll-rail),
+ body.v3-native :is(dialog,[popover])::backdrop {cursor:var(--wb-arrow)}
+ body.v3-native :is(#shell-backdrop,.agent-history-backdrop) {cursor:var(--wb-arrow)!important}
+ body.v3-native :is(p,pre,blockquote,dd,dt,h1,h2,h3,h4,[data-resume-bullet-id],
+                    .resume-paper .resume-block,.agent-markdown,
+                    :where(li,td):not(:has(button,a,input,select,summary,[role=button])),
+                    .resume-asset-copy :is(span,strong)):not(:where(
+  :is(button,a,summary,[role=button],[role=tab],[role=link],[role=menuitem],.tap-surface,
+      .pool-vacancy-card,.pool-table-row,.pool-company-table tbody tr,.resume-reference-row,
+      .settings-switch-row,.notification-preference,.mail-list-row,
+      label:has(input:is([type=checkbox],[type=radio],[type=file])),
+      .book-document-row,.floating-note-handle,.task-progress-floating>header) *
+ )) {cursor:var(--wb-text)}
+ body.v3-native :is(textarea,input:not([type]),input:is([type=text],[type=email],[type=search],
+                    [type=url],[type=password],[type=tel],[type=number]),[contenteditable]:not([contenteditable=false])
+ ):not(:disabled,[aria-disabled=true]) {cursor:var(--wb-text)}
+ /* Navigation remains interactive while a rail or panel read is pending.
+    Keep its pointer through mouseup; disabled and busy actions stay distinct. */
+ body.v3-native :is(button,a[href],summary,[role=button],[role=link],[role=tab],[role=menuitem],
+  select,input:is([type=radio],[type=checkbox],[type=file]),
+  label:has(input:is([type=radio],[type=checkbox],[type=file]):enabled),
+  .settings-switch-row:has(button:enabled),.notification-preference:has(input:enabled),
+  .tap-surface:not(:has(.tap-surface)),.mail-list-row,.calendar-a-event,
+  .pool-vacancy-card,.pool-table-row,.pool-company-table tbody tr,
+  .resume-reference-row:has(input:enabled),.book-document-row
+ ):not(:disabled,[aria-disabled=true],[aria-busy=true],
+        [data-module-sortable],[data-history-draggable],.resume-photo-thumb,.floating-note-handle) {
+  cursor:var(--wb-point,pointer)!important;
+  &:active {cursor:var(--wb-press,pointer)!important}
+  /* Include icon geometry and the native button inside a file input. */
+  & :where(svg,svg *), &::file-selector-button {cursor:inherit}
+ }
+ /* Only the controls that own a sorting gesture. A press alone is not a drag. */
+ body.v3-native #resume-modules :is(summary[data-module-sortable],
+   .resume-module-body>:is(.resume-item,.resume-selected-fact)[aria-keyshortcuts]),
+ body.v3-native #agent-session-list .agent-session-select[data-history-draggable]:enabled {
+  cursor:var(--wb-sort)!important;
+ }
+ body.v3-native :is(#resume-modules.resume-module-sorting,#agent-session-list[data-history-dragging]) {
+  --wb-sort:var(--wb-sorting);
+  &, & * {cursor:var(--wb-sorting)!important}
+ }
+ body.v3-native :is(.pool-title-grip,.live-split)[role=separator][aria-orientation=vertical] {
+  cursor:var(--wb-width)!important;
+ }
+ body.v3-native .live-split[role=separator][aria-orientation=horizontal] {cursor:var(--wb-height)!important}
+}
+
+/* Only independent cards with a whole-surface action. Never move table rows,
+   editor items or the calendar grid. Keep the original lower edge hittable. */
+@media screen and (hover:hover) and (pointer:fine) and (forced-colors:none) and (prefers-contrast:no-preference) and (prefers-reduced-motion:no-preference) {
+ html:root:not([data-reduce-motion=true]) body.v3-native #main-scroll :is(
+  .home-overview .stage-tile, .experience-book .book-support-card, .rm-grid .rm-card,
+  .calendar-a-stats .calendar-a-stat, #opportunity-list .pool-vacancy-card,
+  .pool-update-metrics>button.pool-update-metric
+ ):not(:disabled,[aria-disabled=true],[aria-busy=true]) {
+  /* Keep the transform context and hit strip stable during rapid crossings. */
+  position:relative;
+  translate:0;
+  transition:translate 160ms ease-out,background-color 160ms,border-color 160ms,box-shadow 160ms,color 160ms;
+  &:hover {
+   translate:0 -2px;
+   box-shadow:0 4px 9px -3px color-mix(in srgb,var(--accent) 18%,transparent),0 1px 3px #21193412;
+   &:not([aria-pressed=true],:active) {
+    border-color:color-mix(in srgb,var(--accent) 34%,var(--line-strong))!important;
+   }
+  }
+  &:not(.pool-update-metric)::after,
+  &.pool-update-metric>span::after {
+   content:"";position:absolute;inset-inline:4px;bottom:-3px;height:2px;pointer-events:none;
+  }
+  /* Paint containment clips the hit strip. Only the raised card needs to
+     paint past its border; keep offscreen cards on content-visibility:auto. */
+  &.pool-vacancy-card:hover {content-visibility:visible}
+  &:not(.pool-update-metric):hover::after,
+  &.pool-update-metric:hover>span::after {pointer-events:auto}
+  /* Clip the paper and action bar at their own corners, not the hit strip. */
+  &:is(.rm-card,.pool-vacancy-card) {overflow:visible}
+  &>.rm-card-paper {border-top-left-radius:inherit;border-top-right-radius:inherit}
+  &>.pool-card-actions {border-bottom-left-radius:inherit;border-bottom-right-radius:inherit}
+  /* In compact windows these metrics scroll horizontally in a tight rail. */
+  @media (max-width:550px) {
+   &.pool-update-metric {translate:none}
+   &.pool-update-metric:hover {translate:none;box-shadow:none}
+   &.pool-update-metric>span::after {content:none}
+  }
+ }
+}
+
+/* A favorite save is briefly busy, not a permanently unavailable control. */
+@media screen and (pointer:fine) and (hover:hover) and (forced-colors:none) and (prefers-contrast:no-preference){
+ html:root body.v3-native button.pool-favorite[data-favorite-id][aria-busy=true]:disabled{
+  cursor:var(--wb-point,pointer)!important;
+  &:active{cursor:var(--wb-press,pointer)!important}
+  & :where(svg,svg *){cursor:inherit!important}
+ }
+}
+/* Independent action buttons only. The label, icon and surface move together.
+   Reserve the original lower edge while raised, and the upper edge on press. */
+@media screen and (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+ html:root:not([data-reduce-motion=true]) body.v3-native :is(#main-scroll,dialog[open]) button:is(
+  .primary,.ui-primary,[class=secondary],.secondary.small,.save-modal,.ui-confirm-danger,
+  #pool-add,#pool-ai-match,#discovery-refresh,.pool-analysis-entry,.pool-track-toggle,
+  .resume-module-actions>button,.ui-empty-actions>button,.confirmation-actions>button,
+  .book-head-actions>button,.book-archive-row .book-row-actions>button,
+  .calendar-a-new,.calendar-a-add,.ai-setup-test,.ai-setup-delete,.roles-remove-action,
+  .resume-primary,.rm-draft-delete,#resume-delete-entry,#agent-new,
+  #settings-tab-generated-files button,[data-book-action=edit],
+  .analysis-execute-actions>button,.dialog-actions>button,.toolbar-actions>button
+ ):not(:disabled,[aria-disabled=true],[aria-busy=true],[aria-pressed],[aria-checked],[aria-selected],
+   [aria-expanded],[aria-haspopup]:not([aria-haspopup=dialog]),[role],[draggable=true],[data-history-draggable],[data-module-sortable],
+   .switch,.v3-select-trigger,.pool-favorite,.workbench-text-link,.mj-text-button,.job-stage-node,
+   .drawer-close,.ui-icon-close,.ui-surface-close,.settings-entry,.resume-module-fold,
+   .resume-module-reference,.resume-template,.resume-color,.resume-asset-toggle,
+   :where(#app-sidebar,nav,summary,table,[role=grid],[role=listbox],[role=menu],[role=tablist],
+    [role=radiogroup],[role=toolbar],.v3-select,.pool-import-fallback,.pool-collections,
+    .pool-view-tools,.pool-pagination,.pool-card-actions,.pool-table-actions,.pool-company-job-actions,
+    .mj-tabs,.journey-flow,.journey-feature-grid,.resume-item,.resume-selected-fact,.resume-tools,
+    .resume-module-tools,.resume-reference-row,.settings-switch-row,.calendar-a-grid,.choice-menu) *
+ ){
+   position:relative;overflow:visible;
+   transition:translate 155ms ease-out,background-color 150ms,color 150ms,border-color 150ms,box-shadow 150ms;
+   &:hover{translate:0 -2px}
+   &:active{translate:0 0;transition-duration:75ms}
+   &:hover:not(.action-result-ack)::after{content:"";position:absolute;inset-inline:0;top:100%;height:3px}
+   &:hover:active:not(.action-result-ack)::after{top:auto;bottom:100%}
+ }
+}

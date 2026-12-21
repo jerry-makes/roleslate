@@ -34,10 +34,11 @@ export function prepareSurfaceOpen(element){pending.delete(element);element.iner
 if(typeof document!=='undefined')document.addEventListener('beforetoggle',event=>{
  const element=event.target;if(event.newState==='open'){if(pending.has(element)||geometry.has(element))prepareSurfaceOpen(element);return;}
  if(!element.matches('dialog[open]:not(#context-rail-dialog):not(#job-agent)')||!document.body.classList.contains('v3-native')||reducedSurfaceMotion()||!CSS.supports('transition-behavior','allow-discrete'))return;
- // Close handlers may restore moved forms or dispose a canvas. Hold only the
- // outgoing box's dimensions so that visual cleanup cannot resize it mid-exit.
+ // Native close drops [open] before the last painted frame. Preserve the
+ // size constraints and scroll container too, then restore on the next open.
  const computed=getComputedStyle(element),width=computed.inlineSize,height=computed.blockSize;if(!(parseFloat(width)>0&&parseFloat(height)>0))return;
- const layout=computed.display.includes('flex')?['flex-direction','align-items','justify-content']:computed.display.includes('grid')?['grid-template-columns','grid-template-rows','gap']:[],keys=['inline-size','block-size',...layout];
+ const flow=computed.display.includes('flex')?['flex-direction','align-items','justify-content']:computed.display.includes('grid')?['grid-template-columns','grid-template-rows','gap']:[];
+ const layout=['max-block-size','overflow-x','overflow-y',...flow],keys=['inline-size','block-size',...layout];
  if(!geometry.has(element))geometry.set(element,keys.map(key=>[key,element.style.getPropertyValue(key),element.style.getPropertyPriority(key)]));
  const values=layout.map(key=>[key,computed.getPropertyValue(key)]);element.style.inlineSize=width;element.style.blockSize=height;for(const[key,value]of values)element.style.setProperty(key,value);
 },true);

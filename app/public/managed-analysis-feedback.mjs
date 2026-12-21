@@ -4,8 +4,7 @@ import {watchActionFeedback} from './action-feedback.mjs';
 import {isReusableAnalysisAnswer} from './analysis-organization-origin.mjs';
 import {openExperienceOrganizer} from './experience-organizer.mjs';
 import {educationConfirmation,studyModeText,experienceFields} from './profile-fields.mjs';
-import {confirmAction,dialogTitleHelp} from './ui-surfaces.mjs';
-const add=(parent,tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;parent.append(n);return n;};
+import {appendElement as add,dialogTitleHelp} from './ui-surfaces.mjs';
 const button=(parent,text,run,cls='secondary small')=>{const b=add(parent,'button',text,cls);b.type='button';b.onclick=run;return b;};
 const field=(form,title,tag='input')=>{const label=add(form,'label',title),input=add(label,tag);input.setAttribute('aria-label',title);return input;};
 const options=(select,rows)=>{select.append(new Option('请选择',''));for(const [value,label]of rows)select.append(new Option(label,value));};
@@ -25,12 +24,9 @@ export function archiveAnswerAction(parent,answer,origin,onSaved){
 export function analysisFeedback(parent,{model,profile,stale,submit,isCurrent,fromHistory=()=>false,fixedSources=false,analysisContext=null,questionsHost=null,feedbackHost=null}){
  const pending=!!model.pendingEvidence?.length,forms=new Map();
  const status=add(feedbackHost??parent,'p','','status');status.role='status';watchActionFeedback(status);
- async function commit(form,path,input,{ai=false,education=null}={}){
+ async function commit(form,path,input,{education=null}={}){
   if(form.dataset.busy==='true'||!isCurrent())return;
-  if(form.dataset.confirming)return;
-  form.dataset.confirming='true';
-  try{if(ai&&path!=='/api/profile/answer'&&!await confirmAction('将把补充内容发送给当前 AI 服务，可能产生费用。',{copyId:"P033",title:'更新岗位分析？',confirmLabel:'确认更新',parent:parent.closest('dialog')}))return;}finally{delete form.dataset.confirming;}
-  if(!isCurrent())return;form.dataset.busy='true';const controls=[...form.querySelectorAll('button,input,select,textarea')],disabled=controls.map(n=>n.disabled);controls.forEach(n=>n.disabled=true);status.textContent='正在保存…';
+  form.dataset.busy='true';const controls=[...form.querySelectorAll('button,input,select,textarea')],disabled=controls.map(n=>n.disabled);controls.forEach(n=>n.disabled=true);status.textContent='正在保存…';
   const action=form.querySelector('button[type="submit"]')??controls.find(n=>n.tagName==='BUTTON'),label=action?.textContent;
   if(action)action.textContent=path==='/api/profile/skip'?'提交中…':'正在更新…';
   try{
@@ -67,7 +63,7 @@ export function analysisFeedback(parent,{model,profile,stale,submit,isCurrent,fr
    return commit(form,proactive?'/api/profile/proactive':'/api/profile/answer',{
     [proactive?'requirement_id':'follow_up_id']:item.id,choice:informative||negative?'facts':select.value,evidence_purpose:negative||informative&&select.value==='no'?'negative':'factual',
     raw_text:informative?studyModeText(profile,educationSelect.value,select.value):negative?`对于补充问题「${item.supplementQuestion}」，我明确没有相关经历。`:select.value==='facts'?text.value:''
-   },{ai:true,education:informative?{experienceId:educationSelect.value,choice:select.value}:null});};form.onsubmit=event=>{event.preventDefault();void form.saveChanges();};
+   },{education:informative?{experienceId:educationSelect.value,choice:select.value}:null});};form.onsubmit=event=>{event.preventDefault();void form.saveChanges();};
   return form;
  }
  const list=add(parent,'div',undefined,'analysis-requirements');

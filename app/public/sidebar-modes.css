@@ -1,0 +1,405 @@
+/* The normal rail keeps its viewport-dependent column. Only the detailed
+   layout needs extra space. The existing workspace owns page transitions. */
+@media (min-width:761px){
+  html:not([data-rail-workspace]) body.v3-native .app:has(>#app-sidebar){
+    transition:grid-template-columns var(--motion-panel) var(--motion-ease);
+  }
+  html[data-side-tree]:not([data-side-fold]) body.v3-native .app:has(>#app-sidebar){
+    grid-template-columns:clamp(164px,16vw,192px) minmax(0,1fr);
+  }
+  html[data-side-tree] #app-sidebar .brand{align-self:stretch;justify-content:flex-start;padding-left:10px}
+  html[data-side-tree]:not([data-side-fold]) #app-sidebar .brand-name{
+    display:block;white-space:nowrap;overflow:hidden;font-size:15px;font-weight:700;color:var(--ink);
+  }
+  html[data-side-tree][data-side-fold] #app-sidebar .brand{justify-content:center;padding:0}
+  @media(max-height:670px){
+    html:not([data-side-tree]) #app-sidebar .area-nav{gap:4px;padding-top:0}
+    html:not([data-side-tree]) #app-sidebar{gap:6px}
+    html:not([data-side-tree]) #app-sidebar .area-button{padding-block:4px;min-height:48px}
+  }
+}
+#app-sidebar{min-width:0;overflow-x:clip}
+#app-sidebar .brand-mark{flex-shrink:0}
+#app-sidebar .side-branch>div{width:100%;min-width:0}
+#app-sidebar .side-branch{grid-template-columns:minmax(0,1fr)}
+@keyframes sidebar-label-in{0%,20%{opacity:0;transform:translateX(-3px)}100%{opacity:1;transform:none}}
+html[data-side-tree]:not([data-side-fold]) #app-sidebar :is(.side-leaf,.area-button) span,
+html[data-side-tree]:not([data-side-fold]) #app-sidebar .brand-name{animation:sidebar-label-in var(--motion-panel) var(--motion-ease)}
+#app-sidebar .side-tools{
+  display:flex;align-items:center;justify-content:center;gap:4px;flex:none;width:100%;
+}
+html:root body.v3-native #app-sidebar .side-tools button{
+  display:flex;align-items:center;justify-content:center;gap:4px;flex:1 1 0;
+  min-width:0;min-height:30px;height:30px;padding:0 3px;white-space:nowrap;overflow:hidden;
+  font-size:12px;font-weight:550;border:1px solid var(--line);
+  background:var(--surface);color:var(--ink);border-radius:9px;box-shadow:none;
+  transition:background-color var(--motion-fast),color var(--motion-fast),border-color var(--motion-fast),transform var(--motion-fast);
+}
+html:root body.v3-native #app-sidebar .side-tools button:is(:hover,:focus-visible){
+  color:var(--selection-text);background:var(--selection-bg);border-color:var(--selection-border);
+}
+html:root body.v3-native #app-sidebar .side-tools button:active{background:var(--selection-bg)}
+#app-sidebar .side-tools .icon{width:15px;height:15px;flex:none}
+html:not([data-side-tree]) body.v3-native #app-sidebar .side-tools #side-fold,
+html:not([data-side-tree]) #side-mode svg:nth-child(2),
+html[data-side-tree] #side-mode svg:first-child,
+html[data-side-tree][data-side-fold] #app-sidebar .side-tools span{display:none}
+#side-fold svg{transition:transform var(--motion-panel) var(--motion-ease)}
+html[data-side-fold] #side-fold svg{transform:rotate(180deg)}
+#app-sidebar .area-nav{overflow-x:hidden;overscroll-behavior:contain;overflow-anchor:none}
+#app-sidebar .side-branch{display:none}
+html[data-side-tree] #app-sidebar .side-branch{
+  display:grid;grid-template-rows:1fr;flex:none;min-width:0;
+}
+#app-sidebar .side-branch>div{
+  min-height:0;display:flex;flex-direction:column;position:relative;gap:1px;padding:1px 0 4px 20px;
+}
+#app-sidebar .side-branch>div::before{
+  content:'';position:absolute;left:16px;top:0;bottom:9px;width:1px;background:var(--line-strong);
+}
+html[data-side-tree] #app-sidebar .area-nav{
+  display:flex;flex-direction:column;gap:3px;padding:1px 0 4px;scrollbar-width:thin;
+  scrollbar-color:var(--line-strong) transparent;
+}
+html[data-side-tree] #app-sidebar .area-button,
+html[data-side-tree] #app-sidebar .side-leaf{
+  display:flex;align-items:center;flex:0 0 auto;flex-direction:row;justify-content:flex-start;
+  position:relative;min-width:0;width:100%;height:36px;min-height:36px;gap:10px;margin:0;
+  text-decoration:none;white-space:nowrap;padding:0 9px;overflow:hidden;
+  font-size:14px;font-weight:650;line-height:1.35;color:var(--ink);
+  border:1px solid transparent;border-radius:10px;background:transparent;
+}
+html[data-side-tree] #app-sidebar .side-leaf{
+  font-size:13px;font-weight:450;min-height:31px;height:31px;color:var(--muted);
+}
+html[data-side-tree] #app-sidebar .area-button .icon{width:18px;height:18px;flex:0 0 18px}
+html[data-side-tree] #app-sidebar .side-leaf .icon{width:16px;height:16px;flex:0 0 16px}
+html[data-side-tree] #app-sidebar .dock-footer{display:flex;flex-direction:column;gap:4px;padding:6px 0 0;margin:0}
+html[data-side-tree] #app-sidebar a.area-button.active.has-children{
+  background:transparent;border-color:transparent;color:var(--accent);font-weight:750;
+}
+html[data-side-tree] #app-sidebar .side-leaf.active{
+  color:var(--selection-text);background:var(--selection-bg);font-weight:700;border-color:var(--selection-border);
+}
+html[data-side-tree] #app-sidebar .side-leaf.active::before{
+  content:'';position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:2px;background:currentColor;
+}
+html:root body.v3-native #app-sidebar :is(.side-leaf,.area-button,.nav-item,.brand){
+  transition:background-color var(--motion-fast),color var(--motion-fast),border-color var(--motion-fast),
+    box-shadow var(--motion-fast),transform var(--motion-fast) var(--motion-ease);
+}
+html:root body.v3-native #app-sidebar :is(.side-leaf,.area-button,.nav-item):not([aria-current=page]):is(:hover,:focus-visible){
+  background:var(--control-hover-surface,var(--accent-bg));color:var(--ink);
+}
+#app-sidebar :is(.area-button,.side-leaf,.nav-item,.brand) svg{
+  transition:transform var(--motion-fast) var(--motion-ease);
+}
+#app-sidebar :is(.area-button,.side-leaf,.nav-item,.brand):is(:hover,:focus-visible) svg{transform:scale(1.09)}
+#app-sidebar :is(.area-button,.side-leaf,.nav-item,.brand):active svg{transform:scale(.92)}
+#app-sidebar :is(a,button):focus-visible{outline:2px solid var(--focus-line,var(--accent));outline-offset:-2px}
+html[data-side-tree][data-side-fold] #app-sidebar :is(.area-button,.side-leaf) span{display:none}
+html[data-side-tree][data-side-fold] #app-sidebar :is(.area-button,.side-leaf){padding:0;justify-content:center}
+/* Keep the local links in the DOM for the book's route/controller bindings.
+   Removing the whole nav from layout avoids an empty second toolbar row. */
+html[data-side-tree] body.v3-native .app .workspace #workspace-topbar nav.local-nav{display:none!important}
+html[data-side-tree] #workspace-topbar .top-actions{margin-inline-start:auto}
+
+/* A centred rail with inset trays. A symmetric gutter keeps the column
+   stationary as the menu starts or stops scrolling. */
+html[data-side-tree][data-side-fold] #app-sidebar:not(.narrow-navigation-panel) .area-nav{
+  scrollbar-gutter:stable both-edges;gap:2px;align-items:center;
+}
+html[data-side-tree][data-side-fold] #app-sidebar .side-branch>div{
+  padding:2px;gap:1px;align-items:center;border-radius:12px;
+  background:color-mix(in srgb,var(--surface) 74%,transparent);
+}
+html[data-color-mode=dark][data-side-tree][data-side-fold] #app-sidebar .side-branch>div{
+  background:color-mix(in srgb,var(--ink) 7%,var(--nav-surface));
+}
+html[data-side-tree][data-side-fold] #app-sidebar .side-branch>div::before{content:none}
+html[data-side-tree][data-side-fold] #app-sidebar:not(.narrow-navigation-panel) .side-branch{
+  width:44px;max-width:100%;margin-bottom:3px;
+}
+html[data-side-tree][data-side-fold] #app-sidebar .side-leaf{
+  width:100%;height:34px;min-height:34px;border-radius:10px;color:var(--ink);
+}
+html[data-side-tree][data-side-fold] #app-sidebar .side-leaf.active{color:var(--selection-text)}
+html[data-side-tree][data-side-fold] #app-sidebar .area-button{
+  width:44px;max-width:100%;align-self:center;min-height:38px;height:38px;
+}
+html[data-side-tree][data-side-fold] #app-sidebar .area-button .icon{flex-basis:21px;width:21px;height:21px;stroke-width:2}
+html[data-side-tree][data-side-fold] #app-sidebar .side-leaf .icon{flex-basis:17px;width:17px;height:17px;stroke-width:1.8}
+html[data-side-tree][data-side-fold] #app-sidebar .area-nav .area-button.active.has-children{
+  color:var(--selection-text);background:var(--selection-bg);
+}
+
+/* Keep Chromium's noninteractive snapshot until it has something to
+   crossfade into. The real main stays inert until its controller settles. */
+@media(prefers-reduced-motion:no-preference){
+  html[data-rail-workspace]:not([data-reduce-motion=true]):active-view-transition-type(workbench-route){
+    &::view-transition-group(workbench-page){--route-blend:var(--motion-panel)}
+    &::view-transition-old(workbench-page),&::view-transition-new(workbench-page){animation-timing-function:ease-in-out}
+  }
+  html[data-rail-workspace]:is(:has(#page-read-indicator[hidden]),[data-route-paint]):active-view-transition-type(workbench-route){
+    &::view-transition-group(workbench-page),
+    &::view-transition-old(workbench-page),
+    &::view-transition-new(workbench-page){animation-play-state:paused}
+  }
+}
+/* Direct opens, skipped transitions and reduced motion have no old frame. */
+html[data-rail-workspace]:not(:active-view-transition-type(workbench-route)) #main-scroll:has(>#page-read-indicator[hidden])::before{
+  content:'';position:absolute;top:45%;left:50%;width:20px;height:20px;
+  border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;pointer-events:none;
+}
+
+/* The practice server uses the document sidebar under its own top layer.
+   Reserve room for a docked lesson only within the workspace column. */
+html[data-rail-workspace][data-roadmap-practice] #app-sidebar .area-nav,
+html[data-rail-workspace]:has(#roadmap-surface:popover-open) #app-sidebar .area-nav{
+  scrollbar-width:none;
+}
+@media(min-width:761px){
+  html[data-rail-workspace][data-roadmap-practice][data-roadmap-docked] body.v3-native .app:has(>#app-sidebar){
+    height:100dvh!important;
+  }
+  html[data-rail-workspace] .settings-appearance-screen{
+    inset-inline-start:var(--rail-reserved,0px);
+  }
+  @supports (left:anchor(--workspace-rail right)){
+    html[data-rail-workspace] #app-sidebar{anchor-name:--workspace-rail}
+    html[data-rail-workspace] .settings-appearance-screen{inset-inline-start:anchor(--workspace-rail right,var(--rail-reserved,0px))}
+  }
+}
+
+/* Only the standard test desktop hosts a persistent rail. Preserve the
+   original drawer on small screens and the document copy under modal UI. */
+@media(min-width:761px){
+  /* The native view and the document commit independently. Keep the document
+     painted underneath, out of keyboard and pointer navigation while pinned. */
+  html[data-pinned-rail] body.v3-native .app>#app-sidebar{interactivity:inert;pointer-events:none;contain:layout paint}
+}
+html[data-pane] body.v3-native #app-sidebar{
+  position:relative;inset:auto;display:flex;flex-direction:column;align-items:center;
+  padding:12px 7px 10px;gap:10px;max-height:none;height:100dvh;width:100%;
+  pointer-events:auto;opacity:1;transform:none;transition:none;border:0;border-right:1px solid var(--line);
+  background:var(--nav-surface);border-radius:0;box-shadow:none;overflow:hidden;
+}
+html[data-pane] #app-sidebar :is(.nav-mega,.nav-close){display:none}
+html[data-pane] #app-sidebar a{text-decoration:none}
+html[data-pane] #app-sidebar .dock-footer{border-color:var(--line-strong)}
+html[data-pane] #app-sidebar .area-button[aria-current=page]{
+  color:var(--selection-text);background:var(--selection-bg);border-color:var(--selection-border);
+}
+/* A single shared highlight in the persistent sidebar. The menu tray
+   stays below it, while links and their focus rings stay above it. */
+html[data-pane] #app-sidebar .rail-selection-track{
+  position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;
+}
+html[data-pane] #app-sidebar .rail-selection{
+  position:absolute;top:0;left:0;box-sizing:border-box;
+  border-radius:10px;background:var(--selection-bg);color:var(--selection-text);
+  border:1px solid var(--selection-border);pointer-events:none;
+}
+html[data-pane] #app-sidebar .rail-selection::before{
+  content:'';position:absolute;inset:24% auto 24% 0;width:3px;border-radius:3px;background:currentColor;
+}
+@media(prefers-reduced-motion:no-preference){
+  html[data-pane]:not([data-reduce-motion=true]) #app-sidebar .rail-selection.glide{
+    transition:transform var(--motion-panel) var(--motion-ease),
+               width var(--motion-panel) var(--motion-ease),height var(--motion-panel) var(--motion-ease);
+  }
+}
+html[data-pane] body.v3-native #app-sidebar a:is(.area-button,.side-leaf){
+  position:relative;z-index:2;transition-property:color,box-shadow;
+}
+html[data-pane] body.v3-native #app-sidebar a:is(.area-button,.side-leaf):is(.active,[data-rail-target]){
+  background:transparent!important;border-color:transparent!important;
+}
+html[data-pane] #app-sidebar :is(.area-button,.side-leaf).active::before{content:none}
+html[data-pane] #app-sidebar :is(.area-button,.side-leaf):is(:hover,:focus-visible,:active) svg{transform:none}
+html[data-pane][data-side-tree][data-side-fold] #app-sidebar .area-nav{gap:1px;padding-bottom:1px}
+html[data-pane][data-side-tree][data-side-fold] #app-sidebar .area-nav .area-button{min-height:36px;height:36px}
+html[data-pane] #app-sidebar .area-nav{scrollbar-color:var(--line-strong) transparent;scrollbar-width:thin}
+html[data-pane] #app-sidebar .brand{display:flex;flex:none;justify-content:center;border:none;padding:0}
+html[data-pane] #app-sidebar .brand-name{display:none}
+html[data-pane] #app-sidebar .brand-mark{border:0;background:transparent}
+html[data-pane] #app-sidebar .brand-mark svg{width:100%;height:100%}
+html[data-pane] #app-sidebar .brand-mark{width:34px;height:34px;border-radius:10px}
+html[data-pane][data-side-tree]:not([data-side-fold]) #app-sidebar .brand{
+  align-self:stretch;justify-content:flex-start;padding-left:10px;
+}
+html[data-pane][data-side-tree]:not([data-side-fold]) #app-sidebar .brand-name{
+  display:block;white-space:nowrap;overflow:hidden;font-size:15px;font-weight:700;color:var(--ink);
+}
+html[data-pane] #app-sidebar .area-nav{
+  display:flex;flex-direction:column;min-height:0;flex:1 1 auto;overflow-y:auto;
+}
+html[data-pane] #app-sidebar .dock-footer{display:flex;flex-direction:column;flex:none;width:100%}
+html:is([data-pane],[data-rail-covered]):not([data-side-tree]) #app-sidebar .area-button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  width:100%;min-height:54px;padding:6px 1px;color:var(--ink);font-size:12px;border-radius:12px;
+}
+html[data-pane]:not([data-side-tree]) #app-sidebar .area-button.active{color:var(--selection-text);background:var(--selection-bg);border-color:var(--selection-border)}
+html:is([data-pane],[data-rail-covered]):not([data-side-tree]) #app-sidebar .area-button .icon{width:20px;height:20px;flex:0 0 20px}
+@media(max-height:670px){
+  html:is([data-pane],[data-rail-covered]):not([data-side-tree]) #app-sidebar .area-nav{gap:4px;padding-top:0}
+  html:is([data-pane],[data-rail-covered]):not([data-side-tree]) body.v3-native #app-sidebar{gap:6px}
+  html:is([data-pane],[data-rail-covered]):not([data-side-tree]) #app-sidebar .area-button{padding-block:4px;min-height:48px}
+}
+
+/* Keep the live, noninteractive tooltip above both route images. A normal
+   document z-index cannot cross the view transition's top layer. */
+.side-hint-layer{pointer-events:none}
+html[data-rail-workspace]:is(:active-view-transition-type(workbench-route),:active-view-transition-type(workbench-screen)){
+  & .side-hint-layer{
+    position:fixed;inset:0 auto 0 0;width:min(440px,100vw);
+    view-transition-name:rail-hints;pointer-events:none;
+  }
+  &::view-transition-group(rail-hints){animation:none;z-index:1;pointer-events:none}
+  &::view-transition-old(rail-hints){display:none}
+  &::view-transition-new(rail-hints){animation:none;mix-blend-mode:normal;pointer-events:none}
+}
+.side-hint{
+  position:fixed;pointer-events:none;z-index:900;opacity:0;visibility:hidden;
+  max-width:calc(100vw - 16px);padding:6px 10px;border-radius:8px;font-size:13px;line-height:1.4;
+  background:var(--ink);color:var(--surface);box-shadow:0 3px 12px #16112621;
+  transform:translateX(-3px);transition:opacity var(--motion-fast),transform var(--motion-fast),visibility var(--motion-fast);
+}
+.side-hint.shown{visibility:visible;opacity:1;transform:none}
+@media(max-width:760px){
+  #app-sidebar.narrow-navigation-panel .side-tools{max-width:192px;justify-self:start;position:sticky;top:0;background:var(--nav-surface);z-index:1}
+  html:not([data-side-tree]) #app-sidebar.narrow-navigation-panel #side-mode{max-width:82px;margin-right:auto}
+  html[data-side-tree] #app-sidebar.narrow-navigation-panel.mobile-open{
+    grid-template-rows:auto minmax(0,1fr) auto;max-height:min(64dvh,456px);height:456px;overflow:hidden;gap:6px;
+  }
+  html[data-side-tree] #app-sidebar.narrow-navigation-panel .nav-mega{display:none}
+  html[data-side-tree] #app-sidebar.narrow-navigation-panel .dock-footer{flex-direction:row;flex-wrap:nowrap}
+  html[data-side-tree] #app-sidebar.narrow-navigation-panel .dock-footer a{width:auto;flex:1}
+  html[data-side-tree][data-side-fold] #app-sidebar.narrow-navigation-panel .side-tools{width:82px}
+  html[data-side-tree][data-side-fold] #app-sidebar.narrow-navigation-panel .area-nav{
+    display:grid;grid-template-columns:40px minmax(0,1fr);grid-auto-rows:40px;gap:5px;align-items:center;
+  }
+  html[data-side-tree][data-side-fold] #app-sidebar.narrow-navigation-panel .area-button{grid-column:1}
+  html[data-side-tree][data-side-fold] #app-sidebar.narrow-navigation-panel .side-branch>div{flex-direction:row;gap:4px;padding:0 0 0 12px}
+  html[data-side-tree][data-side-fold] #app-sidebar.narrow-navigation-panel .side-branch>div::before{bottom:0}
+  html[data-side-tree][data-side-fold] #app-sidebar.narrow-navigation-panel .side-leaf{flex:1}
+}
+@media (prefers-reduced-motion:reduce){
+  #app-sidebar,#app-sidebar *,html body.v3-native .app:has(>#app-sidebar),.side-hint{transition:none!important;animation:none!important}
+}
+html[data-reduce-motion=true] :is(#app-sidebar,#app-sidebar *,.app:has(>#app-sidebar),.side-hint){transition:none!important;animation:none!important}
+
+/* The document takes over while the native rail is under a modal. Keep
+   the same scroll gutter and row geometry without painting a second thumb. */
+html:is([data-pinned-rail],[data-rail-covered]) body.v3-native #app-sidebar .area-nav{
+  scrollbar-color:transparent transparent;scrollbar-width:thin;
+}
+html:is([data-pinned-rail],[data-rail-covered])[data-side-tree][data-side-fold] #app-sidebar .area-nav{
+  gap:1px;padding-bottom:1px;
+}
+html:is([data-pinned-rail],[data-rail-covered])[data-side-tree][data-side-fold] #app-sidebar .area-nav .area-button{
+  min-height:36px;height:36px;
+}
+html[data-rail-covered]:not([data-side-tree]) #app-sidebar .dock-footer{
+  display:flex;flex-direction:column;padding-top:10px;margin-bottom:0;
+}
+html[data-rail-covered]:not([data-side-tree]) #app-sidebar .dock-footer>.area-button+.area-button{margin-top:0}
+
+/* The child viewport changes width on every fold frame. Anchor each icon
+   from the left edge, with the same row heights and scroll gutter under
+   both the native rail and the document copy used by dialogs and tours. */
+html:is([data-pane],[data-rail-workspace])[data-side-tree] body.v3-native #app-sidebar:not(.narrow-navigation-panel){
+  /* Match the scrolling column's reserved gutter even when only the
+     middle of the rail scrolls. Keep fixed links on the same icon track. */
+  & :is(.area-nav,.dock-footer){scrollbar-gutter:stable;scrollbar-width:thin}
+  & .dock-footer{overflow-y:hidden}
+  & .area-nav{align-items:stretch;gap:1px;padding-block:1px}
+  & .brand{align-self:stretch;justify-content:flex-start;padding-left:14px;overflow:hidden}
+  /* Both commands have the same share of the toolbar. Reveal their
+     captions together, only once the live width can hold both labels. */
+  & .side-tools{container:rail-tools / inline-size}
+  & .side-tools button{gap:0}
+  & .side-tools button span{
+    display:block;overflow:hidden;white-space:nowrap;
+    max-width:clamp(0px,calc(50cqi - 33px),2em);
+    margin-left:clamp(0px,calc(50cqi - 33px),4px);
+    opacity:0;transition:opacity var(--motion-fast);
+  }
+  @container rail-tools (min-width:122px){
+    & .side-tools button span{opacity:1}
+  }
+  & .side-tools button:active{transform:none;background:var(--selection-bg)}
+  /* Fold before the native view shrinks. Reveal captions only after
+     the rail can fit them, including during a rapid mode reversal. */
+  & :is(.side-leaf,.area-button) span{
+    display:none;opacity:0;white-space:nowrap;min-width:0;overflow:hidden;
+    transition:opacity 100ms ease-out,display 100ms allow-discrete;
+  }
+  &:not(:where([data-side-fold] *)) :is(.area-button,.side-leaf){container:rail-link / inline-size}
+  @container rail-link (min-width:119px){
+    & :is(.side-leaf,.area-button) span{display:block;opacity:1;transition:opacity var(--motion-fast),display var(--motion-fast) allow-discrete}
+    @starting-style{& :is(.side-leaf,.area-button) span{opacity:0}}
+  }
+  & :is(.area-button,.side-branch){
+    align-self:flex-start;margin-left:8px;width:calc(100% - 8px);min-width:44px;
+  }
+  & .side-branch{margin-bottom:3px}
+  & .side-branch>div{padding:2px}
+  & .side-branch>div::before{left:-4px;bottom:3px}
+  & :is(.area-button,.side-leaf){justify-content:flex-start;padding-inline:0;gap:9px}
+  & .area-button{min-height:36px;height:36px}
+  & .area-button .icon{flex-basis:21px;width:21px;height:21px;margin-left:11px;stroke-width:2}
+  & .side-leaf{min-height:34px;height:34px;gap:13px}
+  & .side-leaf .icon{flex-basis:17px;width:17px;height:17px;margin-left:11px;stroke-width:1.8}
+}
+html[data-pane] body.v3-native #app-sidebar a[data-rail-pending]{
+  color:var(--selection-text);box-shadow:inset 0 0 0 1px var(--selection-border);
+}
+
+/* The native panel already highlights the destination in its own track.
+   Keep its document underlay identical when the rail folds and on modal handoff. */
+html:is([data-pinned-rail],[data-rail-covered])[data-side-tree] body.v3-native #app-sidebar .area-button.active.has-children{
+  background:transparent!important;border-color:transparent!important;box-shadow:none!important;
+}
+/* The interactive rectangles never move. Hover is lighter than selection,
+   with identical motion for group links, leaf links and fixed footer links. */
+@media (hover:hover) and (pointer:fine) and (forced-colors:none){
+ html:root body.v3-native #app-sidebar a:is(.area-button,.side-leaf):not(.active):not([aria-current=page],[data-rail-target],[data-rail-pending]):hover{
+  background-color:color-mix(in srgb,var(--selection-bg) 54%,var(--nav-surface));
+  border-color:transparent;box-shadow:none;color:var(--ink);
+ }
+ html[data-pane] body.v3-native #app-sidebar a:is(.area-button,.side-leaf){transition-property:background-color,color}
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ html:root:not([data-reduce-motion=true]) body.v3-native #app-sidebar a:is(.area-button,.side-leaf){
+  & > :is(svg,span){transition:scale 155ms ease-out,opacity 100ms ease-out,display 100ms allow-discrete}
+  &:hover:not(:active) > :is(svg,span){scale:1.02}
+  &:is(:hover,:focus-visible,:active) > svg{transform:none}
+ }
+}
+/* During the native mode swap the workspace already reserves its final
+   columns. Let the travelling ink extend up to the moving viewport edge. */
+html[data-pane][data-mode-motion] {
+ background:var(--nav-surface);overflow:hidden;
+ & body.v3-native{background:var(--nav-surface)}
+ & body.v3-native #app-sidebar{overflow:visible;border-right-color:transparent}
+ & #app-sidebar .side-branch{position:relative;z-index:2}
+ & body.v3-native #app-sidebar:not(.narrow-navigation-panel) .dock-footer{overflow:visible}
+ & body.v3-native #app-sidebar:not(.narrow-navigation-panel) a.area-button>span{
+  /* Shared captions use the measured motion, not the separate fold fade. */
+  transition:none;white-space:nowrap;transform-origin:0 0;
+ }
+ & #app-sidebar :is(.area-button,.side-leaf,.brand){overflow:visible}
+ & #app-sidebar .rail-selection-track{right:calc(-1 * var(--rail-overhang))}
+ & #app-sidebar .area-nav{overflow-anchor:none}
+ &:not([data-side-tree]) #app-sidebar .area-nav{
+  /* Translated rows may extend below the last simple link. Do not let
+     their overflow create a new scrollbar and rewrap the labels mid-flight. */
+  overflow-y:hidden;align-self:flex-start;box-sizing:border-box;
+  width:calc(100% + var(--rail-overhang));padding-right:var(--rail-overhang)
+ }
+ & #app-sidebar .rail-departure{
+  position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:3;
+ }
+ & .rail-departure>*{position:absolute;white-space:nowrap;pointer-events:none}
+}

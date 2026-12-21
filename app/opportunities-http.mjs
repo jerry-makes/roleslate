@@ -27,11 +27,28 @@ export async function opportunitiesRequest({ request,response, key, store, readJ
   const readDiscovery=()=>store.readDiscoveryPreferences(key);
   const jobRadar=(items,state)=>opportunityDiscovery?.reviewJobRadar(key,items,state);
   async function jobList(result){
-    const {items}=result,state=await readDiscovery(),evidence=await jobRadar(items,state),jobs=items.map(presentJob);
+    const {items}=result;
+    const state=store.readListingPreferences
+      ?await store.readListingPreferences(key,[...new Set(items.map(item=>item.source))])
+      :await readDiscovery();
+    const evidence=await jobRadar(items,state),jobs=items.map(presentJob);
     return {status:200,body:{...result,items:jobs,opportunities:jobs,...(evidence?{jobRadar:evidence}:{}),recommendationReasons:recommendationReasons(items,state.preferences)}};
   }
   const parts = path.slice('/api/profile/opportunities'.length).split('/').filter(Boolean);
   if (parts.length > 2) return { status: 404, body: { error: 'not_found' } };
+  if(parts.length===1&&opportunityDiscovery?.jobSearch){
+    const {jobSearch}=opportunityDiscovery;
+    if(parts[0]==='index-search'){
+      if(request.method==='GET')return {status:200,body:{source:await jobSearch.source(key)}};
+      if(request.method==='POST'){
+        const input=await readJson(request);
+        return {status:200,body:await whileConnected(signal=>jobSearch.search(key,input,signal))};
+      }
+    }
+    if(parts[0]==='index-save'&&request.method==='POST'){
+      return {status:200,body:await jobSearch.save(key,await readJson(request))};
+    }
+  }
   if(parts.length===1&&parts[0]==='announcements'&&request.method==='GET'){
     return {status:200,body:queryPoolAnnouncements(await readDiscovery(),url.searchParams)};
   }

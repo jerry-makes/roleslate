@@ -1,4 +1,5 @@
 // Display projection only. Original descriptions, requirements and source records remain untouched.
+import {showLinks,indexRecord} from './job-index-links.mjs';
 const labels={duties:['岗位职责','职位职责','工作职责','工作内容','职责描述'],requirements:['任职要求','任职资格','岗位要求','职位要求','任职条件','希望你是'],benefits:['福利待遇','薪酬福利','薪资福利','岗位福利','福利']};
 const aliases=Object.values(labels).flat().sort((a,b)=>b.length-a.length).join('|');
 const titles={general:'岗位描述',duties:'岗位职责',requirements:'任职要求',benefits:'福利待遇'};
@@ -129,11 +130,15 @@ export function renderJobSource(parent,item,hasJobInformation){
  const part=(container,text,cls)=>{const span=document.createElement('span');if(cls)span.className=cls;span.textContent=text;container.append(span);};
  let original;
  try{const url=new URL(item.sourceUrl);if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password)original=url.href;}catch{/* Missing original source. */}
- const name=jobSourceLabel(item);
+ const name=jobSourceLabel(item),entry=indexRecord(item);
  part(row,'来源：'+name+(!original&&!hasJobInformation?'，暂无岗位描述':''));
  if(original){
   const link=document.createElement('a');link.className='pool-detail-source-link workbench-text-link';link.href=original;
-  link.textContent='原始招聘链接';link.target='_blank';link.rel='noopener noreferrer';row.append(link);
+  link.textContent=entry?(original===entry.officialUrl?'招聘官网':name+'详情'):'原始招聘链接';link.target='_blank';link.rel='noopener noreferrer';row.append(link);
+ }
+ if(entry){
+  part(row,name+'首见 '+(factDate(entry.firstSeenAt)??'未提供'));
+  showLinks(parent,entry,name);
  }
  if(item.pendingSourceUpdate)part(parent,'显示已保存的岗位内容','job-source-note');
 }

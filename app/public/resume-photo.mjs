@@ -1,8 +1,7 @@
 import {showReadPlaceholder} from './read-state.mjs';
 import {removeSurface} from './surface-motion.mjs';
 import {extractDocxImages} from './docx-text.mjs';
-import {confirmAction} from './ui-surfaces.mjs';
-const el=(parent,tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent.append(n);return n;};
+import {appendTextElement as el,confirmAction} from './ui-surfaces.mjs';
 const btn=(parent,text,fn)=>{const b=el(parent,'button',text);b.type='button';b.onclick=fn;return b;};
 const errorText=e=>e.name==='PasswordException'?'PDF 需要密码，请解除密码后重试':e.message?.startsWith('photo_')?({photo_format:'图片格式暂不支持',photo_size:'图片过大，请另行上传较小的头像',photo_pdf:'PDF 页数或页面尺寸超出预览限制',photo_crop:'请先框选照片区域',photo_large:'照片压缩后仍过大，请缩小选区'})[e.message]:'图片无法读取，可跳过并继续导入文字';
 function dimensions(data){
@@ -38,7 +37,7 @@ export async function openResumePhoto({bytes,kind,api,onSaved}){
  let pdfTask,pdf,renderTask,source,crop,token=0,saving=false,closed=false;
  const alive=()=>!closed&&d.isConnected;
  d.addEventListener('cancel',e=>{if(saving)e.preventDefault();});
- d.addEventListener('close',()=>{closed=true;token++;renderTask?.cancel();void pdfTask?.destroy();source=null;canvas.width=canvas.height=1;removeSurface(d);},{once:true});d.showModal();
+ d.addEventListener('close',()=>{closed=true;token++;renderTask?.cancel();void pdfTask?.destroy();source=null;removeSurface(d).then(removed=>{if(removed)canvas.width=canvas.height=1;});},{once:true});d.showModal();
  const report=e=>{message.role='alert';message.textContent=errorText(e)??'图片无法读取，可跳过并继续导入文字';};
  function update(editing){
   if(!source||!crop)return;box.hidden=false;box.style.left=crop.x/source.width*100+'%';box.style.top=crop.y/source.height*100+'%';box.style.width=crop.w/source.width*100+'%';box.style.height=crop.h/source.height*100+'%';

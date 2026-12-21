@@ -4,7 +4,7 @@ import {requirementsInDisplayOrder} from './job-presentation.mjs';
 import {installAnalysisRunProgress,readAnalysisResponse} from './analysis-run-progress.mjs';
 import {installRadioIndicator} from './radio-indicator.mjs';
 import {settlePageRead,showReadPlaceholder} from './read-state.mjs';
-import {confirmationGuard,confirmAction,showResultToast} from './ui-surfaces.mjs';
+import {detachedElement as element,confirmationGuard,confirmAction,showResultToast} from './ui-surfaces.mjs';
 import {createDrawer} from './workbench-drawer.mjs';
 import {renderReport,historyDependency} from './analysis-history-client.mjs';
 import {installAnalysisLayout,savedResumeText} from './analysis-d-layout.mjs';
@@ -285,6 +285,7 @@ function trackEditor(drawer){
  editors.add(drawer);drawer.dialog.addEventListener('close',()=>editors.delete(drawer),{once:true});
  const states=new Map(),stop=document.createElement('button');stop.type='button';stop.textContent='停止等待';stop.className='secondary';stop.onclick=stopAnalysis;drawer.footer.append(stop);
  const submit=drawer.footer.querySelector('button[type="submit"]'), idleLabel=submit?.textContent;
+ if(submit)submit.dataset.reserveLabel=idleLabel.length>5?idleLabel:'正在更新…';
  const progress=submit?installAnalysisRunProgress(submit):null;
  const sync=()=>{progress?.set(busy&&drawer.dispatched&&analysisRequest===dispatchedAnalysis?analysisPhase:null);if(submit)submit.textContent=busy?(drawer.dispatched?'正在更新…':'提交中…'):idleLabel;stop.hidden=!busy;for(const control of [...drawer.body.querySelectorAll('input,select,textarea,button'),...drawer.footer.querySelectorAll('button')].filter(n=>n!==stop)){if(busy){if(!states.has(control))states.set(control,control.disabled);control.disabled=true;}else if(states.has(control)){control.disabled=states.get(control);states.delete(control);}if(!busy&&isAnalysisStale()&&control.tagName==='BUTTON')control.disabled=true;}};
  document.addEventListener('analysis-request-state',sync);drawer.dialog.addEventListener('close',()=>document.removeEventListener('analysis-request-state',sync),{once:true});sync();
@@ -313,12 +314,6 @@ function showCurrentPage() {
   renderInput();
 }
 
-function element(tag, value, className) {
-  const node = document.createElement(tag);
-  if (value != null) node.textContent = value;
-  if (className) node.className = className;
-  return node;
-}
 function line(parent, label, value) {
   const p = element("p");
   p.append(element("strong", `${label}：`), document.createTextNode(value || "当前未提供"));
@@ -665,15 +660,6 @@ async function update(payload, path = "/api/update", drawer = null) {
   }
   if (busy) return false;
   const targets = path === "/api/update" ? payload.target_requirement_ids ?? session.pendingEvidence[0]?.related_requirement_ids ?? [] : [];
-  const usesModel=path==='/api/update'&&targets.some(id=>model.details.find(item=>item.id===id)?.gateType!=='minimum_duration');
-  const beforeConsent=analysisRequest;
-  if(usesModel&&!payload.follow_up_id&&!session.pendingEvidence?.some(item=>item.follow_up_id)){
-    if(drawer?.awaitingDecision)return false;
-    if(drawer)drawer.awaitingDecision=true;
-    try{if(!await confirmAction('补充信息将发送给当前 AI，可能产生费用。',{copyId:'P033',danger:false}))return false;}
-    finally{if(drawer)drawer.awaitingDecision=false;}
-  }
-  if(busy||isAnalysisStale()||analysisRequest!==beforeConsent){showResultToast("材料已改，这次补充尚未发送。",{status:"warning"});return false;}
   const correctingFollowUp = path === "/api/update" && payload.follow_up_id === editingFollowUpId;
   const previousDetails = new Map((model?.details ?? []).map((item) => [item.id, item]));
   let submitted=session;
@@ -885,7 +871,6 @@ fetch("/api/beta-status").then((response) => {
 }).catch(() => showBetaGate("暂时无法验证访问状态，请稍后重试。")).finally(()=>settlePageRead(['/analysis']));
 renderInput();
 
-if(!opportunityId)confirmationGuard(document.getElementById('analysis-form'),'submit','本次材料、岗位描述、补充回答及已授权的相关经历会发给当前 AI，可能计费。材料不会写入「我的经历」。',{when:materialsReady,copyId:globalThis.desktopAPI?undefined:'P019',title:'开始分析？',cancelLabel:'返回',confirmLabel:'开始分析',danger:false});
 
 confirmationGuard(document.getElementById('clear'),'click','清除本次输入和判断？',{copyId:'P076',when:()=>!!(resume.value||jd.value||document.getElementById('analysis-job-title')?.value||model||pdfPreview.value)});
 analysisLayout=installAnalysisLayout({onContinueReport:continueFromAnalysis,jobScoped:!!opportunityId,historyScope:globalThis.desktopAPI?(opportunityId?'o:'+opportunityId:historyId?entryScope:'tool'):null,getState:()=>({session,model,busy,historyBlocked,analysisPhase:busy&&analysisRequest===dispatchedAnalysis?analysisPhase:null,error:session.error,archiveOnly:materialOptions().allowArchive&&!resume.value.trim()&&!session.pdfAwaitingConfirmation,canAnalyze:materialsReady(),stale:isAnalysisStale()}),stop:stopAnalysis,discardPdf});

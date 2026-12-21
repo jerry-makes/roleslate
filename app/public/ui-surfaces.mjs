@@ -3,7 +3,27 @@ import {removeSurface,reducedSurfaceMotion} from './surface-motion.mjs';
 import {dialogCopy} from './dialog-copy.mjs';
 // Shared presentation only: callers retain their existing business operations.
 if(typeof document!=='undefined'&&!document.body?.classList.contains('v3-native')&&!document.querySelector('link[href="/ui-surfaces.css"]')){const link=document.createElement('link');link.rel='stylesheet';link.href='/ui-surfaces.css';document.head.append(link);}
-const node=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent?.append(n);return n;};
+export const node=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent?.append(n);return n;};
+export function makeElement(parent, tag, text, className) {
+  const child = node(tag, text);
+  if (className) child.className = className;
+  parent?.append(child);
+  return child;
+}
+export function detachedElement(tag, value, className) {
+  const child = document.createElement(tag);
+  if (value != null) child.textContent = value;
+  if (className) child.className = className;
+  return child;
+}
+export function appendElement(parent, tag, text, className) {
+  const child = makeElement(null, tag, text, className);
+  parent.append(child);
+  return child;
+}
+export function appendTextElement(parent, tag, text) {
+  return appendElement(parent, tag, text);
+}
 // Native snapshots include the complete old and new workspace across an in-document navigation.
 let activeScreenChange;
 export function changeWorkspacePage(update){
@@ -46,8 +66,10 @@ export async function mountExperienceNudge(reference, readProfile, message, posi
 export function showBookSource(title,text,opener){
  const dialog=document.createElement('dialog');
  dialog.className='profile-a-dialog book-raw-dialog book-source-reader';
+ if(opener?.closest('.experience-book:is([data-screen=sources],[data-screen=organizations])'))dialog.dataset.archiveSource='';
  dialog.setAttribute('aria-label',title);
- const header=node('header',undefined,dialog);header.className='dialog-head';node('h2',title,header);
+ const header=node('header',undefined,dialog);header.className='dialog-head';const heading=node('h2',title,header);
+ if(!dialog.hasAttribute('data-archive-source')){heading.tabIndex=-1;heading.autofocus=true;}
  const body=node('div',undefined,dialog);body.className='dialog-body';node('pre',text??'',body);
  const footer=node('footer',undefined,dialog);footer.className='dialog-footer';
  const close=node('button','关闭',footer);close.type='button';close.onclick=()=>dialog.close();
@@ -194,14 +216,27 @@ export function sizeConfirmation(dialog) {
 
   const titleWidth = textWidth(title, title.textContent);
   const message = body?.innerText.trim();
-  const bodyLines = message ? message.split(/\n+/).reduce((lines, line) =>
-    lines + Math.ceil(textWidth(body, line) / (424 - 42)), 0) : 0;
+  const copy = body?.matches('p') ? body : body?.querySelector('p:not([role])');
+  const widths = message ? message.split(/\n+/).map(line => textWidth(copy ?? body, line)) : [];
+  // Some readers reserve a vertical scrollbar even for a short prompt.
+  const inset = 42 + (body && getComputedStyle(body).scrollbarGutter.includes('stable') ? 17 : 0);
+  const bodyLines = widths.reduce((lines, width) => lines + Math.ceil(width / (424 - inset)), 0);
+  const fitsOneLine = widths.some(width => width > 424 - inset && width <= 492 - inset);
+  // dialogCopy separates a target such as a résumé name with a blank line.
+  // Keep the text intact and give each target its own compact, wrapping block.
+  if (copy && !copy.children.length) {
+    const [summary,...targets] = copy.textContent.split('\n\n');
+    if (targets.length && targets.every(t => /^[^\n：]{1,20}：/.test(t))) {
+      copy.textContent = summary;
+      for (const text of targets) node('span', text, copy).className='confirmation-target';
+    }
+  }
   const actionsWidth = buttons.reduce((width, button) =>
     width + Math.max(76, textWidth(button, button.textContent) + 30), 0) + 8 * (buttons.length - 1);
 
   let size = 'regular';
   if (dialog.querySelector('footer label') || buttons.length > 2 || titleWidth > 424 - 86 ||
-      bodyLines > 2 || actionsWidth > 424 - 38) {
+      bodyLines > 2 || fitsOneLine || actionsWidth > 424 - 38) {
     size = 'extended';
   } else if (!message && titleWidth <= 288 - 86 && actionsWidth <= 288 - 38) {
     size = 'compact';
@@ -209,13 +244,13 @@ export function sizeConfirmation(dialog) {
   dialog.dataset.confirmationSize = size;
 }
 
-export function chooseAction({title='确认此操作',message,subject,actions,opener=document.activeElement,parent=document.body,copyId,copyValues,signal,option}){
+export function chooseAction({title='确认此操作',message,subject,actions,opener=document.activeElement,parent=document.body,copyId,copyValues,signal,option,hideClose=false}){
  const copy=dialogCopy(copyId,copyValues);if(copy){title=copy.title;message=copy.message;if(copy.buttons.length===actions.length)actions=actions.map((action,i)=>({...action,label:copy.buttons[i]}));else if(actions.length===2&&copy.buttons.length===3)actions=actions.map((action,i)=>({...action,label:copy.buttons[i?2:0]}));}
  if(decisionOpen||signal?.aborted)return Promise.resolve(null);decisionOpen=true;
  return new Promise(resolve=>{
   const d=node('dialog');d.id='ui-confirm-dialog';d.className='ui-confirm confirmation-surface'+(parent.classList?.contains('pool-agent-sidebar')?' agent-local-confirm':'');d.tabIndex=-1;
   const head=node('header',undefined,d),h=node('h2',title,head);h.id='ui-confirm-title';d.setAttribute('aria-labelledby',h.id);
-  const close=node('button','×',head);close.type='button';close.className='secondary ui-surface-close';closeIcon(close,'关闭确认');
+  const close=node('button','×',head);close.type='button';close.className='secondary ui-surface-close';closeIcon(close,'关闭确认');if(hideClose)close.remove();
   if(subject){
     d.classList.add('decision-with-subject');
     const body=node('div',undefined,d);body.className='confirmation-body decision-subject';body.id='ui-confirm-description';
@@ -319,7 +354,7 @@ const buttonAcks=new WeakMap();
 export function clearButtonResultFeedback(button){buttonAcks.get(button)?.dismiss();}
 export function clearTransientResultFeedback(){for(const item of [...toastStack?.children??[]])if(item.dataset.persistent!=='true')item.dismiss?.();}
 globalThis.document?.addEventListener?.('beforetoggle',event=>{if(event.target?.tagName==='DIALOG'&&event.newState==='open')clearTransientResultFeedback();},true);
-function acknowledgeButton(button,text){
+export function acknowledgeButton(button,text){
  if(/失败|无法|未能|未保存|未完成|出错|错误/.test(text))return null;
  const label=/已删除|删除成功/.test(text)?'已删除':/已清理/.test(text)?'已清理':/已复制|复制成功/.test(text)?'已复制':/已导出|导出成功/.test(text)?'已导出':/已保存|保存成功/.test(text)?'已保存':/取消/.test(text)?'已取消':/已完成|操作完成/.test(text)?'已完成':null;if(!label)return null;
  buttonAcks.get(button)?.dismiss();

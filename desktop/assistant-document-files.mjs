@@ -1,7 +1,7 @@
 import {exportFolder,localDay} from './export-folders.mjs';
 import {access,mkdir,open,rename,unlink,stat} from 'node:fs/promises';
 import {constants} from 'node:fs';
-import {basename,dirname,extname,isAbsolute,join} from 'node:path';
+import {basename,dirname,extname,isAbsolute,join,relative} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {encodeAssistantDocument} from '../app/assistant-document-output.mjs';
 
@@ -12,11 +12,21 @@ function filename(title){
 }
 export function assistantDocumentFiles({store,key,documents,dialogs,parent,showInFolder}){
  const standard=join(documents,'求职工作台','生成文件');
- const preference=async()=>{const value=(await store.readAgent(key)).documentDirectory;return {path:value||standard,custom:!!value}};
+ const preference=async()=>{
+  const value=(await store.readAgent(key)).documentDirectory;
+  return {path:value||standard,custom:!!value,defaultPath:standard,sameAsDefault:!value||relative(standard,value)===''};
+ };
  async function writePreference(path){await store.editAgent(key,a=>{if(path)a.documentDirectory=path;else delete a.documentDirectory;return a});return preference()}
  async function checkDir(path){try{if(!(await stat(path)).isDirectory())throw Error();await access(path,constants.W_OK)}catch{throw Error('文件夹不可用，请到设置 → 生成文件更改默认目录。')}}
  const folder=async purpose=>exportFolder(await preference(),purpose,localDay(new Date()));
- return {preference,folder,reset:()=>writePreference(null),async choose(){
+ return {preference,folder,async revealDirectory(){
+  // The renderer never supplies a path. A missing custom directory may be an offline drive.
+  const {path,custom}=await preference();
+  if(!custom)await mkdir(path,{recursive:true});
+  if(!(await stat(path).catch(()=>null))?.isDirectory())throw Error('文件夹不可用，请检查保存位置。');
+  showInFolder(path);
+  return {ok:true};
+ },reset:()=>writePreference(null),async choose(){
   const result=await dialogs.showOpenDialog(parent(),{title:'选择生成文件保存位置',defaultPath:(await preference()).path,properties:['openDirectory','createDirectory']});
   if(result.canceled||result.filePaths?.length!==1)return {canceled:true};
   const path=result.filePaths[0];await checkDir(path);return writePreference(path);

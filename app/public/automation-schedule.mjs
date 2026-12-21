@@ -6,6 +6,12 @@ const formatters=new Map();
 export function dateKey(value,timeZone){const p=parts(value,timeZone);return `${p.year}-${p.month}-${p.day}`;}
 function parts(value,timeZone){if(!formatters.has(timeZone)){if(formatters.size>=100)formatters.clear();formatters.set(timeZone,new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}));}return Object.fromEntries(formatters.get(timeZone).formatToParts(new Date(value)).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));}
 export function nextSchedule(now,task){
+  if(task.frequency==='once'){
+    const at=Date.parse(task.onceAt);
+    if(task.type!=='search_public_jobs'||task.triggers||!Number.isFinite(at)||new Date(at).toISOString()!==task.onceAt||
+       task.timeZoneMode!=='fixed'||nextSchedule(at-1,{time:task.time,timeZone:task.timeZone})!==task.onceAt)throw Error('assistant_invalid_input');
+    return at>now?task.onceAt:null;
+  }
   if(task.triggers!==undefined){
     const triggers=task.triggers;
     if(!Array.isArray(triggers)||!triggers.length||new Set(triggers).size!==triggers.length||triggers.some(t=>!['startup','daily','weekly'].includes(t)))throw Error('assistant_invalid_input');
@@ -26,5 +32,5 @@ export function nextSchedule(now,task){
   }
   throw Error('assistant_invalid_input');
 }
-export const triggerSummary=t=>(t.triggers??[t.frequency??'daily']).map(v=>v==='startup'?'每次启动应用':v==='daily'?'每天 '+(t.dailyTime??t.time):'每周 '+(t.weekdays??[]).map(d=>['日','一','二','三','四','五','六'][d]).join('、')+' '+(t.weeklyTime??t.time)).join('、');
-export const scheduleSources=(task,at)=>!at?[]:(task.triggers??[task.frequency??'daily']).filter(t=>t!=='startup'&&nextSchedule(Date.parse(at)-1,{...task,triggers:[t]})===at);
+export const triggerSummary=t=>t.frequency==='once'?dateKey(t.onceAt,t.timeZone)+' '+t.time+' · 仅一次':(t.triggers??[t.frequency??'daily']).map(v=>v==='startup'?'每次启动应用':v==='daily'?'每天 '+(t.dailyTime??t.time):'每周 '+(t.weekdays??[]).map(d=>['日','一','二','三','四','五','六'][d]).join('、')+' '+(t.weeklyTime??t.time)).join('、');
+export const scheduleSources=(task,at)=>!at?[]:task.frequency==='once'?['once']:(task.triggers??[task.frequency??'daily']).filter(t=>t!=='startup'&&nextSchedule(Date.parse(at)-1,{...task,triggers:[t]})===at);

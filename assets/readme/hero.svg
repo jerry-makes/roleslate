@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="324" viewBox="0 0 1200 324" role="img" aria-labelledby="name desc">
+  <title id="name">职棱 · 求职工作台</title>
+  <desc id="desc">Windows x64 · 1.0.0 · 内测</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".45">
+      <stop stop-color="#18172f"/><stop offset="1" stop-color="#383163"/>
+    </linearGradient>
+    <linearGradient id="prism" x2=".85" y2="1">
+      <stop stop-color="#fbfbff"/><stop offset="1" stop-color="#aba4ff"/>
+    </linearGradient>
+    <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#d3c9ff" opacity=".3"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="324" rx="24" fill="url(#bg)"/>
+  <path d="M601 324 817 0H1200V324Z" fill="url(#dots)"/>
+  <g fill="none" stroke="#c8baff" opacity=".24">
+    <path d="M612 324 853 0M810 324 1051 0M1090 324 953 0M655 236 1200 68M749 90 1200 324"/>
+    <path d="M777 220 920 33 1072 220 920 291Z"/>
+  </g>
+  <g transform="translate(940 158)">
+    <path d="M0-117-111 67 0 18Z" fill="url(#prism)"/>
+    <path d="M0-117 111 67 0 18Z" fill="#9a8df9"/>
+    <path d="M0-48-55 41 0 18Z" fill="#383364"/>
+    <path d="M0-48 55 41 0 18Z" fill="#6154a7"/>
+    <path d="M-111 67 0 18V119Z" fill="#dfd9ff"/>
+    <path d="M111 67 0 18V119Z" fill="#7768db"/>
+  </g>
+  <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, sans-serif" fill="white">
+    <text x="70" y="75" fill="#beb8fe" font-size="19" letter-spacing="4">ZHI LENG   /   CAREER WORKBENCH</text>
+    <text x="66" y="167" font-weight="700" font-size="74">职棱</text>
+    <text x="260" y="163" font-weight="500" fill="#ece8ff" font-size="50" letter-spacing="4">求职工作台</text>
+    <path d="M238 115V164" stroke="#8e83c7" stroke-width="2"/>
+    <text x="70" y="249" fill="#e5e2ff" font-size="23" letter-spacing="2">Windows x64　 /　 v1.0.0　 /　 内测版</text>
+  </g>
+</svg>

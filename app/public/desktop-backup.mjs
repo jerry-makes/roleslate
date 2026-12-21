@@ -10,7 +10,9 @@ const currentUI = () => {
 };
 export async function renderDesktopBackup(root, api = window.desktopAPI.backup) {
   const section = add(root, 'section', '', 'workspace-section backup-settings');
-  const header=add(section,'header','','settings-panel-head');add(header,'h2','备份与恢复');
+  if(root.id!=='settings-backup'){
+    const header=add(section,'header','','settings-panel-head');add(header,'h2','备份与恢复');
+  }
   const body=add(section,'div','','settings-panel-body');
   const exportControl=settingsRow(body,'导出完整备份');
   const exportButton=settingsButton(exportControl,'导出备份');exportButton.id='desktop-backup-export';
@@ -98,7 +100,14 @@ export async function renderDesktopBackup(root, api = window.desktopAPI.backup) 
     token = result.token;
     add(preview, 'p', `备份时间：${new Date(result.manifest.created_at).toLocaleString()}，应用版本 ${result.manifest.app_version}，数据版本 ${result.manifest.data_schema_version}`);
     const counts = add(preview, 'dl', '', 'config-facts');
-    for (const [key, label] of [['experiences','经历'],['evidence','事实'],['jobs','岗位'],['variants','当前简历'],['savedResumes','历史简历版本'],['applications','申请记录'],['todos','日程与待办'],['notes','随心贴']]) {
+    const fields = [
+      ['experiences','经历'], ['evidence','事实'], ['opportunities','岗位记录'], ['jobs','岗位工作区'],
+      ['libraryItems','简历库条目'], ['libraryVersions','已存版本'],
+    ];
+    if (result.counts.variants) fields.push(['variants','旧版岗位简历']);
+    if (result.counts.savedResumes) fields.push(['savedResumes','旧版存档简历']);
+    fields.push(['applications','申请记录'], ['todos','日程与待办'], ['notes','随心贴']);
+    for (const [key, label] of fields) {
       const row = add(counts, 'div'); add(row, 'dt', label); add(row, 'dd', String(result.counts[key]??0));
     }
     if (result.migrations.length) add(preview, 'p', `将升级本机数据格式：${result.migrations.join('，')}`);

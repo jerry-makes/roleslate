@@ -95,7 +95,6 @@ body.has-shell:has(.home-pilot-page){background:var(--v3-canvas)}
 .has-shell .page.home-pilot-page>header{padding-bottom:10px;margin-bottom:18px}
 .has-shell .home-pilot-page .suite-home-intro{height:92px;min-height:92px;margin-bottom:12px}
 .has-shell .home-pilot-page .suite-home-intro h2{font-size:20px}
-.home-pilot-page .suite-home-guide-entry{padding:4px 2px;margin:0 0 12px;min-height:40px;gap:16px}
 .has-shell .home-pilot-page .suite-home-guide-entry button{min-height:31.7px;line-height:21.7px;padding:5px 8px}
 .home-pilot-page .suite-home-grid{height:calc(100dvh - 292px);min-height:520px;grid-template-rows:minmax(225px,1fr) minmax(278px,1.12fr)}
 .home-pilot-page .suite-section-heading{margin-bottom:8px;flex:none}

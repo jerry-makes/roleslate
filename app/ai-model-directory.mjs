@@ -302,5 +302,5 @@ export function createModelDirectory({store,vault,fetchImpl,now,enabled}){
     }
     return Promise.allSettled([...pending.values()].map(job=>job.promise));
   }
-  return {read,refresh,preview,previewResult,adopt,changed,pause,resume(){suspended=false;drain();},close(){closed=true;void pause();}};
+  return {summary,read,refresh,preview,previewResult,adopt,changed,pause,resume(){suspended=false;drain();},close(){closed=true;void pause();}};
 }

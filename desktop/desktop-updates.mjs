@@ -79,6 +79,35 @@ async function fileMatches(filePath, release) {
   return size === release.size && digest.digest('hex') === release.sha256;
 }
 
+// GitHub redirects anonymous release assets through a versioned URL to its CDN.
+// Other feeds keep their original, non-redirecting fetch policy.
+const githubFeed = 'https://github.com/jerry-makes/job-search-workbench/releases/latest/download/';
+async function githubAsset(fetchImpl, asset, options) {
+  let url = new URL(asset, githubFeed);
+  for (let hop = 0; hop <= 3; hop++) {
+    const response = await fetchImpl(url, { ...options, redirect: 'manual', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if ([401, 403, 404].includes(response.status)) {
+      await response.body?.cancel();
+      throw Error('github_unavailable');
+    }
+    if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+    await response.body?.cancel();
+    const location = response.headers.get('location');
+    if (!location || hop === 3) throw Error('feed_unavailable');
+    const next = new URL(location, url);
+    if (next.protocol !== 'https:' || next.username || next.password || next.port || next.hash)
+      throw Error('feed_unavailable');
+    const versionPath = '/jerry-makes/job-search-workbench/releases/download/';
+    const [tag, name, ...extra] = next.pathname.slice(versionPath.length).split('/');
+    const versioned = next.hostname === 'github.com' && next.pathname.startsWith(versionPath)
+      && /^v[0-9]+[.][0-9]+[.][0-9]+$/.test(tag) && name === asset && !extra.length && !next.search;
+    const cdn = next.hostname === 'release-assets.githubusercontent.com'
+      && next.pathname.startsWith('/github-production-release-asset/1496705492/');
+    if (!versioned && !cdn) throw Error('feed_unavailable');
+    url = next;
+  }
+}
+
 export function createDesktopUpdates({ config, currentVersion, enabled, fetchImpl = fetch }) {
   let transferController;
   let base, phase = 'idle', release, releaseNote, folder, filePath, received = 0;
@@ -89,6 +118,10 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
         /^[cC]:/.test(resolve(config.cacheDirectory))) base = undefined;
   } catch { base = undefined; }
   const available = !!(enabled && base);
+  let githubUnavailable = false;
+  const request = (asset, options) => base.href === githubFeed
+    ? githubAsset(fetchImpl, asset, options)
+    : fetchImpl(new URL(asset, base), { ...options, redirect: 'error' });
   // Only resolve a stored cache hint after verifying the manifest from the
   // active channel. Never trust a stored path, cached hash or old ready flag.
   const indexFile = () => join(config.cacheDirectory, 'verified-download-v1.json');
@@ -105,15 +138,17 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
     if (folder) await rm(folder, { recursive: true, force: true }).catch(() => {});
     folder = filePath = undefined;
   };
-  const snapshot = () => ({ available, phase, received, version: release?.version, notes: release?.notes, size: release?.size, releaseNote });
+  const snapshot = () => ({ available, phase, received, version: release?.version, notes: release?.notes, size: release?.size, releaseNote,
+    ...(githubUnavailable ? {message: '无法匿名访问 GitHub 更新。仓库可能尚未公开，或版本附件尚不可用。请稍后重试。'} : {}) });
   const canCheck = () => available && !['checking', 'downloading', 'installing'].includes(phase);
   async function check() {
     if (!canCheck()) return snapshot();
+    githubUnavailable = false;
     phase = 'checking'; release = releaseNote = undefined; received = 0;
     await clearStaged();
     try {
-      const metadata = await document(await fetchImpl(new URL('latest.json', base), {
-        redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(12_000),
+      const metadata = await document(await request('latest.json', {
+        cache: 'no-store', signal: AbortSignal.timeout(12_000),
       }));
       release = verifiedManifest(metadata, config.publicKey);
       releaseNote = {version:release.version,notes:release.notes,publishedAt:release.publishedAt};
@@ -125,6 +160,7 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
         phase = filePath ? 'ready' : 'available';
       }
     } catch (error) {
+      githubUnavailable = error.message === 'github_unavailable';
       phase = error.message === 'invalid_release' || error instanceof SyntaxError ? 'untrusted' : 'offline';
     }
     return snapshot();
@@ -143,7 +179,7 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
       filePath = join(folder, release.file);
       controller.signal.throwIfAborted();
       heartbeat();
-      const response = await fetchImpl(new URL(release.file, base), { redirect: 'error', signal: controller.signal });
+      const response = await request(release.file, { signal: controller.signal });
       if (!response.ok || !response.body) { await response.body?.cancel(); throw Error('feed_unavailable'); }
       const count = new Transform({ transform(chunk, encoding, done) {
         received += chunk.length;
@@ -159,6 +195,7 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
       await atomicJson(indexFile(), hint).catch(() => {});
       phase = 'ready';
     } catch (error) {
+      githubUnavailable = error.message === 'github_unavailable';
       await clearStaged();
       if (controller.signal.reason === 'auto_download_off') {
         received = 0; phase = 'available';

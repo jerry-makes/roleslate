@@ -12,11 +12,22 @@ export function showReadPlaceholder(host, label) {
   host.replaceChildren(notice);
   setTimeout(()=>{if(notice.parentNode===host)notice.hidden=false},140);
 }
-export function beginRegionRead(root,{label='正在读取内容',retain=false}={}){
+// Register ownership immediately, even if a fast read won't need a visible
+// indicator. Reduced motion suppresses the CSS delay, so defer just the glyph.
+export function beginPanelRead(root,options){
+ return beginRegionRead(root,{...options,deferIndicator:reduced()});
+}
+
+export function beginRegionRead(root,{label='正在读取内容',retain=false,deferIndicator=false}={}){
  if(!root)return()=>{};regions.get(root)?.();
  const priorBusy=root.getAttribute('aria-busy'),hadClass=root.classList.contains('read-region'),n=indicator(label);
  root.classList.add('read-region');root.dataset.regionRead=retain?'refresh':'initial';root.setAttribute('aria-busy','true');root.append(n);
- let finished=false;const done=()=>{if(finished)return;finished=true;n.remove();if(regions.get(root)!==done)return;regions.delete(root);delete root.dataset.regionRead;if(!hadClass)root.classList.remove('read-region');if(priorBusy===null)root.removeAttribute('aria-busy');else root.setAttribute('aria-busy',priorBusy);};
+ let timer;
+ if(deferIndicator){
+  n.style.visibility='hidden';
+  timer=setTimeout(()=>{n.style.visibility='';},140);
+ }
+ let finished=false;const done=()=>{if(finished)return;finished=true;clearTimeout(timer);n.remove();if(regions.get(root)!==done)return;regions.delete(root);delete root.dataset.regionRead;if(!hadClass)root.classList.remove('read-region');if(priorBusy===null)root.removeAttribute('aria-busy');else root.setAttribute('aria-busy',priorBusy);};
  regions.set(root,done);return done;
 }
 let pageFinished=false,timer,pendingMainFocus,timeoutToast,timeoutPending=false;
@@ -34,15 +45,41 @@ export function afterPrimaryRead(start){
  document.addEventListener('page-read-settled',()=>requestAnimationFrame(release),options);
  addEventListener('pagehide',()=>{clearTimeout(deadline);controller.abort();},options);
 }
+// The placeholder itself owns the slow path. Fade the live layer from its
+// current strength, including a read that finished halfway through its entry.
+// No copied content, extra interaction delay or second animation on the page.
+export function releaseReadLayer(layer){
+ if(!layer)return;
+ if(reduced()||!layer.isConnected){layer.remove();return;}
+ layer.inert=true;
+ layer.setAttribute('aria-hidden','true');
+ const opacity=Number(getComputedStyle(layer).opacity);
+ if(!opacity){layer.remove();return;}
+ const exit=layer.animate([{opacity},{opacity:0}],{duration:150,easing:'ease-out',fill:'forwards'});
+ const remove=()=>layer.remove();
+ exit.finished.then(remove,remove);
+}
 export function settlePageRead(paths){
  if(paths&&!paths.includes(document.body.dataset.route))return;
  timeoutPending=false;timeoutToast?.dismiss?.();timeoutToast=null;
  const main=document.querySelector('main[data-page-read]');if(!main||pageFinished)return;
  const placeholder=document.getElementById('page-read-indicator'),wasVisible=placeholder&&!placeholder.hidden;
  pageFinished=true;clearTimeout(timer);main.dataset.pageRead='ready';main.inert=false;main.removeAttribute('aria-hidden');main.removeAttribute('aria-busy');
- placeholder?.remove();
- // Fast local reads skip both the placeholder and its reveal transition.
- if(wasVisible&&!reduced()){main.classList.add('page-read-enter');main.addEventListener('animationend',()=>main.classList.remove('page-read-enter'),{once:true});}
+ const root=document.documentElement,workspace=root.hasAttribute('data-rail-workspace');
+ const blending=workspace&&root.matches(':active-view-transition-type(workbench-route)');
+ if(wasVisible&&workspace){
+   placeholder.removeAttribute('id');
+   releaseReadLayer(placeholder);
+ }else{
+   // Unpause the old snapshot only after the new layout has had a paint.
+   // Layout work must not consume the first frames of the crossfade.
+   if(blending&&!reduced()){
+     root.setAttribute('data-route-paint','');
+     requestAnimationFrame(()=>requestAnimationFrame(()=>root.removeAttribute('data-route-paint')));
+   }
+   placeholder?.remove();
+   if(!blending&&(wasVisible||workspace)&&!reduced()){main.classList.add('page-read-enter');main.addEventListener('animationend',()=>main.classList.remove('page-read-enter'),{once:true});}
+ }
  document.dispatchEvent(new Event('page-read-settled'));
  if(pendingMainFocus&&document.activeElement===pendingMainFocus)focusMain();pendingMainFocus=null;
 }
@@ -52,7 +89,7 @@ if(typeof document!=='undefined'){
  if(main){
   // Never leave a page inaccessible after a broken module or indefinitely slow read.
   timer=setTimeout(()=>{if(pageFinished)return;settlePageRead();timeoutPending=true;void import('./ui-surfaces.mjs').then(({showResultToast})=>{if(!timeoutPending)return;timeoutToast=showResultToast('页面读取时间较长，可重新读取或切换板块。',{error:true,retry:()=>location.reload(),retryLabel:'重新读取'});if(timeoutToast)timeoutToast.dataset.pageReadTimeout='true';});},15000);
-  addEventListener('pagehide',()=>clearTimeout(timer),{once:true});
+  addEventListener('pagehide',()=>{clearTimeout(timer);document.documentElement.removeAttribute('data-route-paint')},{once:true});
   addEventListener('pageshow',event=>{if(event.persisted)settlePageRead();});
  }
 }

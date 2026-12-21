@@ -2,7 +2,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import regions from './geography-cities.json' with {type:'json'};
 import {NCSS_SOURCE,ncssListUrl,parseNcssListing} from './ncss-jobs-adapter.mjs';
 import {activateLicensedPublicBoard,authorizedBoardReader} from './licensed-public-board.mjs';
-import {jobScopeReason} from './ai-job-search-scope.mjs';
+import {aiRole,jobScopeReason} from './ai-job-search-scope.mjs';
 import {plainText,sourceDate} from './job-source.mjs';
 import {createPublicHttpFetcher} from './public-source.mjs';
 
@@ -27,6 +27,7 @@ const recent=(value,days,now)=>{if(!days)return true;const time=Date.parse(sourc
 export function publicDirectoryQuery(input){
  const term=clean(input).replace(/^(?:\u67e5\u627e|\u641c\u7d22)(?=\S)/,'').replace(/^(?:\u4e2d\u56fd\u5927\u9646|\u5168\u56fd)(?=\S)/,'').trim();
  if(!term)return {search:[''],matches:()=>true};
+ if(/^(?:ai|人工智能)$/i.test(term))return {search:['AI','人工智能'],matches:title=>aiRole.test(clean(title))};
  const alias=terms.get(term);
  if(alias)return {search:alias.search,matches:title=>alias.matches.test(clean(title)),listMatch:title=>alias.matches.test(clean(title))||alias.candidate?.test(clean(title))===true,detail:alias.detail};
  // A short literal job title may be sent as-is. A sentence, location, employer
@@ -69,9 +70,9 @@ export function createPublicDirectorySearch({fetch=createPublicHttpFetcher(),boa
   const extra=/(?:薪资|月薪|年薪|元[\/每]月|\d+\s*[kK万元]|本科|专科|学历|研究生|硕士|博士|经验|应届|届毕业|校招|实习|社招|近\s*\d+\s*天)/u.test(query);
   const plan=publicDirectoryQuery(scope?.city&&scope.role&&!extra?scope.role:query);
   if(!plan)return null;
-  const perCompany=[],used=new Set();let directoryResponses=0;
+  const perCompany=[],used=new Set();let directoryResponses=0,directoryFailures=0;
   const campus=!extra&&scope?.city?campusCatalogue(scope,days,signal).catch(()=>[]):Promise.resolve([]);
-  const finish=async rateLimitedBoard=>{const groups=await campus;signal?.throwIfAborted();return {...collect([...groups,...perCompany]),directoryResponses,...(rateLimitedBoard?{rateLimitedBoard}:{})};};
+  const finish=async rateLimitedBoard=>{const groups=await campus;signal?.throwIfAborted();return {...collect([...groups,...perCompany]),directoryResponses,...(directoryFailures?{directoryFailures}:{}),...(rateLimitedBoard?{rateLimitedBoard}:{})};};
   // A single page per search term limits routine traffic. This is the documented
   // provider page size, not a user result cap; additional mixed search remains available.
   for(const board of boards){
@@ -85,10 +86,10 @@ export function createPublicDirectorySearch({fetch=createPublicHttpFetcher(),boa
     let data;
     try{
      const response=await fetch(url,{signal,aiDetail:true,beforeRead:next=>{if(next.href!==url)throw Error('source_identity_conflict');}});
-     if(response.url!==url||!/json/i.test(response.type))continue;
+     if(response.url!==url||!/json/i.test(response.type)){directoryFailures++;continue;}
      data=JSON.parse(response.text);
-    }catch(error){signal?.throwIfAborted();if(error.httpStatus===429){if(bucket.size)perCompany.push([...bucket.values()]);return finish(board);}continue;}
-    if(!Array.isArray(data?.content)||data.content.length>100)continue;
+    }catch(error){signal?.throwIfAborted();directoryFailures++;if(error.httpStatus===429){if(bucket.size)perCompany.push([...bucket.values()]);return finish(board);}continue;}
+    if(!Array.isArray(data?.content)||data.content.length>100){directoryFailures++;continue;}
     directoryResponses++;
     for(const row of data.content){
      if(!cn(row?.location?.country)||typeof row.company?.identifier!=='string'||row.company.identifier.toLowerCase()!==board.toLowerCase()||

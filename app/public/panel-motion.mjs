@@ -1,12 +1,90 @@
-// Presentation only. Repeated clicks reverse the same panel, not its data.
+import {reducedSurfaceMotion} from './surface-motion.mjs';
+
+// A panel swap never holds up rendering or changes the scrollable area. Keep
+// size tracking, tab indicators and animations owned by child controls intact.
+const reveals = new WeakMap();
+export function revealPanelContent(panel) {
+  if (!panel?.isConnected) return;
+  const previous = reveals.get(panel);
+  const opacity = previous ? Number(getComputedStyle(panel).opacity) : .52;
+  previous?.cancel();
+  if (reducedSurfaceMotion() || !panel.getClientRects().length) return;
+  const motion = panel.animate([{opacity}, {opacity:1}], {duration:170,easing:'ease-out'});
+  motion.id = 'panel-content-in';
+  reveals.set(panel,motion);
+  const done = () => { if (reveals.get(panel) === motion) reveals.delete(panel); };
+  motion.finished.then(done,done);
+}
+
+// A tab owns its pending read. Keep the previous panel visible but inert
+// until either the result or the slow state takes its place. Callers still
+// own request identity, cancellation, focus and data.
+export function holdPanel(previous,trigger,showSlow){
+  let pending=true,slow=false;
+  const locked=previous?.inert;
+  const busy=previous?.getAttribute('aria-busy');
+  if(previous){previous.inert=true;previous.setAttribute('aria-busy','true');}
+  trigger?.setAttribute('data-panel-pending','');
+  function release(){
+    trigger?.removeAttribute('data-panel-pending');
+    if(!previous)return;
+    previous.inert=locked;
+    if(busy==null)previous.removeAttribute('aria-busy');
+    else previous.setAttribute('aria-busy',busy);
+  }
+  const timer=setTimeout(()=>{
+    if(!pending)return;
+    slow=true;
+    release();
+    if(!previous||previous.isConnected)showSlow();
+  },400);
+  return ()=>{
+    if(pending&&!slow)release();
+    pending=false;
+    clearTimeout(timer);
+    return slow;
+  };
+}
+
+export function panelPlaceholder(host,label){
+  const block=document.createElement('div');
+  block.className='read-indicator';
+  block.setAttribute('data-panel-placeholder','');
+  block.setAttribute('role','status');
+  const status=document.createElement('span');
+  status.className='visually-hidden';
+  status.textContent=label;
+  block.append(status);
+  host.replaceChildren(block);
+  return block;
+}
+
+const folds = new WeakMap();
+const edges = ['marginTop','marginBottom','paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'];
+const closed = Object.fromEntries(['height',...edges].map(prop=>[prop,'0px']));
+function frame(panel) {
+  const style = getComputedStyle(panel);
+  return Object.fromEntries(['height','opacity',...edges].map(prop=>[prop,style[prop]]));
+}
+
 export function togglePanel(panel, control, expanded = control.getAttribute('aria-expanded') !== 'true') {
+  const collapsed = {...closed,opacity:'0'};
+  const start = panel.hidden ? collapsed : frame(panel);
+  folds.get(panel)?.cancel();
+  folds.delete(panel);
   control.setAttribute('aria-expanded', String(expanded));
-  panel.getAnimations().forEach(animation => animation.cancel());
-  const start = panel.hidden ? 0 : panel.getBoundingClientRect().height;
+  if (!expanded && panel.contains(document.activeElement)) control.focus({preventScroll:true});
+  panel.inert = !expanded;
+  if (reducedSurfaceMotion()) { panel.hidden = !expanded; return; }
   panel.hidden = false;
-  const end = expanded ? panel.scrollHeight : 0;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { panel.hidden = !expanded; panel.style.overflow = ''; return; }
-  const animation = panel.animate([{height:`${start}px`,opacity:expanded ? 0 : 1}, {height:`${end}px`,opacity:expanded ? 1 : 0}], {duration:240,easing:'ease-out'});
-  panel.style.overflow = 'hidden';
-  animation.onfinish = () => { panel.hidden = !expanded; panel.style.overflow = ''; };
+  const end = expanded ? frame(panel) : collapsed;
+  const motion = panel.animate([{...start,overflow:'clip'}, {...end,overflow:'clip'}], {duration:240,easing:'ease-out',fill:'both'});
+  folds.set(panel,motion);
+  const done = () => {
+    if (folds.get(panel) !== motion) return;
+    folds.delete(panel);
+    panel.hidden = !expanded;
+    motion.cancel();
+  };
+  motion.finished.then(done,done);
 }

@@ -1,9 +1,10 @@
+import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { TASK_ACTIONS } from "./task-actions.mjs";
 import { taskDeadline } from "./ai-timing.mjs";
 export { TASK_ACTIONS } from "./task-actions.mjs";
 
-// ponytail: one active task per local Profile; no external queue or cross-process HTTP recovery.
+// One runner per independent scope or job. Creation is serialized within that scope.
 export function createTaskRunner({ store, execute, invalidate, log = () => {}, timeoutMs = taskDeadline(), timeoutForTask = () => timeoutMs, jobWorkspaceId = null, allowedActions = TASK_ACTIONS, governanceLifecycle }) {
   const owner = randomUUID(), active = new Map(), controllers=new Map(), locks = new Map(), terminal = new Map();
   const event = (task, name) => log({ event: name, taskId: task.task_id,
@@ -47,6 +48,7 @@ export function createTaskRunner({ store, execute, invalidate, log = () => {}, t
       governanceLifecycle?.assertRunnable(task);
       task = { ...task, status: "running", started_at: new Date().toISOString() };
       await store.saveTask(key, task, task.task_id);
+      if(controller.signal.aborted)throw Error('task_cancelled');
       event(task, "task_started");
       const result = await Promise.race([
         execute(key, task,{signal:controller.signal,reportStage,progress}),
@@ -75,8 +77,8 @@ export function createTaskRunner({ store, execute, invalidate, log = () => {}, t
     }
   }
   return {
-    hasActiveWork:()=>active.size>0,
-    read,
+    hasActiveWork:key=>key===undefined?active.size>0:active.has(key),
+    read:key=>serial(key,()=>read(key)),
     async waitForAnalysis(key,id,disconnect,seenStage){
       const current=controllers.get(key);
       if(current?.id===id&&current.changed&&(seenStage===undefined||current.stage===(seenStage||null))){
@@ -92,7 +94,7 @@ export function createTaskRunner({ store, execute, invalidate, log = () => {}, t
           throw new Error("invalid_task_action");
         const previous = await read(key);
         if (previous && ["pending", "running"].includes(previous.status)) {
-          if (previous.task_type !== action || JSON.stringify(previous.input) !== JSON.stringify(input))
+          if (previous.task_type !== action || !isDeepStrictEqual(previous.input,input))
             throw new Error("task_in_progress");
           return previous;
         }

@@ -8,15 +8,15 @@ body.v3-native #source-add-dialog #discovery-inspect{
 body.v3-native #source-add-dialog #source-alternative-note:not([hidden]){
   margin:0; color:var(--muted); font-size:13px; line-height:1.65;
 }
-body.v3-native #source-add-dialog:has(#source-alternative-note:not([hidden])){
-  width:min(586px,calc(100vw - 28px));
+body.v3-native #source-add-dialog[data-alternative]{
+  width:min(544px,calc(100vw - 28px));
 }
-body.v3-native #source-add-dialog:has(#source-alternative-note:not([hidden])) > :is(header,footer),
-body.v3-native #source-add-dialog:has(#source-alternative-note:not([hidden])) > .pool-task-body{
-  padding-inline:clamp(18px,4vw,28px);
+body.v3-native #source-add-dialog[data-alternative] > :is(header,footer),
+body.v3-native #source-add-dialog[data-alternative] > .pool-task-body{
+  padding-inline:clamp(16px,4vw,24px);
 }
-body.v3-native #source-add-dialog:has(#source-alternative-note:not([hidden])) > .pool-task-body{
-  padding-block:clamp(20px,4vh,28px); scrollbar-gutter:auto;
+body.v3-native #source-add-dialog[data-alternative] > .pool-task-body{
+  padding-block:clamp(14px,3vh,20px); scrollbar-gutter:auto;
 }
 body.v3-native #source-add-dialog #discovery-url{
   min-block-size:40px;
@@ -26,6 +26,40 @@ body.v3-native #source-add-dialog .source-read-heading{
 }
 body.v3-native #source-add-dialog #source-probe-result:not([hidden]){
   margin-block-start:10px; line-height:1.65;
+}
+/* The replacement journey shares the source search dialog, not its two-pane layout. */
+body.v3-native #source-add-dialog[data-alternative] #source-add-content{
+  grid-template-columns:minmax(0,1fr); gap:12px;
+}
+#source-add-dialog[data-alternative] #source-candidate-pane{padding:0}
+#source-add-dialog[data-alternative] #discovery-add{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:12px;
+}
+#source-add-dialog[data-alternative] #source-check-result{padding:0;border:0}
+#source-add-dialog[data-alternative] #source-check-result strong{font-size:13px}
+#source-add-dialog[data-alternative] #discovery-source-info{margin:0;font-size:13px}
+#source-add-dialog[data-alternative] #discovery-add :is(.source-name-field,.source-replace-option){margin:0}
+#source-add-dialog[data-alternative] :is(#discovery-inspect,.source-name-field)>label{
+  color:var(--ink);font-size:13px;font-weight:600;
+}
+#source-add-dialog[data-alternative] #source-probe-controls{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  gap:0 10px;padding:0;border:0;margin:0;
+}
+#source-add-dialog[data-alternative] .source-read-heading{grid-row:1;grid-column:2}
+body.v3-native #source-add-dialog[data-alternative] #source-probe-result:not([hidden]){
+  grid-row:1;grid-column:1/-1;margin:0;color:var(--ink);font-size:14px;overflow-wrap:anywhere;
+}
+body.v3-native #source-add-dialog[data-alternative] .source-read-heading:has(button) + #source-probe-result:not([hidden]){
+  grid-column:1;color:var(--teal);font-weight:600;
+}
+#source-add-dialog[data-alternative] #source-sample-list{grid-column:1/-1;margin:4px 0 0}
+#source-add-dialog[data-alternative] .source-name-field{
+  grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;
+}
+@media(max-height:500px){
+  body.v3-native #source-add-dialog[data-alternative] #source-add-content,
+  #source-add-dialog[data-alternative] #discovery-add{gap:9px}
 }
 /* The other public-link form also puts helper copy next to the URL field. */
 body.v3-native #opportunity-import-dialog.import-a #source-inspect{

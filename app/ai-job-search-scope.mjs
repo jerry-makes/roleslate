@@ -21,7 +21,8 @@ const qualifiers=/(?:仅限|只限|限定|只找|仅找|只看|仅看|只要|仅
 const showCity=new RegExp('^(?:(?:'+patterns(provinceAliases)+')\\s*)?('+cityPattern+')','iu');
 const findCity=new RegExp(cityPattern,'giu');
 const cityID=word=>english.get(word.toLowerCase())??cities.get(word);
-const roleAliases={
+export const aiRole=/(?:^|[^a-z])(?:ai|genai)(?![a-z])|人工智能|大模型|artificial intelligence/iu;
+const roleAliases={AI:aiRole,
  '销售工程师':/销售工程师|技术销售|\bsales(?:\s+\w+){0,4}\s+engineer\b|\btechnical sales\b/i,
  '软件开发工程师':/软件开发工程师|软件工程师|软件开发|\bsoftware\s+(?:engineer|developer|development)\b/i,
  '质量工程师':/质量工程师|\bquality(?:\s+\w+){0,3}\s+engineer\b/i,

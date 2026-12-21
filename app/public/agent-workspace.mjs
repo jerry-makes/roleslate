@@ -6,10 +6,9 @@ import {beginRegionRead} from './read-state.mjs';
 // Global presentation only; agent-client owns sessions, authorization and requests.
 import {AGENT_SCENES,sessionContext,sessionDisplayNames,orderedSessionHistory,moveSessionInHistory,sessionHistoryGroup} from './agent-scenes.mjs';
 import {installAgentHistoryOrder,replaceAgentHistory} from './agent-history-motion.mjs';
-import {anchoredPopover,closeIcon,installHistoryScroll} from './ui-surfaces.mjs';
+import {node,anchoredPopover,closeIcon,installHistoryScroll} from './ui-surfaces.mjs';
 const names={'/assistant':'全局对话','/roles':'探索方向','/profile':'我的经历','/preparation':'简历','/my-jobs':'我的岗位','/opportunities':'岗位池','/mailbox':'招聘邮箱','/organizer':'日程','/automations':'自动化','/settings':'设置','/ai-models':'AI 配置'};
 const sceneLabel=ctx=>ctx?.resumeName??ctx?.title??names[ctx?.page]??AGENT_SCENES[ctx?.page]?.scope??'原会话';
-const node=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent?.append(n);return n;};
 const glyph=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
 const sparkle='m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z';
 export function agentConfiguration(config,onChange,isVisible=()=>true){
@@ -228,13 +227,13 @@ export function agentWorkspace({panel,header,heading,contextLabel,sessionBar,ses
    const names=sessionDisplayNames(data.sessions);lastData=data;lastActive=active;retry.hidden=true;
    const current=data.sessions.find(s=>s.id===active),ctx=sessionContext(current);
    heading.textContent=names.get(active)??'新的求职对话';overflowTitle(heading);contextCopy.textContent=sceneLabel(ctx??{page:'/assistant'});
-   const running=data.running?.sessionId===active?data.running:null,pending=current?.operations.find(p=>p.status==='pending'),last=current?.messages.at(-1),failed=last?.role==='event'&&/失败|未完成|异常|请先|未执行|上限|未启用|尚未适配|拒绝/.test(last.text);status.textContent='';if(data.busyElsewhere||data.running&&!running)status.textContent='另一会话正在执行';status.dataset.state=running?'running':pending?'pending':failed?'failed':'idle';
+   const running=data.running?.sessionId===active?data.running:null,last=current?.messages.at(-1),failed=last?.role==='event'&&/失败|未完成|异常|请先|未执行|上限|未启用|尚未适配|拒绝/.test(last.text);status.textContent='';status.dataset.state=running?'running':failed?'failed':'idle';
    const query=search.value.trim().toLowerCase();
    const matches=s=>{const context=sessionContext(s);return [names.get(s.id),s.title,context?.title,context?.company].filter(Boolean).join(' ').toLowerCase().includes(query);};
    const visible=data.sessions.filter(matches),ordered=orderedSessionHistory(visible,data.historyOrder);
    const rows=(pendingMove&&moveSessionInHistory(ordered,pendingMove))||ordered;
    const pinned=rows.filter(s=>s.pinned),recent=rows.filter(s=>!s.pinned);
-   const next=JSON.stringify([data.sessions.length,visible.map(s=>[s.id,names.get(s.id),!!s.pinned,deletionBlocked(s.id)]),!!data.running,search.value]);
+   const next=JSON.stringify([data.sessions.length,visible.map(s=>[s.id,names.get(s.id),!!s.pinned,deletionBlocked(s.id)]),search.value]);
    const hasPins=data.sessions.some(s=>s.pinned),allowMotion=!query&&!lastQuery&&!isCollapsed();
    const animatePins=lastHasPins!==undefined&&hasPins!==lastHasPins;
    lastHasPins=hasPins;lastQuery=query;
@@ -284,17 +283,17 @@ export function agentWorkspace({panel,header,heading,contextLabel,sessionBar,ses
       });
     });
     const pin=node('button',s.pinned?'取消置顶':'置顶',options);
-    pin.type='button';pin.disabled=!!data.running;
+    pin.type='button';pin.disabled=deletionBlocked(s.id);
     pin.onclick=async()=>{
      pin.disabled=true;popup.hide();
      try{await setPinned(s.id,!s.pinned);}
      finally{
-      pin.disabled=!!data.running;
+      pin.disabled=deletionBlocked(s.id);
       const trigger=list.querySelector('[data-session="'+CSS.escape(s.id)+'"] summary');
       trigger?.focus({preventScroll:true});
      }
     };
-    for(const [text,action]of [['重命名',rename],['删除对话',remove]]){const b=node('button',text,options);b.type='button';b.disabled=action===remove?deletionBlocked(s.id):!!data.running;if(action===remove)b.className='danger';b.onclick=()=>{popup.hide();if(action===remove){void remove(s.id,more);return}action.sessionTarget=s.id;action.uiOpener=more;action.click();};}}
+    for(const [text,action]of [['重命名',rename],['删除对话',remove]]){const b=node('button',text,options);b.type='button';b.disabled=deletionBlocked(s.id);if(action===remove)b.className='danger';b.onclick=()=>{popup.hide();if(action===remove){void remove(s.id,more);return}action.sessionTarget=s.id;action.uiOpener=more;action.click();};}}
 
    if(pinned.length){
     const slot=node('div',undefined,entries);slot.className='agent-history-pin-slot';

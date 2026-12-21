@@ -4,10 +4,9 @@ import {renderAppearance} from './appearance-page.mjs';
 import {renderPresentationSettings,readSafeErrors} from './presentation-settings.mjs';
 import {settingsWorkspace,settingsPanel,settingsRow,settingsButton,settingsEntry,settingsPressFeedback,settingsSwitchRow} from './settings-layout.mjs';
 import {createDrawer} from './workbench-drawer.mjs';
-import {showResultToast} from './ui-surfaces.mjs';
+import {appendElement as add,showResultToast} from './ui-surfaces.mjs';
 import {settingsLogFile} from './support-diagnostics.mjs';
 import {renderSoftwareUpdates,renderReleaseHistory} from './software-updates.mjs';
-const add=(p,t,text,cls)=>{const n=document.createElement(t);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;p.append(n);return n;};
 const toast=(text,error=false)=>showResultToast(text,{error});
 function versionDetails(get){
   return window.desktopAPI?.system?.about?.()??get('/api/profile/troubleshooting/context');
@@ -18,19 +17,14 @@ function choosePreference({title,name,options,value,apply}){
   const panel=document.createElement('div');
   const choices=add(panel,'div',undefined,'settings-choice-options');
   choices.setAttribute('role','radiogroup');choices.setAttribute('aria-label',title);
-  let selected=value,preview;
+  let selected=value;
   for(const [id,label] of options){
     const option=add(choices,'label'),radio=add(option,'input');
     radio.type='radio';radio.name='preference-'+name;radio.value=id;radio.checked=id===value;
     add(option,'span',label);
-    radio.onchange=()=>{selected=id;if(preview)preview.dataset.size=id;};
+    radio.onchange=()=>{selected=id;};
   }
   installRadioIndicator(choices);
-  if(name==='fontSize'){
-    preview=add(panel,'div',undefined,'settings-reading');preview.dataset.size=value;
-    add(preview,'h3','阅读预览');add(preview,'strong','岗位与日程记录');
-    add(preview,'p','明天 14:00，产品运营面试。');add(preview,'span','待确认','tag warn');
-  }
   const cancel=drawer.footer.querySelector('button');cancel.textContent='取消';
   settingsButton(drawer.footer,'确定',()=>{if(drawer.dialog.dataset.closing)return;if(selected!==value)apply(selected);drawer.dismiss();},true);
   drawer.dialog.addEventListener('close',()=>void drawer.destroy(),{once:true});
@@ -43,15 +37,16 @@ function generatedDirectory(body){
   const row=control.parentElement;row.id='settings-tab-generated-files';
   const value=add(control.previousElementSibling,'p',api?'':'请在桌面工作台设置保存目录。','document-directory-value');
   if(!api)return;
-  let custom=false,reading=false,choosing=false,revision=0,readNotice,changeNotice;
+  let reading=false,choosing=false,revision=0,readNotice,changeNotice;
   const controls=()=>{
     change.disabled=choosing;
-    reset.disabled=choosing||!custom;
+    if(reveal)reveal.disabled=choosing||reading||!retry.hidden;
     retry.disabled=choosing||reading;
   };
   const display=result=>{
     if(!result?.path||result.error)throw Error(result?.error||'暂时无法读取保存位置');
-    value.textContent=result.path;custom=result.custom;retry.hidden=true;
+    value.textContent=result.path;
+    retry.hidden=true;
     readNotice?.dismiss();readNotice=null;
   };
   const read=async()=>{
@@ -63,7 +58,7 @@ function generatedDirectory(body){
       if(started===revision)display(result);
     }catch(error){
       if(started!==revision)return;
-      if(!value.textContent)value.textContent='暂时无法读取保存位置';
+      if(!value.textContent){value.hidden=false;value.textContent='暂时无法读取保存位置';}
       retry.hidden=false;
       readNotice?.dismiss();readNotice=toast(error.message,true);
     }finally{reading=false;controls();}
@@ -77,8 +72,15 @@ function generatedDirectory(body){
     }catch(error){changeNotice?.dismiss();changeNotice=toast(error.message,true);}
     finally{choosing=false;controls();}
   };
+  const reveal=api.revealDirectory&&settingsButton(control,'打开文件夹',async()=>{
+    reveal.disabled=true;
+    try{
+      const result=await api.revealDirectory();
+      if(!result?.ok)throw Error(result?.error||'无法打开保存目录');
+    }catch(error){toast(error.message,true);}
+    finally{controls();}
+  });
   const change=settingsButton(control,'更改',()=>void update(api.choose));
-  const reset=settingsButton(control,'恢复默认',()=>void update(api.reset));
   const retry=settingsButton(control,'重新读取',read);
   retry.hidden=true;
   void read();
@@ -158,9 +160,21 @@ function logExportEntry(parent,get){
         let located=false;
         try{located=(await native.revealLog(result.id))?.ok;}catch{}
         revealError?.dismiss();
-        if(!located)revealError=showResultToast('无法在文件夹中显示日志',{error:true});
+        if(!located)revealError=showResultToast('无法打开日志文件夹',{error:true});
       };
-      savedNotice=showResultToast('日志已保存',{retry:reveal,retryLabel:'在文件夹中显示',persistent:true});
+      const notice=showResultToast('日志已保存',{retry:reveal,retryLabel:'打开文件夹',persistent:true});
+      savedNotice=notice;
+      // Keep the folder action reachable while hovered or keyboard focused.
+      let deadline;
+      const schedule=()=>{
+        clearTimeout(deadline);
+        deadline=setTimeout(()=>{
+          if(notice.isConnected&&!notice.matches(':hover,:focus-within'))notice.dismiss();
+        },4500);
+      };
+      notice.addEventListener('pointerleave',schedule);
+      notice.addEventListener('focusout',schedule);
+      schedule();
     }catch{
       saveError=showResultToast('日志未保存',{error:true,retry:save});
     }finally{
@@ -217,11 +231,11 @@ export async function renderSettings(root,get){
   let logSnapshot;
   settingsWorkspace(root,(overview,open)=>{
     const showSupport=event=>open('about',event.currentTarget);
-    renderPresentationSettings(overview,choosePreference,open);
+    renderPresentationSettings(overview,open);
     desktopOptions(overview,window.desktopAPI?.system);
     const files=settingsPanel(overview,'文件与数据');
     generatedDirectory(files);
-    const backup=settingsEntry(files,'备份与恢复','backup',event=>open('backup',event.currentTarget));
+    const backup=settingsEntry(files,'完整备份与恢复','backup',event=>open('backup',event.currentTarget));
     backup.id='settings-tab-backup';
     logExportEntry(files,get);
     const help=settingsPanel(overview,'帮助');
@@ -236,15 +250,31 @@ export async function renderSettings(root,get){
     'update-log':async target=>{
       const snapshot=logSnapshot;
       logSnapshot=null;
-      if(snapshot)return renderReleaseHistory(target,snapshot);
-      const [update,info]=await Promise.allSettled([window.desktopAPI?.updates?.status(),versionDetails(get)]);
-      if(target.isConnected)renderReleaseHistory(target,{state:update.value,currentVersion:info.value?.version});
+      const state=snapshot?snapshot.state:await Promise.resolve().then(()=>window.desktopAPI?.updates?.status()).catch(()=>undefined);
+      const readVersion=async()=>{try{return (await versionDetails(get))?.version;}catch{return undefined;}};
+      async function render(version){
+        if(!target.isConnected)return;
+        target.replaceChildren();
+        if(version)return renderReleaseHistory(target,{state,currentVersion:version});
+        const row=settingsRow(target,'当前版本读取失败',undefined,'help');
+        const retry=settingsButton(row,'重新读取',async()=>{
+          retry.disabled=true;
+          const updated=await readVersion();
+          if(updated)return render(updated);
+          retry.disabled=false;
+          retry.focus();
+        });
+        const history=add(target,'div');
+        renderReleaseHistory(history,{state,currentVersion:version});
+      }
+      const version=snapshot?snapshot.currentVersion:await readVersion();
+      await render(version);
     },
     backup:async target=>{
       if(window.desktopAPI?.backup){
         const {renderDesktopBackup}=await import('./desktop-backup.mjs');await renderDesktopBackup(target);
       }else{
-        const panel=settingsPanel(target,'备份与恢复');add(panel,'p','请在桌面应用中导出或恢复完整备份。','settings-web-notice');
+        add(target,'p','请在桌面应用中导出或恢复完整备份。','settings-web-notice');
       }
     }
   });

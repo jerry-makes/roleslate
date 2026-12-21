@@ -1,8 +1,9 @@
+import {revealJobPanel} from './job-panel-read.mjs';
 import {showReadPlaceholder} from './read-state.mjs';
 import {updateTourInventory} from './product-tour-examples.mjs';
 import {watchActionFeedback} from './action-feedback.mjs';
-import {removeSurface} from './surface-motion.mjs';
-import {showResultToast} from './ui-surfaces.mjs';
+import {removeSurface,reducedSurfaceMotion} from './surface-motion.mjs';
+import {makeElement as el,showResultToast} from './ui-surfaces.mjs';
 import {jobResumeDetailHref,readJobResumeEntry,bindExistingResume,preferredJobResume} from './resume-edit-transition.mjs';
 import {applicationTimeline,journeyProgressRecords} from './job-journey.mjs';
 import {renderManagedAnalysis} from './managed-analysis.mjs';
@@ -13,32 +14,26 @@ import {createJourneyEditor} from './journey-editor.mjs';
 import {createAutosave} from './autosave.mjs';
 import {renderJobInformation,renderJobFacts,renderJobSource} from './job-presentation.mjs';
 import {confirmAction,chooseAction,emptyState,protectNavigation} from './ui-surfaces.mjs';
-import {requestJson} from '/request-json.mjs';
+import {requestJson,checkedProfileKey} from '/request-json.mjs';
 import {renderCalendar,renderAgenda,scheduleForm,dayKey} from '/calendar-client.mjs';
 import {installFloatingNotes} from '/floating-notes.mjs';
 import {createDrawer} from '/workbench-drawer.mjs';
-import {mountTimeRoute,primaryJobAction,actionTime,careerViewIcon,careerPanelSymbol} from '/time-route-view.mjs';
+import {mountTimeRoute,jobProgress,primaryJobAction,actionTime,careerViewIcon,careerPanelSymbol} from '/time-route-view.mjs';
 const statuses={following:'关注',preparing:'准备投递',applied:'已投递',assessment:'笔试',interview:'面试',offer:'Offer',closed:'已结束'};
-const reasons={rejected:'被拒绝',withdrawn:'主动放弃',position_closed:'招聘结束',no_response:'长期无反馈',offer_accepted:'接受 Offer',offer_declined:'拒绝 Offer',other:'其他'};
-const api=(path='',body)=>requestJson('/api/profile/career'+path,{method:body===undefined?'GET':'POST',headers:{'x-profile-key':localStorage.getItem('career-profile-local-key'),...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
-const appEdit=body=>requestJson('/api/profile/applications/edit',{method:'POST',headers:{'x-profile-key':localStorage.getItem('career-profile-local-key'),'content-type':'application/json'},body:JSON.stringify(body)});
-const el=(parent,tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;parent?.append(n);return n;};
 const btn=(parent,label,action)=>{const n=el(parent,'button',label,'secondary');n.type='button';n.onclick=action;return n;};
 const link=(parent,label,href)=>{const n=el(parent,'a',label,'workbench-text-link');n.href=href;return n;};
 const label=row=>[row.company,row.title].filter(Boolean).join(' · ');
-const related=(item,row)=>!!row&&(item.jobOpportunityId&&(item.jobOpportunityId===row.opportunity?.id||item.jobOpportunityId===row.workspace?.origin_opportunity_id)||item.workspaceId&&item.workspaceId===row.workspace?.id);
 const display=value=>value?new Date(value).toLocaleString('zh-CN'):'未设置时间';
-const local=value=>{if(!value)return '';const d=new Date(value);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
-const field=(form,title,type='text',value='',required=false)=>{const l=el(form,'label',title),input=el(l,type==='textarea'?'textarea':'input');if(type!=='textarea')input.type=type;input.value=value;input.required=required;if(type==='textarea')input.rows=3;return input;};
 const select=(form,title,options,value='')=>{const l=el(form,'label',title),s=el(l,'select');s.setAttribute('aria-label',title);for(const [key,name]of options)s.append(new Option(name,key));s.value=value;return s;};
 const submit=(form,text)=>{const b=el(form,'button',text);b.type='submit';return b;};
 const disclosure=(root,title)=>{const d=el(root,'details');el(d,'summary',title);return d;};
-const errorText=error=>({career_revision_conflict:'记录已更新，请重新打开后再保存。',career_item_not_found:'记录已不存在，请刷新。',career_job_not_found:'岗位已变化，请重新打开。',no_active_evidence:'还没有可用于简历的真实经历，请先到“我的经历”整理并确认。',variant_required:'此岗位还没有简历。',invalid_career_input:'请检查内容、长度和日期。',current_reviewed_resume_required:'关联简历已变化，请重新选择，或暂不记录版本。',application_revision_conflict:'申请记录已更新，请重新打开后再保存。'})[error.message]??'未保存，输入仍保留，请重试。';
-const jobChoices=jobs=>[['','不关联岗位'],...jobs.map(row=>[row.key,label(row)])];
-const itemJob=(data,item)=>data.jobs.find(row=>related(item,row));
+const errorText=error=>error.profileChanged?error.message:({career_revision_conflict:'记录已更新，请重新打开后再保存。',career_item_not_found:'记录已不存在，请刷新。',career_job_not_found:'岗位已变化，请重新打开。',no_active_evidence:'还没有可用于简历的真实经历，请先到“我的经历”整理并确认。',variant_required:'此岗位还没有简历。',invalid_career_input:'请检查内容、长度和日期。',current_reviewed_resume_required:'关联简历已变化，请重新选择，或暂不记录版本。',application_revision_conflict:'申请记录已更新，请重新打开后再保存。'})[error.message]??'未保存，输入仍保留，请重试。';
 
 export async function mountCareerManager(root,{organizer=false,initialRead}={}){
   if(root.dataset.mounted)return;root.dataset.mounted='true';root.replaceChildren();root.classList.add('career-manager');
+  const profileKey=localStorage.getItem('career-profile-local-key');
+  const api=async (path='',body,signal)=>requestJson('/api/profile/career'+path,{signal,method:body===undefined?'GET':'POST',headers:{'x-profile-key':checkedProfileKey(profileKey),...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const appEdit=async (body,signal)=>requestJson('/api/profile/applications/edit',{signal,method:'POST',headers:{'x-profile-key':checkedProfileKey(profileKey),'content-type':'application/json'},body:JSON.stringify(body)});
   const status=el(root,'p','','status');status.role='status';status.setAttribute('aria-live','polite');watchActionFeedback(status);
   const head=el(root,'div','','actions');
   let data,activeKey=new URLSearchParams(location.search).get('opportunity');if(activeKey)activeKey='o:'+activeKey;
@@ -53,31 +48,61 @@ export async function mountCareerManager(root,{organizer=false,initialRead}={}){
   function registerAutosave(save){automaticForms.add(save);const dispose=save.dispose;save.dispose=()=>{automaticForms.delete(save);dispose();};return save;}
   const forgetRequest=id=>{
     autoRequests.delete(id);
-    try{sessionStorage.removeItem('career-pending-write:'+localStorage.getItem('career-profile-local-key')+':'+id);}catch{}
+    try{sessionStorage.removeItem('career-pending-write:'+profileKey+':'+id);}catch{}
   };
-  async function autoWork(id,makeRequest){
+  function flashSavedStage(key){
+    if(!key||organizer||reducedSurfaceMotion())return;
+    const row=list.querySelector('.time-all-row[data-job-key="'+CSS.escape(key)+'"]');
+    if(!row)return;
+    row.getAnimations().filter(a=>a.id==='stage-saved').forEach(a=>a.cancel());
+    row.animate([{boxShadow:'inset 0 0 0 2px var(--selection-border)',backgroundColor:'var(--selection-bg)'},{}],
+      {duration:620,easing:'ease-out',id:'stage-saved'});
+  }
+  async function autoWork(id,makeRequest,signal){
     const work=writeTail.catch(()=>{}).then(async()=>{
-      const key='career-pending-write:'+localStorage.getItem('career-profile-local-key')+':'+id;let request=autoRequests.get(id);if(!request){try{request=JSON.parse(sessionStorage.getItem(key));}catch{}request??=makeRequest();autoRequests.set(id,request);try{sessionStorage.setItem(key,JSON.stringify(request));}catch{}}
+      signal?.throwIfAborted();
+      const key='career-pending-write:'+profileKey+':'+id;let request=autoRequests.get(id);if(!request){try{request=JSON.parse(sessionStorage.getItem(key));}catch{}request??=makeRequest();autoRequests.set(id,request);try{sessionStorage.setItem(key,JSON.stringify(request));}catch{}}
       let result;
-      try{result=request.application?await appEdit(request.body):await api('/edit',request.body);}
+      try{result=request.application?await appEdit(request.body,signal):await api('/edit',request.body,signal);}
       catch(error){
-        if(['calendar','todos'].includes(request.body.kind)&&error.body?.error==='invalid_career_input'){
+        if((request.application&&['invalid_application_input','invalid_application_url','invalid_application_date'].includes(error.body?.error))||(['calendar','todos'].includes(request.body.kind)&&error.body?.error==='invalid_career_input')){
           throw Object.assign(Error(errorText(error)),{inputRejected:true});
         }
         throw error;
       }
-      const fresh=await api();fresh.save=body=>api('/edit',body);
+      const fresh=await api('',undefined,signal);signal?.throwIfAborted();fresh.save=body=>api('/edit',body);
+      // A repeated mutation can acknowledge an older write while returning the
+      // latest application. Do not send queued edits against a different revision.
+      if(request.application){
+        const eventWrite=['add_event','edit_event'].includes(request.body.operation);
+        const saved=result.application;
+        const current=fresh.jobs.find(j=>j.application?.id===request.body.application_id)?.application;
+        if(!current||saved?.id!==current.id||saved.revision!==request.body.expected_revision+1||
+           current.revision!==saved.revision||(eventWrite&&!saved.events.some(e=>e.id===saved.saved_event_id)))
+          throw Error('application_revision_conflict');
+      }
+      const body=request.body;
+      const previous=body.operation==='journey'?data.jobs.find(r=>r.application?.id===body.application_id):
+        body.initialJourney?data.jobs.find(r=>r.key===body.jobKey):null;
+      const from=previous?.application?.status??'following';
       fresh.jobs=fresh.jobs.map(next=>{const prior=data.jobs.find(j=>j.key===next.key);return prior?Object.assign(prior,next):next;});Object.assign(data,fresh);forgetRequest(id);
       for(const row of data.jobs)routeView?.previewJourney(row.key,row.application,false);
+      if(previous&&from!==(previous.application?.status??'following')&&fresh.jobs.includes(previous))
+        flashSavedStage(previous.key);
       const recent=inlineState?.panel.querySelector('.mj-recent');if(recent)renderRecentProgress(recent,inlineState.row.application);
       document.dispatchEvent(new CustomEvent('career-data-changed',{detail:{source:root}}));return result;
     });writeTail=work;try{return await work;}catch(error){if(error.inputRejected)throw error;throw Error(errorText(error));}
   }
-  function autoApplication(row,operation,values,id){return autoWork(id,()=>{const app=row.application,w=row.workspace,body={application_id:app.id,job_workspace_id:w.id,expected_revision:app.revision,expected_workspace_updated_at:w.updated_at,operation,data:values,mutationId:id};return{application:true,body};}).then(result=>result.application);}
-  async function flushAutomatic(){for(const save of automaticForms)if(save.dirty()&&!await save.flush())return false;return true;}
-  function automaticSchedule(form){
+  function autoApplication(row,operation,values,id,signal){return autoWork(id,()=>{const app=row.application,w=row.workspace,body={application_id:app.id,job_workspace_id:w.id,expected_revision:app.revision,expected_workspace_updated_at:w.updated_at,operation,data:values,mutationId:id};return{application:true,body};},signal).then(result=>result.application);}
+  async function flushAutomatic(){for(const save of automaticForms)if(!save.disposed&&save.dirty()&&!await save.flush())return false;return true;}
+  function automaticSchedule(form,slot){
     const identity=form.buildRequest(form.readValues());
-    const automatic=registerAutosave(createAutosave({host:form,forgetRequest,storageKey:'schedule:'+(identity.id??identity.jobKey+':'+(identity.stageId??'next')),restore:form.restoreValues,read:form.readValues,valid:form.validate,write:(values,id)=>autoWork(id,()=>{const body={...form.buildRequest(values),mutationId:id};return{body};}),accept:result=>{const item=data.calendar.find(n=>n.id===result.calendarId);if(item)form.acceptSaved(item);manager?.markFormSaved(form);}}));
+    const automatic=registerAutosave(createAutosave({host:form,profileKey,forgetRequest,storageKey:'schedule:'+(slot??identity.id??identity.jobKey+':'+(identity.stageId??'next')),restore:form.restoreValues,read:form.readValues,valid:form.validate,write:(values,id,signal)=>autoWork(id,()=>{const body={...form.buildRequest(values),mutationId:id};return{body};},signal),accept:(result,values)=>{
+      const item=data.calendar.find(n=>n.id===result.calendarId);
+      // A replayed receipt proves the earlier write, not that it is still current.
+      if(!item||!form.matchesSaved(item,values))throw Error('安排已在其他地方更改，请核对后再编辑。');
+      form.acceptSaved(item);manager?.markFormSaved(form);
+    }}));
     form.automatic=automatic;form.onsubmit=e=>{e.preventDefault();void automatic.flush();};return automatic;
   }
   const formSignature=form=>JSON.stringify([...form.querySelectorAll('input,select,textarea')].filter(n=>!n.closest('dialog')).map(n=>[n.name,n.type==='checkbox'||n.type==='radio'?n.checked:n.value]));
@@ -88,7 +113,7 @@ export async function mountCareerManager(root,{organizer=false,initialRead}={}){
   function windowFor(tab){
     if(windows.has(tab))return windows.get(tab);
     const content=el(root,'section');content.hidden=true;
-    const drawer=createDrawer(tab==='概览'?'管理岗位':({'岗位判断':'岗位分析','简历':'简历','投递记录':'投递记录','岗位信息':'岗位信息','招聘邮箱':'招聘邮箱','轮次日程':'日程安排'})[tab],()=>{content.hidden=true;editsDirty=false;if(status.textContent==='已保存')status.textContent='';const back=tab!=='概览'&&returnToProgress?.jobKey===content.dataset.jobKey?returnToProgress:null;returnToProgress=null;if(back){activeKey=back.jobKey;managerTab='概览';lastManagementEntryTab='概览';requestAnimationFrame(()=>{if(activeKey!==back.jobKey||managerTab!=='概览')return;renderDetail();detail.querySelector('[data-journey-task="'+CSS.escape(back.task)+'"]')?.focus({preventScroll:true});if(back.assistantOpen&&!document.querySelector('#job-agent[data-open=true]'))manager.header.querySelector('#agent-open')?.click();});return;}activeKey=inlineState?.row.key??null;if(inlineState)managerTab=inlineState.tab;if(tab==='概览')journeyDrafts.delete(content.dataset.jobKey);if(needsReload)offerCalendarReload();if(!routeView?.restoreContext())document.dispatchEvent(new CustomEvent('career-job-selected',{detail:{jobOpportunityId:null,workspaceId:null}}));},status,{unsavedCopyId:({'概览':'P103','岗位判断':'P144','简历':'P104','投递记录':'P105','岗位信息':'P106','轮次日程':'P107'})[tab]??'P103',centered:true,saveOnClose:false,preserveScroll:true,canClose:()=>!busy,beforeClose:inlineRoute?flushAutomatic:undefined,isDirty:()=>inlineRoute&&tab!=='岗位判断'?false:tab==='概览'?content.journeyEditor?.isDirty():undefined,onDiscard:()=>{if(tab==='概览'){journeyDrafts.delete(content.dataset.jobKey);content.journeyEditor?.reset();}},restoreFocus:()=>list.querySelector('.density-detail [data-management-tab="'+CSS.escape(tab)+'"]')});
+    const drawer=createDrawer(tab==='概览'?'管理岗位':({'岗位判断':'岗位分析','简历':'简历','投递记录':'投递记录','岗位信息':'岗位信息','招聘邮箱':'招聘邮箱','轮次日程':'日程安排'})[tab],()=>{content.hidden=true;editsDirty=false;if(status.textContent==='已保存')status.textContent='';const back=tab!=='概览'&&returnToProgress?.jobKey===content.dataset.jobKey?returnToProgress:null;returnToProgress=null;if(back){activeKey=back.jobKey;managerTab='概览';lastManagementEntryTab='概览';requestAnimationFrame(()=>{if(activeKey!==back.jobKey||managerTab!=='概览')return;renderDetail();detail.querySelector('[data-journey-task="'+CSS.escape(back.task)+'"]')?.focus({preventScroll:true});if(back.assistantOpen&&!document.querySelector('#job-agent[data-open=true]'))manager.header.querySelector('#agent-open')?.click();});return;}activeKey=inlineState?.row.key??null;if(inlineState)managerTab=inlineState.tab;if(tab==='概览')journeyDrafts.delete(content.dataset.jobKey);if(needsReload)offerCalendarReload();if(!routeView?.restoreContext())document.dispatchEvent(new CustomEvent('career-job-selected',{detail:{jobOpportunityId:null,workspaceId:null}}));},status,{unsavedCopyId:({'概览':'P103','岗位判断':'P144','简历':'P104','投递记录':'P105','岗位信息':'P106','轮次日程':'P107'})[tab]??'P103',centered:true,saveOnClose:false,preserveScroll:true,canClose:()=>!busy,beforeClose:inlineRoute?async()=>{const save=content.querySelector('.journey-schedule-form')?.automatic;if(save&&!await save.requestClose())return false;return flushAutomatic();}:undefined,isDirty:()=>inlineRoute&&tab!=='岗位判断'?false:tab==='概览'?content.journeyEditor?.isDirty():undefined,onDiscard:()=>{if(tab==='概览'){journeyDrafts.delete(content.dataset.jobKey);content.journeyEditor?.reset();}},restoreFocus:()=>list.querySelector('.density-detail [data-management-tab="'+CSS.escape(tab)+'"]')});
     drawer.dialog.classList.add('career-manager',...(tab==='简历'?[]:['career-coordinated-dialog']));drawer.dialog.dataset.managementWindow=tab;drawer.dialog.id='career-window-'+windows.size;
     if(['简历','岗位信息'].includes(tab))drawer.dialog.dataset.agentDisabled='true';const slot=drawer.footer.querySelector('[data-agent-slot]');if(['简历','岗位信息'].includes(tab))slot?.remove();else if(slot)drawer.header.insertBefore(slot,drawer.header.querySelector('.drawer-close'));
     const cancel=drawer.footer.querySelector(':scope>button');cancel.classList.add('time-footer-cancel');
@@ -101,11 +126,15 @@ export async function mountCareerManager(root,{organizer=false,initialRead}={}){
   const extras=el(root,'section');extras.hidden=!organizer;
   let calendarState,routeView,managerTab='概览',editingForm;
   let footerSave,submittingForm;
-  function syncFooter(){if(!footerSave||!manager)return;manager.footer.hidden=managerTab==='岗位信息';if(inlineRoute&&managerTab!=='岗位判断'){footerSave.hidden=true;manager.footer.querySelector('.time-footer-cancel').textContent='关闭';return;}const visible=editingForm?.isConnected&&editingForm.getClientRects().length&&!editingForm.closest('.analysis-answer-form'),journey=editingForm?.hasAttribute('data-journey'),dirty=journey?detail.journeyEditor?.isDirty():editingForm?.classList.contains('resume-link-form')?!editingForm.querySelector('button[type=submit]')?.disabled:true;footerSave.hidden=!visible;footerSave.disabled=busy||needsReload||journey&&!dirty||!!editingForm?.querySelector('button[type=submit]:disabled');footerSave.textContent=journey?(busy?'保存中':dirty?'保存修改':'已保存'):visible?(editingForm.querySelector('button[type=submit]')?.textContent??'保存'):'保存';footerSave.setAttribute('aria-label',footerSave.textContent);manager.footer.querySelector('.time-footer-cancel').textContent=visible&&dirty?'取消':'关闭';}
+  function syncFooter(){if(!footerSave||!manager)return;manager.footer.hidden=managerTab==='岗位信息';if(inlineRoute&&managerTab!=='岗位判断'){footerSave.hidden=true;manager.footer.querySelector('.time-footer-cancel').textContent='关闭';return;}const visible=editingForm?.isConnected&&editingForm.getClientRects().length&&!editingForm.closest('.analysis-answer-form'),journey=editingForm?.hasAttribute('data-journey'),dirty=journey?detail.journeyEditor?.isDirty():editingForm?.classList.contains('resume-link-form')?!editingForm.querySelector('button[type=submit]')?.disabled:true;footerSave.hidden=!visible;
+    if(journey)footerSave.dataset.reserveLabel='保存修改';
+    else if(editingForm?.classList.contains('resume-link-form'))footerSave.dataset.reserveLabel='关联此简历';
+    else delete footerSave.dataset.reserveLabel;
+    footerSave.disabled=busy||needsReload||journey&&!dirty||!!editingForm?.querySelector('button[type=submit]:disabled');footerSave.textContent=journey?(busy?'保存中':dirty?'保存修改':'已保存'):visible?(editingForm.querySelector('button[type=submit]')?.textContent??'保存'):'保存';footerSave.setAttribute('aria-label',footerSave.textContent);manager.footer.querySelector('.time-footer-cancel').textContent=visible&&dirty?'取消':'关闭';}
   async function load(){
     updateTourInventory(organizer?'calendar':'follow',undefined);
     const first=initialRead;initialRead=undefined;
-    data=await (first??api());needsReload=false;reloadNotice?.dismiss?.();reloadNotice=null;for(const area of document.querySelectorAll('.managed-reload-actions'))area.remove();data.save=body=>api('/edit',body);
+    data=await (first??api());data.profileKey=profileKey;needsReload=false;reloadNotice?.dismiss?.();reloadNotice=null;for(const area of document.querySelectorAll('.managed-reload-actions'))area.remove();data.save=body=>api('/edit',body);
     if(applicationKey){const row=data.jobs.find(r=>r.application?.id===applicationKey);if(row)activeKey=row.key;else{activeKey=null;workspaceKey=null;openRecords=false;deepLinkNotice='原申请对应的岗位不在当前列表中，未打开其他岗位的记录。';}applicationKey=null;}
     if(workspaceKey){if(!activeKey)activeKey=data.jobs.find(r=>r.workspace?.id===workspaceKey)?.key;workspaceKey=null;}
     if(openRecords){if(data.jobs.some(row=>row.key===activeKey)){managerTab=openRecords;lastManagementEntryTab=managerTab;}else{activeKey=null;if(!deepLinkNotice)deepLinkNotice='未找到原岗位，未打开其他岗位的记录。';}openRecords=false;}render();
@@ -123,7 +152,8 @@ export async function mountCareerManager(root,{organizer=false,initialRead}={}){
   async function action(work,success="已保存"){if(busy||needsReload)return false;const savedForm=submittingForm??document.activeElement?.closest('form');if(manager?.dialog.open&&manager.hasChangesOutside(submittingForm??document.activeElement?.closest('form'))&&!await confirmAction('此次操作会刷新岗位详情，其他表单尚未保存的修改将放弃。继续？',{copyId:"P014"}))return false;busy=true;syncFooter();status.textContent=(organizer||inlineRoute||savedForm?.hasAttribute('data-journey')||savedForm?.classList.contains('resume-link-form'))?'':'正在保存…';root.setAttribute('aria-busy','true');
     const disabledControls=new Map([...new Set([...root.querySelectorAll('button,input,select,textarea'),...manager?.body.querySelectorAll('button,input,select,textarea')??[]])].map(button=>[button,button.disabled]));for(const button of disabledControls.keys())button.disabled=true;
     let saved=false;
-    try{if(await work()===actionCancelled)return false;saved=true;manager?.markFormSaved(savedForm);editsDirty=false;await load();status.textContent='';if(success)showResultToast(success);document.dispatchEvent(new Event('career-data-changed'));}
+    try{if(await work()===actionCancelled)return false;saved=true;manager?.markFormSaved(savedForm);editsDirty=false;await load();
+      status.textContent='';if(success)showResultToast(success);document.dispatchEvent(new Event('career-data-changed'));}
     catch(error){if(saved){needsReload=true;status.textContent=(success||'操作已完成')+(organizer?'，重新读取日程列表':'，重新读取岗位列表');offerCalendarReload();}else{status.textContent='';showResultToast(errorText(error),{error:true,persistent:true});}}
     finally{busy=false;root.removeAttribute('aria-busy');for(const [button,disabled]of disabledControls)if(button.isConnected)button.disabled=disabled||!!(needsReload&&manager?.body.contains(button)&&!button.hasAttribute('data-career-reload'));syncFooter();}
     return saved&&!needsReload;
@@ -164,14 +194,18 @@ export async function mountCareerManager(root,{organizer=false,initialRead}={}){
   }
   async function saveJourney(editor,row){
     if(busy||needsReload)return false;const payload=editor.payload(),existing=editor.original.application,w=editor.original.workspace;
-    return action(async()=>{const result=!existing&&editor.onlyTimeChanges()?await api('/edit',{operation:'stage_times',jobKey:row.key,changes:payload.stage_times}):existing?await appEdit({application_id:existing.id,job_workspace_id:w.id,expected_revision:existing.revision,expected_workspace_updated_at:w.updated_at,operation:'journey',data:payload}):await api('/edit',{operation:'prepare',jobKey:row.key,confirmed:true,initialJourney:payload});editor.markSaved();if(inlineState?.editor===editor)inlineState.saved=true;journeyDrafts.set(row.key,{selected:editor.selected,isDirty:()=>false});return result;});
+    const from=existing?.status??'following';
+    const saved=await action(async()=>{const result=!existing&&editor.onlyTimeChanges()?await api('/edit',{operation:'stage_times',jobKey:row.key,changes:payload.stage_times}):existing?await appEdit({application_id:existing.id,job_workspace_id:w.id,expected_revision:existing.revision,expected_workspace_updated_at:w.updated_at,operation:'journey',data:payload}):await api('/edit',{operation:'prepare',jobKey:row.key,confirmed:true,initialJourney:payload});editor.markSaved();if(inlineState?.editor===editor)inlineState.saved=true;journeyDrafts.set(row.key,{selected:editor.selected,isDirty:()=>false});return result;});
+    const after=saved&&data.jobs.find(job=>job.key===row.key);
+    if(after&&from!==(after.application?.status??'following'))flashSavedStage(row.key);
+    return saved;
   }
   function mountJourney(form,row,inline=false){
-    let saveButton,automatic;const editor=createJourneyEditor(form,row,data,{embedded:inline,renderResumeAction:inline?host=>jobResumeAction(host,row):undefined,onChange:dirty=>{editsDirty=dirty;editingForm=form;if(inline)routeView?.previewJourney(row.key,editor.preview(),dirty);automatic?.change(true);if(saveButton){saveButton.hidden=!dirty;saveButton.disabled=!dirty||busy;saveButton.textContent='保存修改';}syncFooter();},readResources:stage=>api('/resources?jobKey='+encodeURIComponent(row.key)+'&stageId='+encodeURIComponent(stage.id)),onOpenTask:async(tab,stage)=>{
+    let saveButton,automatic;const editor=createJourneyEditor(form,row,data,{embedded:inline,renderResumeAction:inline?host=>jobResumeAction(host,row):undefined,onChange:dirty=>{editsDirty=dirty;editingForm=form;if(inline&&!editor.awaitingStage)routeView?.previewJourney(row.key,editor.preview(),dirty);automatic?.change(true);if(saveButton){saveButton.hidden=!dirty;saveButton.disabled=!dirty||busy;saveButton.textContent='保存修改';}syncFooter();},readResources:stage=>api('/resources?jobKey='+encodeURIComponent(row.key)+'&stageId='+encodeURIComponent(stage.id)),onOpenTask:async(tab,stage)=>{
       if(inline){if(!await settleInline())return;resourceContext=stage?{...stage,jobKey:row.key}:null;managerTab=tab;activeKey=row.key;returnToProgress=null;renderDetail();return;}
       if(tab==='轮次日程'&&editor.isDirty()){showResultToast('先保存岗位进度，再安排本轮日程。',{status:'warning'});return;}journeyDrafts.set(row.key,{...editor,viewState:editor.captureView()});returnToProgress={jobKey:row.key,task:tab,assistantOpen:!!document.querySelector('#job-agent[data-open=true]')};resourceContext=stage?{...stage,jobKey:row.key}:null;manager.close();managerTab=tab;lastManagementEntryTab=tab;renderDetail();
     },onSave:editor=>saveJourney(editor,row)},journeyDrafts.get(row.key));journeyDrafts.set(row.key,editor);
-    if(inline){automatic=registerAutosave(createAutosave({host:form,storageKey:row.key+':journey',restore:value=>{Object.assign(editor.state,value);editor.paint();},read:()=>structuredClone(editor.state),write:(value,id)=>{const payload=editor.payload(),onlyTime=editor.onlyTimeChanges();return autoWork(id,()=>{const app=row.application,w=row.workspace,body=app?{application_id:app.id,job_workspace_id:w.id,expected_revision:app.revision,expected_workspace_updated_at:w.updated_at,operation:'journey',data:payload,mutationId:id}:onlyTime?{operation:'stage_times',jobKey:row.key,changes:payload.stage_times,mutationId:id}:{operation:'prepare',jobKey:row.key,confirmed:true,initialJourney:payload,mutationId:id};return{application:!!app,body};});},accept:(_,value)=>{const clean=editor.acknowledge(value,row);routeView?.previewJourney(row.key,editor.preview(),editor.isDirty());editsDirty=editor.isDirty();return clean;},onState:(state,text)=>{editor.setSaving(state==='saving',state==='saving'||state==='error');const dialog=form.querySelector('.journey-round-dialog');if(dialog){dialog.querySelector('.journey-round-error').textContent=state==='error'?text:'';const retry=dialog.querySelector('[data-round-retry]');if(retry)retry.hidden=state!=='error';}}}));form.automatic=automatic;const dispose=editor.dispose;editor.dispose=()=>{automatic.dispose();dispose();};form.onsubmit=e=>{e.preventDefault();void automatic.flush();};}
+    if(inline){automatic=registerAutosave(createAutosave({host:form,profileKey,forgetRequest,storageKey:row.key+':journey',restore:value=>{Object.assign(editor.state,value);editor.paint();},read:()=>structuredClone(editor.state),write:(value,id)=>{const payload=editor.payload(),onlyTime=editor.onlyTimeChanges();return autoWork(id,()=>{const app=row.application,w=row.workspace,body=app?{application_id:app.id,job_workspace_id:w.id,expected_revision:app.revision,expected_workspace_updated_at:w.updated_at,operation:'journey',data:payload,mutationId:id}:onlyTime?{operation:'stage_times',jobKey:row.key,changes:payload.stage_times,mutationId:id}:{operation:'prepare',jobKey:row.key,confirmed:true,initialJourney:payload,mutationId:id};return{application:!!app,body};});},accept:(_,value)=>{const clean=editor.acknowledge(value,row);if(!editor.awaitingStage)routeView?.previewJourney(row.key,editor.preview(),editor.isDirty());editsDirty=editor.isDirty();return clean;},onState:(state,text)=>{editor.setSaving(state==='saving',state==='saving'||state==='error');const dialog=form.querySelector('.journey-round-dialog');if(dialog){dialog.querySelector('.journey-round-error').textContent=state==='error'?text:'';const retry=dialog.querySelector('[data-round-retry]');if(retry)retry.hidden=state!=='error';}}}));form.automatic=automatic;const dispose=editor.dispose;editor.dispose=()=>{automatic.dispose();dispose();};form.onsubmit=e=>{e.preventDefault();void automatic.flush();};}
     editor.restoreView();if(inline)requestAnimationFrame(()=>{const flow=form.querySelector('.journey-flow'),current=flow?.querySelector('[aria-current=step]');if(!flow?.isConnected||!current)return;const f=flow.getBoundingClientRect(),r=current.getBoundingClientRect();if(r.right>f.right)flow.scrollLeft+=r.right-f.right+8;else if(r.left<f.left)flow.scrollLeft-=f.left-r.left+8;});return editor;
   }
   function renderRecentProgress(section,app){
@@ -187,7 +221,7 @@ export async function mountCareerManager(root,{organizer=false,initialRead}={}){
     const current=()=>inlineState===state&&panel.isConnected,prepare=operation=>action(()=>api('/edit',{operation,jobKey:row.key,confirmed:true}));
     if(tab==='概览'){
       const form=el(panel,'form',undefined,'managed-overview-form');state.form=form;state.editor=mountJourney(form,row,true);
-      const support=el(form,'div',undefined,'mj-support');const next=el(support,'section',undefined,'mj-next'),title=el(next,'header'),nextHeading=el(title,'h3','下一步');nextHeading.prepend(careerViewIcon('/organizer'));const action=primaryJobAction(data,row)?.item,arrange=btn(title,action&&!action.unplanned?'修改安排':'添加安排',tools.schedule);arrange.className='secondary mj-text-button';arrange.setAttribute('aria-label','下一步安排');const summary=el(next,'div',undefined,'mj-next-card');if(action?.dueAt&&Number.isFinite(Date.parse(action.dueAt))){const key=dayKey(action.dueAt),mark=el(summary,'div',undefined,'mj-next-date');mark.setAttribute('aria-hidden','true');el(mark,'small',Number(key.slice(5,7))+'月');el(mark,'strong',key.slice(8,10));}const nextCopy=el(summary,'div',undefined,'mj-next-copy');el(nextCopy,'strong',action&&!action.unplanned?action.title:'尚未设置下一步');if(action?.dueAt){const time=el(nextCopy,'time',actionTime(action.dueAt));time.dateTime=action.dueAt;}else if(action&&!action.unplanned)el(nextCopy,'p','时间待定');
+      const support=el(form,'div',undefined,'mj-support');const next=el(support,'section',undefined,'mj-next'),title=el(next,'header'),nextHeading=el(title,'h3','下一步');nextHeading.prepend(careerViewIcon('/organizer'));const progress=jobProgress(data,row),action=primaryJobAction(data,row)?.item,arrange=btn(title,action&&!action.unplanned?'修改安排':'添加安排',tools.schedule);arrange.className='secondary mj-text-button';arrange.setAttribute('aria-label','下一步安排');if(progress?.ended||progress?.dueAt&&progress!==action)nextHeading.lastChild.textContent=progress.ended?'最后进展':'最近安排';const summary=el(next,'div',undefined,'mj-next-card');if(progress?.dueAt&&Number.isFinite(Date.parse(progress.dueAt))){const key=dayKey(progress.dueAt),mark=el(summary,'div',undefined,'mj-next-date');mark.setAttribute('aria-hidden','true');el(mark,'small',Number(key.slice(5,7))+'月');el(mark,'strong',key.slice(8,10));}const nextCopy=el(summary,'div',undefined,'mj-next-copy');el(nextCopy,'strong',progress&&!progress.unplanned?progress.title:row.application?.next_action||'尚未设置下一步');if(progress?.dueAt){const time=el(nextCopy,'time',actionTime(progress.dueAt));time.dateTime=progress.dueAt;}else if(progress&&!progress.ended&&!progress.unplanned)el(nextCopy,'p','时间待定');
       const recent=el(support,'section',undefined,'mj-recent'),rh=el(recent,'header');el(rh,'h3','最近进展');btn(rh,'全部记录',()=>tools.selectTab('投递记录')).className='secondary mj-text-button';renderRecentProgress(recent,row.application);
     }else if(tab==='岗位判断')void renderManagedAnalysis(panel,row,{prepare,isCurrent:current});
     else if(tab==='简历')void renderResumes(panel,row,prepare);
@@ -222,8 +256,8 @@ export async function mountCareerManager(root,{organizer=false,initialRead}={}){
       const content=el(panel,'div',undefined,'pool-detail-section');
       const hasJobInformation=renderJobInformation(content,item)>0;
       renderJobSource(source,item,hasJobInformation);
-      if(item.source==='jobradar-local')void requestJson('/api/profile/opportunities/'+encodeURIComponent(item.id),{
-        headers:{'x-profile-key':localStorage.getItem('career-profile-local-key')}
+      if(item.source==='jobradar-local'&&profileKey===localStorage.getItem('career-profile-local-key'))void requestJson('/api/profile/opportunities/'+encodeURIComponent(item.id),{
+        headers:{'x-profile-key':profileKey}
       }).then(review=>{if(facts.isConnected&&activeKey===row.key&&managerTab==='岗位信息')renderJobFacts(facts,item,{index:review.jobRadar});},()=>{});
     }
     panel.classList.toggle('managed-tab-empty',panel.dataset.analysisState==='empty'||!!panel.querySelector(':scope>.ui-empty'));
@@ -238,15 +272,15 @@ export async function mountCareerManager(root,{organizer=false,initialRead}={}){
     panel.classList.add('journey-resource-panel');panel.replaceChildren();if(!stage||stage.jobKey!==row.key){el(panel,'p','请选择具体笔试或面试轮次。','status');return;}const loading=el(panel,'p','','status');loading.role='status';showReadPlaceholder(loading,'正在读取本轮日程…');
     try{const resource=await api('/resources?jobKey='+encodeURIComponent(row.key)+'&stageId='+encodeURIComponent(stage.id));if(!panel.isConnected||activeKey!==row.key||managerTab!=='轮次日程'||resourceContext?.id!==stage.id)return;panel.replaceChildren();
       const view=el(panel,'div',undefined,'journey-schedule-stage'),home=el(view,'div',undefined,'journey-schedule-home'),editor=el(view,'section',undefined,'journey-schedule-editor');editor.hidden=true;editor.inert=true;view.dataset.view='home';
-      let version=0,animations=[],add;const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+      let version=0,animations=[],add;
       const switchView=async(mode,focus)=>{const own=++version,old=[home,editor].find(n=>!n.hidden),target=mode==='home'?home:editor,from=old?getComputedStyle(old):null,start=from?{opacity:from.opacity,transform:from.transform}:null;for(const animation of animations)animation.cancel();animations=[];view.dataset.view=mode;home.inert=true;editor.inert=true;
         const live=()=>own===version&&panel.isConnected&&activeKey===row.key&&managerTab==='轮次日程';
-        if(!reduced.matches&&old&&old!==target){const out=old.animate([start,{opacity:0,transform:'translateY(-8px)'}],{duration:90,easing:'ease-in',fill:'forwards'});animations.push(out);await out.finished.catch(()=>{});if(!live())return;}
+        if(!reducedSurfaceMotion()&&old&&old!==target){const out=old.animate([start,{opacity:0,transform:'translateY(-8px)'}],{duration:90,easing:'ease-in',fill:'forwards'});animations.push(out);await out.finished.catch(()=>{});if(!live())return;}
         if(!live())return;home.hidden=target!==home;editor.hidden=target!==editor;target.inert=false;syncFooter();
-        if(!reduced.matches){const incoming=target.animate([old===target?start:{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:180,easing:'cubic-bezier(.2,.7,.2,1)'});animations.push(incoming);await incoming.finished.catch(()=>{});if(!live())return;}
+        if(!reducedSurfaceMotion()){const incoming=target.animate([old===target?start:{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:180,easing:'cubic-bezier(.2,.7,.2,1)'});animations.push(incoming);await incoming.finished.catch(()=>{});if(!live())return;}
         focus?.focus({preventScroll:true});};
       const edit=item=>{editor.replaceChildren();el(editor,'h3',item?'编辑'+stage.label+'安排':'新增'+stage.label+'安排');const form=scheduleForm(editor,data,work=>action(work),{item,jobKey:row.key,type:stage.type,stageId:stage.id});form.classList.add('journey-schedule-form');if(!item)form.querySelector('input').value=stage.label+'安排';form.querySelector('button[type=submit]').hidden=true;if(inlineRoute)automaticSchedule(form);
-        const cancel=btn(editor,inlineRoute?'返回安排':item?'取消编辑':'取消新增',async()=>{if(inlineRoute&&!await form.automatic.flush())return;form.automatic?.dispose();manager.markFormSaved(form);editingForm=null;editsDirty=false;syncFooter();void switchView('home',add).then(()=>{if(view.dataset.view==='home'&&form.isConnected)editor.replaceChildren();});});cancel.className='secondary journey-schedule-cancel';manager.markFormSaved(form);editingForm=form;void switchView('editor',form.querySelector('input'));};
+        const cancel=btn(editor,inlineRoute?'返回安排':item?'取消编辑':'取消新增',async()=>{if(inlineRoute&&!await form.automatic.requestClose())return;form.automatic?.dispose();manager.markFormSaved(form);editingForm=null;editsDirty=false;syncFooter();void switchView('home',add).then(()=>{if(view.dataset.view==='home'&&form.isConnected)editor.replaceChildren();});});cancel.className='secondary journey-schedule-cancel';manager.markFormSaved(form);editingForm=form;void switchView('editor',form.querySelector('input'));};
       let actions;
       if(!resource.schedules.length){const empty=emptyState(home,{title:'本轮尚无日程安排。',icon:'calendar',heading:'h3'});empty.classList.add('journey-resource-empty');actions=empty.querySelector('.ui-empty-actions');}
       else{el(home,'h3',stage.label+'日程');const list=el(home,'div',undefined,'journey-schedule-list');for(const item of resource.schedules){const card=el(list,'article',undefined,'journey-schedule-item');el(card,'h4',item.title);el(card,'p',display(item.dueAt)+(item.completed?'（已完成）':''));btn(card,'编辑安排',()=>edit(item));}actions=el(home,'div',undefined,'actions journey-resource-actions');}
@@ -258,7 +292,7 @@ export async function mountCareerManager(root,{organizer=false,initialRead}={}){
     const app=row.application;if(!app){emptyState(recordsRoot,{title:'还没有投递记录',icon:'job',primary:{label:'岗位进度',onClick:()=>{if(inlineRoute){manager?.dialog.open&&manager.close();routeView.selectKey(row.key,'概览');}else{manager.close();managerTab='概览';renderDetail();}}}});return;}
     const integrated=recordsRoot.classList.contains('mj-panel'),toolbar=integrated?el(recordsRoot,'section',undefined,'managed-record-toolbar'):recordsRoot;
     if(integrated){const heading=el(toolbar,'header');el(heading,'h3','投递与进度记录','career-panel-identity').prepend(careerPanelSymbol('/applications'));if(app.applied_at){const facts=el(heading,'p',undefined,'record-application-facts');el(facts,'span','投递于');el(facts,'time',display(app.applied_at)).dateTime=app.applied_at;if(app.application_channel)el(facts,'span',app.application_channel,'record-channel');}}
-    const controls=applicationRecordActions(toolbar,app,{autosave:inlineRoute,register:registerAutosave,onClose:()=>{if(inlineRoute)render();},guard:async()=>{if(inlineRoute)return flushAutomatic();if(journeyDrafts.get(row.key)?.isDirty()){showResultToast('先保存岗位进度，再编辑投递记录。',{status:'warning'});return false;}return true;},edit:async(operation,values,id)=>{if(inlineRoute)return autoApplication(row,operation,values,id??crypto.randomUUID());let committed=false,result;await action(async()=>{result=await appEdit({application_id:app.id,job_workspace_id:row.workspace.id,expected_revision:app.revision,expected_workspace_updated_at:row.workspace.updated_at,operation,data:values});committed=true;});if(!committed)throw Error(status.textContent||'未保存，输入仍保留。');return result;}});
+    const controls=applicationRecordActions(toolbar,app,{autosave:inlineRoute,profileKey,forgetRequest,register:registerAutosave,onClose:()=>{if(inlineRoute)render();},guard:async()=>{if(inlineRoute)return flushAutomatic();if(journeyDrafts.get(row.key)?.isDirty()){showResultToast('先保存岗位进度，再编辑投递记录。',{status:'warning'});return false;}return true;},edit:async(operation,values,id,signal)=>{if(inlineRoute)return autoApplication(row,operation,values,id??crypto.randomUUID(),signal);let committed=false,result;await action(async()=>{result=await appEdit({application_id:app.id,job_workspace_id:row.workspace.id,expected_revision:app.revision,expected_workspace_updated_at:row.workspace.updated_at,operation,data:values});committed=true;});if(!committed)throw Error(status.textContent||'未保存，输入仍保留。');return result;}});
     if(!app.applied_at&&app.events.every(event=>event.type==='start'&&!event.note)){emptyState(recordsRoot,{title:'还没有投递记录',icon:'job',primary:{label:'岗位进度',onClick:()=>{if(inlineRoute){manager?.dialog.open&&manager.close();routeView.selectKey(row.key,'概览');}else{manager.close();managerTab='概览';renderDetail();}}}});return;}
     if(!integrated&&app.applied_at)el(recordsRoot,'p','投递：'+display(app.applied_at)+(app.application_channel?'（'+app.application_channel+'）':''));
     const records=el(recordsRoot,'section',undefined,'managed-records');if(!integrated)el(records,'h3','投递与进度记录');if(app.notes){const notes=integrated?el(records,'section',undefined,'record-notes'):records;if(integrated)el(notes,'h4','申请备注');el(notes,'p',app.notes);}
@@ -277,6 +311,8 @@ export async function mountCareerManager(root,{organizer=false,initialRead}={}){
     const integrated=root.classList.contains('mj-panel'),layout=el(root,'div',undefined,'managed-resumes'),summary=el(layout,'section',undefined,'managed-resume-summary'),summaryHead=integrated?el(summary,'header',undefined,'resume-summary-heading'):summary;if(integrated)summaryHead.append(careerPanelSymbol('/resume'));const identity=el(summaryHead,'div',undefined,'resume-current-identity');el(identity,'h3',integrated?'岗位简历':'当前关联');
     const saved=data.career.resumeLinks.find(r=>r.workspaceId===w?.id),resume=data.career.resumes.find(r=>r.id===saved?.resumeId);
     const currentName=el(identity,'p','正在读取关联简历…','resume-current-name');currentName.role='status';
+    const switching=integrated&&root.hasAttribute('data-job-tab-enter');
+    if(switching)root.setAttribute('aria-busy','true');
     let entry,savedItems,active;
     try{
       entry=await readJobResumeEntry(row.key,{includeAvailable:true});
@@ -290,10 +326,13 @@ export async function mountCareerManager(root,{organizer=false,initialRead}={}){
       currentName.textContent='关联简历暂时无法读取。';
       btn(summaryHead,'重新读取',()=>{layout.remove();void renderResumes(root,row,prepare);});
       return;
+    }finally{
+      if(switching){root.removeAttribute('aria-busy');revealJobPanel(root);}
     }
     // Switching jobs (including A → B → A) replaces this particular panel.
     if(!layout.isConnected)return;
     const linkedResume=active??resume;
+    if(integrated&&!linkedResume&&!w?.variant)summary.classList.add('is-unlinked');
     currentName.textContent=linkedResume?'已关联：'+linkedResume.name:w?.variant?'已有岗位简历草稿，尚未关联版本':'尚未关联简历';
     if(resume){
       if(saved.jdHash!==w.jdHash)el(identity,'p','岗位描述已更改，请核对并重新关联简历。','notice');
@@ -324,7 +363,7 @@ export async function mountCareerManager(root,{organizer=false,initialRead}={}){
     if(choices.length){const form=el(versions,'form',undefined,'resume-link-form'),choice=select(form,integrated?'':'已有简历',choices,resume?'saved:'+resume.id:choices[0][0]),apply=submit(form,'关联此简历');choice.setAttribute('aria-label','已有简历');apply.hidden=true;
       const update=()=>{apply.disabled=!!resume&&saved.jdHash===w?.jdHash&&choice.value==='saved:'+resume.id;apply.textContent=apply.disabled?'已关联':'关联此简历';syncFooter();};choice.onchange=update;update();
       form.saveChanges=async()=>{if(apply.disabled)return true;return action(async()=>{const [kind,id]=choice.value.split(':');await api('/edit',{operation:'link_resume',jobKey:row.key,...(kind==='current'?{sourceWorkspaceId:id}:{resumeId:id}),confirmed:true});});};form.onsubmit=e=>{e.preventDefault();void form.saveChanges();};
-      if(inlineRoute){const automatic=registerAutosave(createAutosave({host:form,read:()=>choice.value,write:(value,id)=>autoWork(id,()=>{const [kind,resumeId]=value.split(':'),current=data.career.resumeLinks.find(l=>l.workspaceId===row.workspace?.id),body={operation:'link_resume',jobKey:row.key,...(kind==='current'?{sourceWorkspaceId:resumeId}:{resumeId}),expectedResumeId:current?.resumeId??null,expectedWorkspaceUpdatedAt:row.workspace?.updated_at??null,confirmed:true,mutationId:id};return{body};}),accept:()=>{const bound=data.career.resumeLinks.find(l=>l.workspaceId===row.workspace?.id),item=data.career.resumes.find(r=>r.id===bound?.resumeId);if(item){let name=identity.querySelector('.resume-current-name');if(!name)name=el(identity,'p','','resume-current-name');name.textContent='已关联：'+item.name;for(const n of identity.querySelectorAll('.hint,.notice'))n.remove();summaryHead.querySelector('[data-current-view]')?.remove();viewResume(summaryHead,item).dataset.currentView='';}manager?.markFormSaved(form);}}));form.automatic=automatic;form.onsubmit=e=>{e.preventDefault();void automatic.flush();};}
+      if(inlineRoute){const automatic=registerAutosave(createAutosave({host:form,profileKey,read:()=>choice.value,write:(value,id)=>autoWork(id,()=>{const [kind,resumeId]=value.split(':'),current=data.career.resumeLinks.find(l=>l.workspaceId===row.workspace?.id),body={operation:'link_resume',jobKey:row.key,...(kind==='current'?{sourceWorkspaceId:resumeId}:{resumeId}),expectedResumeId:current?.resumeId??null,expectedWorkspaceUpdatedAt:row.workspace?.updated_at??null,confirmed:true,mutationId:id};return{body};}),accept:()=>{const bound=data.career.resumeLinks.find(l=>l.workspaceId===row.workspace?.id),item=data.career.resumes.find(r=>r.id===bound?.resumeId);if(item){let name=identity.querySelector('.resume-current-name');if(!name)name=el(identity,'p','','resume-current-name');name.textContent='已关联：'+item.name;for(const n of identity.querySelectorAll('.hint,.notice'))n.remove();summaryHead.querySelector('[data-current-view]')?.remove();viewResume(summaryHead,item).dataset.currentView='';}manager?.markFormSaved(form);}}));form.automatic=automatic;form.onsubmit=e=>{e.preventDefault();void automatic.flush();};}
         }else el(versions,'p','还没有可关联的已保存简历。','hint');
       }
     };
@@ -377,43 +416,18 @@ export async function mountCareerManager(root,{organizer=false,initialRead}={}){
     return entry;
   }
   function viewResume(root,resume){return btn(root,'查看 / 导出此版本',event=>{const target=windowFor('简历');target.preview.open(resume,document.activeElement);});}
-  function renderItems(root,kind,row){
-    let items=data.career[kind].filter(item=>!row||related(item,row));if(kind==='todos')items=items.toSorted((a,b)=>Number(a.completed)-Number(b.completed)||(a.dueAt??'9999').localeCompare(b.dueAt??'9999'));else items=items.toSorted((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
-    if(!items.length)el(root,'p',kind==='todos'?'暂无安排':'暂无随心贴','hint');
-    for(const item of items){const card=el(root,'article',undefined,'career-item');card.dataset.itemId=item.id;
-      if(kind==='todos'){
-        const l=el(card,'label',item.title),check=document.createElement('input');check.type='checkbox';check.checked=item.completed;l.prepend(check);check.onchange=()=>action(()=>api('/edit',{...item,kind,operation:'save',expectedRevision:item.revision,completed:check.checked}),check.checked?'待办已完成':'待办已恢复');
-        el(card,'p',display(item.dueAt)+(item.completed?'（已完成）':item.dueAt&&Date.parse(item.dueAt)<Date.now()?'（已到期）':''));if(item.note)el(card,'p',item.note);
-      }else{el(card,'p',item.text,'career-note-text');btn(card,'在本页展开',()=>action(()=>api('/edit',{kind:'notes',operation:'appearance',id:item.id,expectedRevision:item.revision,appearance:{scope:'global',owner:{page:location.pathname},expanded:true}}),'随心贴已展开'));}
-      const association=itemJob(data,item);if(!row&&item.jobTitle)link(card,item.jobTitle,association?'/my-jobs?'+(association.opportunity?'opportunity='+encodeURIComponent(association.opportunity.id):'job='+encodeURIComponent(association.workspace.id)):'/my-jobs');
-      const edit=disclosure(card,'编辑');itemForm(edit,kind,row,item);
-      btn(edit,'删除',async()=>{if(await confirmAction('删除这条'+(kind==='notes'?'随心贴':'安排')+'？',{copyId:"P018",copyValues:{对象:kind==='notes'?'随心贴':'安排'}}))action(()=>api('/edit',{kind,operation:'delete',id:item.id,expectedRevision:item.revision}),kind==='notes'?'随心贴已删除':'安排已删除');});
-    }
-  }
-  function itemForm(root,kind,row,item){
-    const wrap=item?root:disclosure(root,kind==='notes'?'添加随心贴':'添加日程或待办'),form=el(wrap,'form');form.dataset.careerForm=kind;
-    const title=field(form,kind==='notes'?'随心贴内容':'安排标题',kind==='notes'?'textarea':'text',item?.text??item?.title??'',true);title.maxLength=kind==='notes'?10000:200;
-    const association=itemJob(data,item??{})??row;
-    const historical=!!item&&!association&&!!(item.jobOpportunityId||item.workspaceId);
-    const job=select(form,'关联岗位（可选）',[...jobChoices(data.jobs),...(historical?[['__historical__',item.jobTitle+'（岗位已移除）']]:[])],association?.key??(historical?'__historical__':''));
-    let when,note;if(kind==='todos'){when=field(form,'日期与时间（可选）','datetime-local',local(item?.dueAt));note=field(form,'备注（可选）','textarea',item?.note??'');note.maxLength=2000;}
-    submit(form,'保存'+(kind==='notes'?'随心贴':'安排'));
-    form.onsubmit=e=>{e.preventDefault();action(()=>api('/edit',{kind,operation:'save',id:item?.id,expectedRevision:item?.revision,
-      ...(job.value==='__historical__'?{}:{jobKey:job.value||null}),...(kind==='notes'?{text:title.value,appearance:{...item?.appearance,scope:'global',...(!item?{owner:{page:location.pathname,...(row&&manager?{dialog:manager.dialog.dataset.noteContext,objectId:row.key}:{})}}:{})}}:{title:title.value,dueAt:when.value?new Date(when.value).toISOString():null,note:note.value,completed:item?.completed??false})}));};
-  }
   function openNextSchedule(row){
     const panel=document.createElement('section'),feedback=el(panel,'p','','status');feedback.role='status';let saving=false,automatic;
     const drawer=createDrawer('下一步安排',()=>{automatic?.dispose();if(inlineRoute)render();},feedback,{unsavedCopyId:"P108",centered:true,saveOnClose:false,preserveScroll:true,canClose:()=>!saving,
       footerClose:!inlineRoute,
-      // Only this drawer owns these edits. Failed saves use the drawer's
-      // normal continue-editing / explicit discard choice.
+      // The autosave controller owns both the pending request and the exit choice.
       beforeClose:inlineRoute?async()=>{
-        saving=true;try{await automatic.flush();return true;}finally{saving=false;}
+        saving=true;try{return await automatic.requestClose();}finally{saving=false;}
       }:undefined,
       isDirty:inlineRoute?()=>automatic?.dirty()??false:undefined,
       onDiscard:()=>automatic?.discard()});
     const existing=primaryJobAction(data,row)?.item,form=scheduleForm(panel,data,work=>action(async()=>{saving=true;save.disabled=true;try{await work();drawer.close();}finally{saving=false;save.disabled=false;}}),{item:existing&&!existing.unplanned?existing:null,jobKey:row.key});form.querySelector('button[type=submit]').hidden=true;
-    const save=btn(drawer.footer,'保存安排',()=>form.requestSubmit());save.className='primary';if(inlineRoute){save.remove();automatic=automaticSchedule(form);}drawer.open(panel);drawer.dialog.addEventListener('close',()=>{automatic?.dispose();removeSurface(drawer.dialog);},{once:true});
+    const save=btn(drawer.footer,'保存安排',()=>form.requestSubmit());save.className='primary';if(inlineRoute){save.remove();automatic=automaticSchedule(form,'next:'+row.key);}drawer.open(panel);drawer.dialog.addEventListener('close',()=>{automatic?.dispose();removeSurface(drawer.dialog);},{once:true});
   }
   function renderOrganizer(root){
     calendarState=renderCalendar(root,data,action,calendarState,{workspace:true});

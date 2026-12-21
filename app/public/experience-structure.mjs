@@ -59,7 +59,7 @@ export function experienceStructure(profile,experience,{proposedDetails={},allow
    const courses=line.match(/^(?:主修课程|相关课程|主要课程)\s+(?![:：])(.+)$/);if(courses)add('courses',courses[1],source,line);
    const dated=experiencePeriod(line);
    let header=line;
-   if(dated&&(dated.label||!dated.rest||/^[^，。；！？]{1,60}(?:大学|学院|学校|公司|集团|中心|工作室|实验室|协会|社团|学生会)/.test(dated.rest))){
+   if(dated&&(dated.label||!dated.rest||(experience.kind==='project'&&roleFromExperienceHeader(dated.rest,experience.title))||/^[^，。；！？]{1,60}(?:大学|学院|学校|公司|集团|中心|工作室|实验室|协会|社团|学生会)/.test(dated.rest))){
     add('start',dated.start,source,line);if(!dated.expectedEnd)add('end',dated.end,source,line);header=dated.rest;
    }
    if(experience.kind!=='education'){const role=roleFromExperienceHeader(header,experience.title);if(role)add('role',role,source,line);}

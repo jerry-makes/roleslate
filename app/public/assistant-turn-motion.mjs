@@ -28,6 +28,11 @@ export function sendFlight(row,origin,feed){
  return cancel;
 }
 export function pendingText(body,stage='正在处理'){
+ const existing=body.querySelector('.agent-pending-stage');
+ if(existing){
+  if(stage!==existing.textContent){existing.textContent=stage;body.setAttribute('aria-label',stage);revealAgentContent([existing],{duration:180});}
+  return;
+ }
  body.setAttribute('role','status');body.setAttribute('aria-label',stage);
  const text=document.createElement('span');text.setAttribute('aria-hidden','true');text.className='agent-pending-stage';text.textContent=stage;body.append(text);
  const dots=document.createElement('span');dots.className='agent-pending-dots';dots.setAttribute('aria-hidden','true');body.append(dots);

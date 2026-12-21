@@ -19,7 +19,11 @@ export async function preparePracticeSnapshot(directory,{store,key,mailVault,mod
       const check=id=>{if(id!==key)throw Error('invalid_practice_key')};
       return {
         use(id,run){check(id);return run(db)},
-        readBase(id){check(id);return structuredClone(state)},
+        // This in-memory draft has no side tables. Apply the same selectors as hybrid storage.
+        readBase(id,_include,select){
+          check(id);
+          return structuredClone(select?select(state):state);
+        },
         read(id){check(id);return validate({...structuredClone(state),...db.snapshot()})},
         commitBase(id,value){check(id);return publish(validate(value))},
         updateBaseField(id,field,edit){check(id);publish(validate({...state,[field]:edit(structuredClone(state[field]??[]))}))},

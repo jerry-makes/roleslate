@@ -1,65 +1,32 @@
+import {connectionGuide,providerGuides} from './ai-provider-guide.mjs';
+import {modelPool,sameName,modelLabel,modelTitle} from './ai-model-pool.mjs';
 import {pageState} from './session-navigation.mjs';
 import {updateTourInventory} from './product-tour-examples.mjs';
 import {tutorialPreview} from './product-tour-topics.mjs';
+import {holdPanel,panelPlaceholder,revealPanelContent} from './panel-motion.mjs';
 import {showReadPlaceholder,beginRegionRead} from './read-state.mjs';
-import {removeSurface} from './surface-motion.mjs';
-import {showResultToast} from './ui-surfaces.mjs';
+import {removeSurface,reducedSurfaceMotion} from './surface-motion.mjs';
+import {appendElement as node,showResultToast,protectNavigation} from './ui-surfaces.mjs';
 import {pagerAtListEnd,closeIcon,confirmAction,emptyState} from './ui-surfaces.mjs';
-import {MODEL_CATALOG,modelSupport,effortLabel,effectiveEffort,allowedModelChoice,workbenchModel,catalogChoices,balanceRoute,billingConsole} from './ai-model-options.mjs';
+import {QIANWEN_PLAN,modelSupport,effortLabel,effectiveEffort,allowedModelChoice,workbenchModel,pickerSuggestions,balanceRoute,billingConsole} from './ai-model-options.mjs';
 const endpoint='/api/profile/ai-models';
-// Official documentation and console links checked 2026-11-13; no live inference.
-const providerGuides={
- deepseek:{name:'DeepSeek',baseUrl:'https://api.deepseek.com',console:'https://platform.deepseek.com/api_keys',docs:'https://api-docs.deepseek.com/',key:'登录 DeepSeek 开放平台，在 API keys 页面创建并复制密钥。',model:'选择账号可用的 DeepSeek 型号。网页聊天会员与 API 余额分开计算。',trouble:'认证失败时检查密钥是否完整。余额不足请到 DeepSeek 开放平台核对。'},
- openai:{name:'OpenAI',baseUrl:'https://api.openai.com/v1',console:'https://platform.openai.com/settings/organization/api-keys',docs:'https://developers.openai.com/api/reference/overview',key:'登录 API Platform，选择对应项目，在 API keys 中创建密钥。',model:'选择当前项目可访问的模型。API 权限与额度以项目为准。',trouble:'权限错误时核对项目、模型权限和 API 计费账户。协议可在高级设置切换。'},
- qwen:{name:'阿里云百炼（千问）',baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1',console:'https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key',docs:'https://help.aliyun.com/zh/model-studio/get-api-key/',key:'在百炼控制台选择地域和业务空间，再创建 API Key。此处默认北京地域。',model:'选择当前地域可用的模型。其他地域需在高级设置修改地址，密钥不能跨地域混用。',trouble:'认证失败先核对地域、业务空间和模型权限。不要混用 Coding Plan 专用密钥。'},
- zhipu:{name:'智谱（BigModel）',baseUrl:'https://open.bigmodel.cn/api/paas/v4',console:'https://bigmodel.cn/usercenter/proj-mgmt/apikeys',docs:'https://docs.bigmodel.cn/cn/guide/develop/openai/introduction',key:'登录 BigModel 开放平台，在 API Keys 管理页创建并复制密钥。',model:'选择账号可用的模型。使用其 OpenAI 兼容接口，不填写聊天网页地址。',trouble:'检查模型权限和密钥，再按需测试对应能力。'},
- gemini:{name:'Google Gemini',baseUrl:'https://generativelanguage.googleapis.com/v1beta/openai',console:'https://aistudio.google.com/apikey',docs:'https://ai.google.dev/gemini-api/docs/openai',key:'在 Google AI Studio 创建 Gemini API Key，确认项目和 API 可用地域。',model:'使用 Gemini 的 OpenAI 兼容接口。AI Studio Key 与 Vertex AI 凭据不同，不能混用。',trouble:'检查项目权限、地域和配额。网页订阅不代表 API 授权。'},
- kimi:{name:'月之暗面（Kimi）',baseUrl:'https://api.moonshot.cn/v1',console:'https://platform.moonshot.cn/console/api-keys',docs:'https://platform.moonshot.cn/docs/guide/use-reasoning-effort',key:'在 Kimi 开放平台创建 API Key。此处预设中国站 API。',model:'选择 Kimi K3 系列型号。国际站需在地址与协议中改用 api.moonshot.ai/v1，并使用对应站点密钥。',trouble:'核对站点、模型权限及 API 余额。Kimi Code 专用凭据不能作为开放平台密钥使用。'},
- minimax:{name:'MiniMax',baseUrl:'https://api.minimax.cn/v1',console:'https://platform.minimax.cn/user-center/basic-information/interface-key',docs:'https://platform.minimax.cn/docs/api-reference/text-openai-api',key:'在 MiniMax 开放平台创建 API Key。此处预设中国站 API。',model:'通过 OpenAI 兼容接口选择 M3 系列。国际站需改用 api.minimax.io/v1 及对应站点密钥。',trouble:'核对账户、站点和模型权限。订阅专用密钥与普通 API 计费凭据可能不同。'},
- custom:{name:'自定义兼容接口',baseUrl:'',key:'从所选服务商取得 API 密钥，核对服务主体与数据接收地址。',model:'按服务商文档填写完整 Base URL、模型 ID 和支持的接口协议。',trouble:'404 先检查地址和协议。认证失败检查密钥。该地址将接收授权范围内的数据。'}
-};
 
-const node=(p,t,s,c)=>{const n=document.createElement(t);if(s!==undefined)n.textContent=s;if(c)n.className=c;p.append(n);return n;};
 const button=(p,s,fn,c='secondary')=>{const n=node(p,'button',s,c);n.type='button';n.onclick=fn;return n;};
-const sameName=(a,b)=>!!a&&!!b&&a.toLowerCase().replace(/[\s._-]+/g,'')===b.toLowerCase().replace(/[\s._-]+/g,'');
-const presetModel=m=>MODEL_CATALOG[m.provider]?.find(p=>p.id===m.modelId);
-const modelTitle=m=>{const preset=presetModel(m);return preset&&(!m.name||sameName(m.name,preset.name)||sameName(m.name,m.modelId))?preset.name:m.name||m.modelId;};
-const modelLabel=m=>{const title=modelTitle(m);return !presetModel(m)&&m.modelId&&title!==m.modelId?title+'（'+m.modelId+'）':title;};
 const testLabels={chat:'文本响应',structured:'结构化输出',tools:'工具调用'};
-export const aiError=e=>({ai_test_only_local:'此测试档案只使用本地模拟模型，不连接外部服务。',ai_model_incompatible:'此模型不支持工作台的文本生成，请选择其他型号。',ai_preview_expired:'目录已过期，请刷新模型后保存。',ai_model_wrong_connection:'此模型不属于所选连接，请核对型号。',ai_provider_key_required:'更换服务商需填写对应 API Key；原密钥不会跨服务商沿用。',ai_effort_unsupported:'此型号、地址或协议不支持所选推理设置，请在当前模型下选择可用项。',ai_tools_unsupported:'该模型或接口不支持工具调用，请改用支持工具的模型。',ai_tools_protocol_required:'此型号调用工具需要 Responses 协议。',ai_feature_assignment_removed:'所有功能共用当前模型，请在服务连接中选择。',ai_connection_in_use:'此连接仍被模型使用，请重新打开服务商后删除。',ai_connection_required:'请选择有效服务商。',ai_key_required:'系统密钥不可用，请重新保存 API Key。',ai_configuration_changed:'模型或计划已改变，请重新确认授权。',ai_automation_authorization_required:'请在任务列表单独授权此任务。',ai_encryption_unavailable:'当前系统无法安全保存密钥，请在桌面应用中配置。',ai_invalid_url:'请输入无账号、查询参数的 HTTPS Base URL。',ai_model_required:'请在当前模型中选择可用的型号。',ai_strength_required:'请在当前模型中选择可用的强度并保存。',ai_authorization_required:'尚未授权本次应用使用。',ai_auth_failed:'认证失败，请检查 API Key。',ai_balance_insufficient:'提供商账户余额不足。',ai_rate_limited:'请求受限，请稍后重试。',ai_network_failed:'连接失败，请检查网络和 Base URL。',ai_capability_required:'该模型尚未通过所需能力测试。',ai_revision_conflict:'配置已在其他窗口更新，请刷新后重试。',ai_busy:'已有请求正在处理，请稍后重试。',ai_cancelled:'请求已停止。',ai_invalid_settings:'请填写完整配置。',ai_capability_failed:'未完成能力验证，请查看测试结果。',ai_invalid_response:'服务商返回的结果不符合本次测试要求。',ai_provider_failed:'服务商未接受请求，请查看测试结果或稍后重试。',ai_balance_auth_failed:'余额认证失败，请在服务连接检查 API Key。',ai_balance_forbidden:'余额访问被服务商拒绝，请核对账号权限或访问限制。',ai_balance_payment_required:'服务商报告账户计费受限，请到官方控制台核对。',ai_balance_endpoint_unavailable:'官方余额接口当前不可用，请稍后重试或到控制台查看。',ai_balance_request_invalid:'工作台未能构造余额请求，请打开官方账单查看。',ai_balance_timeout:'余额查询超时，请稍后重试。',ai_balance_network_failed:'无法连接余额服务，请检查网络后重试。',ai_balance_service_unavailable:'服务商余额服务暂时异常，请稍后重试。',ai_balance_invalid_response:'服务商未返回有效的余额数据，请稍后重试。',ai_balance_unavailable:'无法获取官方余额，请稍后重试。'})[e.message]??'操作未完成，请稍后重试。';
-const featureMaterials={
- test:'合成测试提示词',
- sourceSearch:'本次搜索的关键词',
- matching:'候选岗位、匹配条件和用于匹配的经历资料',
- exploration:'求职方向、补充背景和用于探索的经历资料',
- resume:'本次简历、目标岗位和相关经历',
- analysis:'本次职位描述和用于岗位判断的材料',
- assistant:'当前对话和本次任务使用的资料',
-};
-export async function authorizeAI(api,feature,id,signal,{description,materials,materialsScope,target,onDescription,confirmLabel='授权并继续',cancelLabel='暂不授权',opener,extraMessage}={}){
-  const info=(!target&&description)||await api(endpoint,{action:'describe',feature,id,materialsScope,...(target?{target}:{})});
-  onDescription?.(info);
-  if(info.remembered||(!target&&info.authorized))return true;
-  await aiStyles();
+export const aiError=e=>({ai_qianwen_binding:'千问 API、Token Plan 和百炼需分别添加连接。',ai_qianwen_endpoint:'请使用千问 API 的按量或 Token Plan 专属地址和对应密钥。',ai_test_only_local:'此测试档案只使用本地模拟模型，不连接外部服务。',ai_model_incompatible:'此模型不支持工作台的文本生成，请选择其他型号。',ai_preview_expired:'目录已过期，请刷新模型后保存。',ai_model_wrong_connection:'此模型不属于所选连接，请核对型号。',ai_provider_key_required:'更换服务商需填写对应 API Key；原密钥不会跨服务商沿用。',ai_effort_unsupported:'此型号、地址或协议不支持所选推理设置，请在当前模型下选择可用项。',ai_tools_unsupported:'该模型或接口不支持工具调用，请改用支持工具的模型。',ai_tools_protocol_required:'此型号调用工具需要 Responses 协议。',ai_feature_assignment_removed:'所有功能共用当前模型，请在服务连接中选择。',ai_connection_in_use:'此连接仍被模型使用，请重新打开服务商后删除。',ai_connection_required:'请选择有效服务商。',ai_key_required:'系统密钥不可用，请重新保存 API Key。',ai_configuration_changed:'模型或计划已改变，请核对后重试。',ai_automation_not_ready:'请前往 AI 配置检查当前模型。',ai_encryption_unavailable:'当前系统无法安全保存密钥，请在桌面应用中配置。',ai_invalid_url:'请输入无账号、查询参数的 HTTPS Base URL。',ai_model_required:'请在当前模型中选择可用的型号。',ai_strength_required:'请在当前模型中选择可用的强度并保存。',ai_test_confirmation_required:'请确认后开始能力测试。',ai_auth_failed:'认证失败，请检查 API Key。',ai_balance_insufficient:'提供商账户余额不足。',ai_rate_limited:'请求受限，请稍后重试。',ai_network_failed:'连接失败，请检查网络和 Base URL。',ai_capability_required:'该模型尚未通过所需能力测试。',ai_revision_conflict:'配置已在其他窗口更新，请刷新后重试。',ai_busy:'已有请求正在处理，请稍后重试。',ai_cancelled:'请求已停止。',ai_invalid_settings:'请填写完整配置。',ai_capability_failed:'未完成能力验证，请查看测试结果。',ai_invalid_response:'服务商返回的结果不符合本次测试要求。',ai_provider_failed:'服务商未接受请求，请查看测试结果或稍后重试。',ai_balance_auth_failed:'余额认证失败，请在服务连接检查 API Key。',ai_balance_forbidden:'余额访问被服务商拒绝，请核对账号权限或访问限制。',ai_balance_payment_required:'服务商报告账户计费受限，请到官方控制台核对。',ai_balance_endpoint_unavailable:'官方余额接口当前不可用，请稍后重试或到控制台查看。',ai_balance_request_invalid:'工作台未能构造余额请求，请打开官方账单查看。',ai_balance_timeout:'余额查询超时，请稍后重试。',ai_balance_network_failed:'无法连接余额服务，请检查网络后重试。',ai_balance_service_unavailable:'服务商余额服务暂时异常，请稍后重试。',ai_balance_invalid_response:'服务商未返回有效的余额数据，请稍后重试。',ai_balance_unavailable:'无法获取官方余额，请稍后重试。'})[e.message]??'操作未完成，请稍后重试。';
+// The requested action starts the operation. Validate the exact recipient
+// again when dispatching, including preloaded previews and cancel/replace.
+export async function bindAIRequest(api,feature,id,signal,{description,materialsScope}={}){
   signal?.throwIfAborted();
-  const model=info.model,guide=providerGuides[model.provider];
-  const authorizationModel=model.name===model.modelId?model.name:model.name+'（'+model.modelId+'）';
-  let recipient=model.localSimulation?'本机模拟（不联网）':guide?.name??model.provider;
-  const host=new URL(model.baseUrl).host;
-  if(!model.localSimulation&&(!guide?.baseUrl || host!==new URL(guide.baseUrl).host))recipient+='（'+host+'）';
-  const context=[['模型',authorizationModel],['推理强度',effortLabel(model.reasoningEffort??'default')],['服务商',recipient],
-   ['本次发送',materials??featureMaterials[feature]]];
-  if(info.scope==='career'&&!info.authorized)context.push(['授权范围','当前模型的求职功能共用授权，按你使用的功能读取资料。求职助手可使用你主动查询的招聘邮件。']);
-  const message=context.map(([label,value])=>label+'：'+value).join('\n');
-  const option=document.createElement('label'),checkbox=document.createElement('input');
-  option.className='ai-consent-remember';checkbox.type='checkbox';option.append(checkbox,'不再显示此窗口');
-  const approval=confirmAction(extraMessage?message+'\n'+extraMessage:message,{signal,opener,option,title:'允许 AI 使用哪些资料？',cancelLabel,confirmLabel,danger:false});
-  const consent=document.querySelector('#ui-confirm-dialog[open]');
-  if(consent?.querySelector('h2')?.textContent==='允许 AI 使用哪些资料？')consent.classList.add('ai-config-consent');
-  if(!await approval)return false;
+  const info=description??await api(endpoint,{action:'describe',feature,id,materialsScope});
   signal?.throwIfAborted();
-  if(info.authorized&&!checkbox.checked)return true;
-  await api(endpoint,{action:'authorize',feature,id:info.model.id,configurationSignature:info.configurationSignature,confirmed:true,materialsScope,...(info.consentGeneration!==undefined?{consentGeneration:info.consentGeneration}:{}),...(checkbox.checked?{remember:true,...(target?{target}:{})}:{})});return true;
+  if(!info.model.localSimulation){
+    const latest=await api(endpoint,{action:'describe',feature,id:info.model.id,materialsScope});
+    signal?.throwIfAborted();
+    if(latest.model.id!==info.model.id||latest.configurationSignature!==info.configurationSignature||
+       latest.consentGeneration!==info.consentGeneration)throw Error('ai_configuration_changed');
+  }
+  return info.configurationSignature;
 }
 export async function renderAIModels(root,api,{currentModelId,onModelChoice=null}={}){
  let renderingPreviewRead=false;
@@ -80,16 +47,53 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
  }
  tabs.onkeydown=e=>{const keys=['ArrowLeft','ArrowRight','Home','End'];if(!keys.includes(e.key))return;e.preventDefault();const list=[...tabs.children],index=list.indexOf(document.activeElement),next=e.key==='Home'?0:e.key==='End'?list.length-1:(index+(e.key==='ArrowRight'?1:-1)+list.length)%list.length;list[next].click();list[next].focus();};
  const providerName=c=>providerGuides[c.provider]?.name??c.provider;
- const connectionName=c=>sameName(c.name,c.provider)||sameName(c.name,providerName(c))?providerName(c):c.name;
+ const connectionName=c=>{
+  const generated=sameName(c.name,c.provider)||sameName(c.name,providerName(c))||c.provider==='qwen'&&c.name==='阿里云百炼（千问）';
+  if(!generated)return c.name;
+  return c.provider==='qianwen'&&c.baseUrl===QIANWEN_PLAN?'千问 Token Plan':providerName(c);
+ };
  const getModel=id=>data.models.find(m=>m.id===id);
  const featureLabel=id=>data.features[id]??({test:'能力测试',sourceSearch:'AI 搜索来源'})[id]??id;
  const number=value=>Number.isSafeInteger(value)?value.toLocaleString():'未知';
  function report(error,parent=feedback,retry,retryLabel='重试'){const message=error.message==='ai_catalog_key_rebind'?'接收域名已变更，请填写新地址对应的 API Key。':aiError(error);if(parent===feedback||parent.classList.contains('ai-config-form-error')){parent.replaceChildren();parent.hidden=true;actionErrorNotice?.dismiss?.();const notice=showResultToast(message,{error:true,persistent:true,retry,retryLabel,code:error.message});actionErrorNotice=notice;parent.closest('dialog')?.addEventListener('close',()=>notice?.dismiss?.(),{once:true});return;}parent.replaceChildren();parent.hidden=false;node(parent,'span',message);if(retry)button(parent,'重试',()=>void retry(),'secondary small');}
  function clearReport(){actionErrorNotice?.dismiss?.();actionErrorNotice=null;feedback.replaceChildren();feedback.hidden=true;}
   async function send(input,options){const result=await api(endpoint,input,options);if(['saveConnection','deleteConnection','save','delete'].includes(input.action))balanceState.delete(input.id);document.dispatchEvent(new Event('ai-configuration-changed'));return result;}
- async function change(fn,message){if(mutation)return;mutation=true;clearReport();const locked=[...root.querySelectorAll('[data-write]')].map(n=>[n,n.disabled]);for(const[n]of locked)n.disabled=true;try{if(await fn()===false)return;draw();if(message)showResultToast(message);}catch(error){report(error,feedback,()=>change(fn,message));}finally{mutation=false;for(const[n,disabled]of locked)if(n.isConnected)n.disabled=disabled;}}
+ async function change(fn,message,redraw=true){if(mutation)return;mutation=true;clearReport();const locked=[...root.querySelectorAll('[data-write]')].map(n=>[n,n.disabled]);for(const[n]of locked)n.disabled=true;try{if(await fn()===false)return;if(redraw)draw();if(message)showResultToast(message);}catch(error){report(error,feedback,()=>change(fn,message,redraw));}finally{mutation=false;for(const[n,disabled]of locked)if(n.isConnected)n.disabled=disabled;}}
  function writeButton(parent,label,fn,css='secondary'){const b=button(parent,label,fn,css);b.dataset.write='';return b;}
- function show(id){activeTab=id;for(const[key,p]of panels){p.hidden=key!==id;const b=tabs.querySelector('[data-tab='+key+']');b.setAttribute('aria-selected',String(key===id));b.tabIndex=key===id?0:-1;}if(id==='usage')void usage();else{usageTicket++;panels.get('usage').removeAttribute('aria-busy');}}
+ function reveal(target,reverse=false){
+  if(reducedSurfaceMotion())return;
+  target.animate([{opacity:.52,transform:'translateX('+(reverse?-4:4)+'px)'},{opacity:1,transform:'translateX(0)'}],{duration:170,easing:'ease-out'});
+ }
+ let waitingUsage;
+ function show(id){
+  waitingUsage?.();waitingUsage=null;
+  const before=tabs.querySelector('[aria-selected=true]')?.dataset.tab;
+  activeTab=id;
+  const display=()=>{
+   for(const[key,p]of panels){
+    p.hidden=key!==id;
+    const b=tabs.querySelector('[data-tab='+key+']');
+    b.setAttribute('aria-selected',String(key===id));b.tabIndex=key===id?0:-1;
+   }
+  };
+  const target=panels.get(id);
+  if(id==='usage'&&before!==id){
+   const finish=holdPanel(panels.get(before),tabs.querySelector('[data-tab=usage]'),()=>{
+    display();
+    panelPlaceholder(target,'正在读取用量');
+   });
+   waitingUsage=finish;
+   void usage({entering:true}).finally(()=>{
+    if(waitingUsage!==finish)return;
+    finish();waitingUsage=null;display();revealPanelContent(target);
+   });
+   return;
+  }
+  display();
+  if(before!==id){const ids=[...panels.keys()];reveal(target,ids.indexOf(before)>ids.indexOf(id));}
+  if(id==='usage')void usage();
+  else{usageTicket++;panels.get('usage').removeAttribute('aria-busy');}
+ }
  async function refresh(){const previewAtRead=tutorialPreview;updateTourInventory('ai',undefined);const finishRead=beginRegionRead(root,{label:'正在读取配置',retain:!!data});try{data=await api(endpoint);tabs.inert=false;readState.hidden=true;heading.hidden=body.hidden=false;clearReport();renderingPreviewRead=previewAtRead;try{draw();}finally{renderingPreviewRead=false;}}catch(error){heading.hidden=body.hidden=true;readState.hidden=false;readState.replaceChildren();emptyState(readState,{title:'配置暂时无法读取',description:'已有配置未被修改。',icon:'settings',primary:{label:'重新读取',onClick:()=>void refresh()}});}finally{finishRead();}}
  const catalogErrors={missing_key:'无法读取连接密钥',authentication:'密钥未通过服务商验证',permission:'此账号或项目没有目录权限',
   rate_limit:'服务商限制刷新频率',unavailable:'服务商目录暂时不可用',network:'网络未能连接服务商',timeout:'读取服务商目录超时',
@@ -110,46 +114,7 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
   },{once:true});
   return {d,fields,open:()=>d.showModal()};
  }
- function guideLinks(parent,guide,tutorial=false){
-  const links=node(parent,'div',undefined,'ai-config-actions');
-  for(const [label,url]of [[tutorial?'打开 API 控制台':'API 控制台',guide.console],[tutorial?'查看官方文档':'官方文档',guide.docs]]){
-   if(!url)continue;
-   const a=node(links,'a',label,'workbench-text-link');
-   a.href=url;a.target='_blank';a.rel='noopener noreferrer';
-  }
-  if(!links.childElementCount)links.remove();
- }
- function providerHelp(parent,provider,editing){
-  const guide=providerGuides[provider]??providerGuides.custom;
-  parent.replaceChildren();node(parent,'summary','配置说明');
-  guideLinks(parent,guide);
-  for(const text of [guide.key,guide.model,guide.trouble,
-   '请只在 API Key 框填写密钥。密钥在本机加密保存，编辑时留空可沿用原密钥。',
-   editing?'此处只更新这条连接。要使用其他账号，请点「添加连接」。保存不运行能力测试。':'不选模型时只保存连接。选好模型后保存会立即启用。保存不运行能力测试。'])node(parent,'p',text);
- }
- function showGuide(provider='deepseek'){
-  const {fields,open}=surface('AI 配置教程');
-  const options=Object.entries(providerGuides).map(([id,g])=>[id,g.name]);
-  const service=select(fields,'服务商','tutorialProvider',options,providerGuides[provider]?provider:'custom');
-  const steps=node(fields,'div',undefined,'ai-config-tutorial');
-  function paint(){
-   const guide=providerGuides[service.value];
-   steps.replaceChildren();
-   function step(title,...lines){
-    const section=node(steps,'section',undefined,'ai-config-tutorial-step');
-    node(section,'h3',title);
-    for(const text of lines)node(section,'p',text);
-    return section;
-   }
-   const first=step('1. 获取 '+guide.name+' 的 API Key',guide.key);
-   guideLinks(first,guide,true);
-   node(first,'p','密钥只填在本机的 API Key 框内，请勿发送到聊天或截图中。');
-   step('2. 添加连接','在「服务连接」点「添加连接」，选择服务商并粘贴密钥。可直接保存连接，不会切换当前模型。','如需自定义接口地址或接入协议，展开「高级设置」。已有连接可点「编辑连接」更新密钥。');
-   step('3. 选择模型并保存','选中左侧连接，在「当前模型」选择型号和可用强度后点「保存」。添加连接时也可以选好模型，一次保存并启用。',guide.model);
-   step('4. 按需排查',guide.trouble,'已保存连接后，选好模型和强度就能点「测试能力」，无需先启用。测试只发送固定内容，可能计入服务商用量。发送个人资料须另行授权，自动化计划需逐项授权。');
-  }
-  service.onchange=paint;paint();open();
- }
+ const {providerHelp,showGuide}=connectionGuide({node,surface,select});
  function effortOptions(control,model,preferred='default'){
   const support=model?.modelId?modelSupport(model):{efforts:['default']};
   const next=model?effectiveEffort(model,preferred):'default';
@@ -175,14 +140,27 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
   const form=node(p,'form',undefined,'ai-setup ai-config-connections');
   form.autocomplete='off';
   const currentPanel=node(form,'section',undefined,'ai-config-panel ai-config-current');
-  const top=node(currentPanel,'div',undefined,'ai-config-current-top');
+  const currentFields=node(currentPanel,'div',undefined,'ai-config-current-fields');
+  const mainGroup=node(currentFields,'div',undefined,'ai-config-model-group');
+  const top=node(mainGroup,'div',undefined,'ai-config-current-top');
   const heading=node(top,'header',undefined,'ai-config-current-heading');
   node(heading,'h2','当前模型');
+  const capability=node(heading,'span','','capability-result');
+  capability.setAttribute('role','status');
+  function showCapability(record,local=false){
+   const passed=record?.capabilities??[];
+   const verified=Object.keys(testLabels).every(key=>passed.includes(key));
+   const label=record?.status==='unavailable'?'连接不可用':
+    record?.error==='ai_cancelled'?'测试已停止':record?.error||record?.failedCapability?'能力测试未通过':
+    verified?'能力已验证':passed.length?'部分能力已验证':'能力未测试';
+   capability.textContent=(local?'本机模拟 · ':'')+label;
+  }
   const all=[...(data.connections??[]),...data.models.filter(m=>!m.connectionId).map(m=>({...m,id:'legacy:'+m.id,legacy:m}))];
   const current=getModel(onModelChoice?currentModelId??data.defaultId:data.defaultId);
   const owns=(c,m)=>c.legacy?m.id===c.legacy.id:m.connectionId===c.id;
+  const unavailable=owner=>owner.keyUnavailable||data.models.some(m=>owns(owner,m)&&m.connection?.status==='unavailable');
   const active=all.find(c=>current&&owns(c,current));
-  const editing=all.find(c=>c.id===editingId)??active??all[0];
+  let editing=all.find(c=>c.id===editingId)??active??all[0];
   const canManage=!data.localModelOnly&&!onModelChoice&&!!data.encryptionAvailable;
   const uniqueName=c=>{
    const peers=all.filter(other=>connectionName(other)===connectionName(c));
@@ -193,7 +171,10 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
    const mark=node(parent,'span',id.slice(0,1).toUpperCase(),'ai-config-provider-mark');
    mark.setAttribute('aria-hidden','true');
   }
-  if(!onModelChoice)button(top,'配置教程',()=>showGuide(editing?.provider),'secondary small');
+  const searchGroup=editing&&!onModelChoice?node(currentPanel,'div',undefined,'ai-config-model-group ai-config-search-group'):null;
+  const searchHead=searchGroup&&node(searchGroup,'div',undefined,'ai-config-current-top');
+  if(searchHead)node(searchHead,'h2','搜索模型');
+  if(!onModelChoice)button(searchHead||top,'配置教程',()=>showGuide(editing?.provider),'secondary small');
   const list=node(form,'section',undefined,editing?'ai-config-panel ai-config-service-list':'ai-config-service-empty');
   const actions=editing?node(list,'header',undefined,'ai-config-section-head'):
    emptyState(list,{title:'还没有服务连接',icon:'connection'}).querySelector('.ui-empty-actions');
@@ -208,8 +189,11 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
   for(const c of all){
    const b=button(rows,'',()=>{
     if(mutation||editing===c)return;
-    drawConnections(c.id);
-    p.querySelector('.ai-service-row[aria-pressed=true]')?.focus({preventScroll:true});
+    const reverse=all.indexOf(editing)>all.indexOf(c);
+    serviceButtons.get(editing.id).setAttribute('aria-pressed','false');
+    editing=c;b.setAttribute('aria-pressed','true');
+    paintDetail(c);reveal(detail,reverse);
+    b.focus({preventScroll:true});
    },'ai-config-connection ai-service-row');
    serviceButtons.set(c.id,b);
    serviceMark(b,c.provider);
@@ -218,65 +202,124 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
    b.dataset.connectionId=c.id;
    b.setAttribute('aria-pressed',String(editing===c));
    const count=data.models.filter(m=>owns(c,m)).length;
-   const label=c.localSimulation?'本机模拟 · 无需密钥':c.legacy?'原有独立连接':!count?'已保存 · 未选模型':
-    (sameName(connectionName(c),providerName(c))?'':providerName(c)+'，')+count+' 个模型';
-   node(copy,'small',label);
+   const label=c.localSimulation?'本机模拟 · 无需密钥':c.legacy?'原有独立连接':!count?'已配置 · 未选模型':
+    (sameName(connectionName(c),providerName(c))?'':providerName(c)+'，')+count+' 个模型 · 已配置';
+   node(copy,'small',unavailable(c)?'连接不可用':label);
   }
-  if(data.sessionAuthorized&&!onModelChoice){
-   node(heading,'span','已授权','ai-config-auth-badge');
-   writeButton(heading,'撤回授权',()=>void change(async()=>{data=await send({action:'revoke'});},'本次授权已撤回'),'secondary small ai-config-revoke');
-  }
+
   if(data.legacyConfigured&&!data.models.length){const old=node(list,'div',undefined,'ai-config-legacy');node(old,'span','原有本机配置');writeButton(old,'接入主配置',()=>void change(async()=>{if(!await confirmAction('沿用已有安全存储配置，无需重新填写密钥。接入不会自动发起 AI 请求。',{copyId:"P009",title:'接入已有 AI 配置',confirmLabel:'接入主配置'}))return;data=await send({action:'importLegacy',revision:data.revision});}),'secondary small');}
   if(!editing){
-   const chooser=select(currentPanel,'当前模型','modelId',[['','请先添加连接']]);
+   const chooser=select(mainGroup,'当前模型','modelId',[['','请先添加连接']]);
    chooser.disabled=true;chooser.previousElementSibling.classList.add('sr-only');
    form.onsubmit=e=>e.preventDefault();return;
   }
-  const c=editing;
   const detail=node(form,'section',undefined,'ai-config-panel ai-config-service-detail');
-  const header=node(detail,'header',undefined,'ai-config-detail-head');
-  const identity=node(header,'div',undefined,'ai-config-identity');
-  const serviceActions=node(header,'div',undefined,'ai-config-actions');
-  serviceMark(identity,c.provider);
-  const title=node(identity,'div');
-  node(title,'h2',uniqueName(c));
-  if(!c.localSimulation&&!sameName(connectionName(c),providerName(c)))node(title,'p',providerName(c));
-  const managed=canManage&&!c.localSimulation;
-  if(managed)writeButton(serviceActions,'编辑连接',()=>connectionEditor(c),'secondary small');
-  const refreshButton=managed&&!c.legacy&&c.provider!=='custom'?button(serviceActions,'刷新模型',()=>void picker.refresh(),'secondary small'):null;
-  if(refreshButton)refreshButton.dataset.tourAnchor='refresh-models';
-  const info=node(detail,'p',undefined,'ai-config-note ai-config-directory-status');info.role='status';
-  const models=data.models.filter(m=>owns(c,m));
-  const pairs=[[c.localSimulation?'服务模式':'接收地址',c.localSimulation?'本机模拟（不联网、不计费）':c.baseUrl],
-   ['接口协议',c.protocol==='responses'?'Responses':'Chat Completions']];
-  const missingKey=c.keyUnavailable||models.some(m=>m.connection?.status==='unavailable');
-  if(missingKey)pairs.push(['凭据','密钥不可用']);
-  facts(detail,pairs).classList.add('ai-config-connection-facts');
-  const remove=managed?writeButton(serviceActions,'删除服务商',removeService,'danger small ai-setup-delete'):null;
+  let c=active??all[0];
   const source=()=>({provider:c.provider,baseUrl:c.baseUrl,protocol:c.protocol});
-  const picker=modelPicker(currentPanel,{saved:c,readSource:source,canRequest:()=>managed,info,refreshButton,
-   placeholder:current&&c!==active?'选择模型 · 正在使用 '+modelLabel(current):'选择模型',
+  const {directoryItems,populate}=modelPool({data,all,owns,onModelChoice,unavailable,providerName,uniqueName,providerGuides});
+  function paintDetail(owner){
+   detail.replaceChildren();
+   const header=node(detail,'header',undefined,'ai-config-detail-head');
+   const identity=node(header,'div',undefined,'ai-config-identity');
+   const serviceActions=node(header,'div',undefined,'ai-config-actions');
+   serviceMark(identity,owner.provider);
+   const title=node(identity,'div');
+   node(title,'h2',uniqueName(owner));
+   if(!owner.localSimulation&&!sameName(connectionName(owner),providerName(owner)))node(title,'p',providerName(owner));
+   const managed=canManage&&!owner.localSimulation;
+   if(managed)writeButton(serviceActions,'编辑连接',()=>connectionEditor(owner),'secondary small');
+   const info=node(detail,'p',undefined,'ai-config-note ai-config-directory-status');info.role='status';
+   function status(){
+    const dir=owner.directory;
+    const count=directoryItems(owner).size;
+    info.textContent=dir?.error&&dir.error!=='unsupported'?(catalogErrors[dir.error]??'暂时无法获取型号')+(count?'，当前显示已有选项。':'。'):
+     count?(owner.provider==='qianwen'||owner.provider==='qwen'&&!dir?.updatedAt?'推荐模型（':'可选模型（')+count+'）':'此连接暂未提供可用的文本模型。';
+   }
+   status();
+   if(managed&&!owner.legacy&&!['custom','qianwen'].includes(owner.provider)){
+    const refresh=button(serviceActions,'刷新模型',async()=>{
+     if(mutation||tutorialPreview||renderingPreviewRead||refresh.disabled)return;
+     refresh.disabled=true;info.textContent='正在获取可用模型…';
+     try{
+      const result=await api(endpoint,{action:'refreshCatalog',id:owner.id,version:owner.version,force:true});
+      if(!refresh.isConnected||mutation||result.connectionId!==owner.id||result.version!==owner.version)return;
+      owner.directory=result;picker.refreshPool();status();
+     }catch{if(info.isConnected)info.textContent='暂时无法刷新，已保留原有选项。';}
+     finally{refresh.disabled=owner.directory?.canRefresh===false;}
+    },'secondary small');
+    refresh.dataset.tourAnchor='refresh-models';refresh.disabled=owner.directory?.canRefresh===false;
+   }
+   const pairs=[[owner.localSimulation?'服务模式':'接收地址',owner.localSimulation?'本机模拟（不联网、不计费）':owner.baseUrl],
+    ['接口协议',owner.protocol==='responses'?'Responses':'Chat Completions']];
+   if(unavailable(owner))pairs.push(['凭据','密钥不可用']);
+   facts(detail,pairs).classList.add('ai-config-connection-facts');
+   if(managed){
+    const remove=writeButton(serviceActions,'删除服务商',()=>removeService(owner,remove),'danger small ai-setup-delete');
+   }
+  }
+  paintDetail(editing);
+  const picker=modelPicker(mainGroup,{saved:c,readSource:source,canRequest:()=>canManage,placeholder:'选择模型',
    update(id,saved,effort){
-    if(activeTest&&(activeTest.modelId!==id||activeTest.reasoningEffort!==effort))activeTest.dismiss();
-    if(!models.length&&!c.legacy&&!c.localSimulation){
-     const status=serviceButtons.get(c.id).querySelector('small');
-     status.textContent=id?'连接已保存 · 模型未启用':'已保存 · 未选模型';
-    }
-    save.hidden=!id||(!onModelChoice&&(!managed||saved&&saved.id===data.defaultId));
-    save.disabled=save.hidden;
+    if(activeTest&&(activeTest.modelId!==id||activeTest.reasoningEffort!==effort||activeTest.owner!==c.id))activeTest.dismiss();
+    const missing=unavailable(c);
+    capability.hidden=!id;
+    showCapability(missing?{status:'unavailable'}:saved?.connection,c.localSimulation||data.localModelOnly);
+    save.hidden=!id||(!onModelChoice&&(!canManage||c.localSimulation||saved&&saved.id===data.defaultId));
+    save.disabled=save.hidden||!!missing;
     pendingTest.hidden=!id||!!onModelChoice;
-    pendingTest.disabled=pendingTest.hidden||!!missingKey||!data.encryptionAvailable||!!data.localModelOnly&&!saved;
-    pendingTest.title=missingKey?'请先更新此连接的 API Key':'';
+    pendingTest.disabled=pendingTest.hidden||!!missing||!data.encryptionAvailable||!!data.localModelOnly&&!saved;
+    pendingTest.title=missing?'请先更新此连接的 API Key':'';
    }});
-  const pendingTest=button(picker.modelRow,'测试能力',offerTest,'secondary ai-setup-test');
-  const save=node(picker.modelRow,'button','保存','primary');save.type='submit';save.dataset.write='';
+
+  const modelActions=node(currentFields,'div',undefined,'ai-config-model-actions');
+  const pendingTest=button(modelActions,'测试能力',offerTest,'secondary ai-setup-test');
+  const save=node(modelActions,'button','保存','primary');save.type='submit';save.dataset.write='';
   picker.init();
+  if(!onModelChoice){
+   const options=[['','跟随当前模型']];
+   for(const owner of all){
+    const rows=data.models.filter(m=>owns(owner,m)&&m.sourceSearchAvailable);
+    for(const m of rows)options.push(['model:'+m.id,uniqueName(owner)+' · '+m.modelId]);
+    if(!rows.length&&owner.canAddSearchModel&&!owner.keyUnavailable)options.push(['connection:'+owner.id,uniqueName(owner)+' · DeepSeek Flash']);
+   }
+   const searchHelp='AI 搜索来源需要支持联网检索的连接。可选择 DeepSeek 官方 Flash（Responses）。';
+   let assigned=data.searchModelId?'model:'+data.searchModelId:'';
+   if(!options.some(([v])=>v===assigned))options.push([assigned,'原搜索模型不可用，请重新选择']);
+   const search=select(searchGroup,'搜索模型','searchModelId',options,assigned);
+   search.previousElementSibling.classList.add('sr-only');
+   labelChoice(search);
+   search.setAttribute('aria-label','搜索模型');search.dataset.write='';
+   search.disabled=options.length===1;
+   search.onchange=async()=>{
+    const value=search.value;
+    const input={action:'assignSearch',revision:data.revision,id:value.startsWith('model:')?value.slice(6):null};
+    if(value.startsWith('connection:'))input.connectionId=value.slice(11);
+    await change(async()=>{
+     const next=await send(input);
+     if(!form.isConnected)return;
+     data=next;
+     // Saving a separate search choice must not discard an unfinished main selection.
+     assigned=data.searchModelId?'model:'+data.searchModelId:'';
+     if(input.connectionId){
+      const row=search.selectedOptions[0];row.value=assigned;
+     }
+     const note=searchGroup.querySelector('.ai-config-note');
+     const needsHelp=!(data.searchModelId?getModel(data.searchModelId):current)?.sourceSearchAvailable;
+     if(!needsHelp)note?.remove();
+     if(needsHelp&&!note)node(searchGroup,'p',searchHelp,'ai-config-note');
+    },'搜索模型已保存',false);
+    if(search.isConnected)search.value=assigned;
+   };
+   if(!(data.searchModelId?getModel(data.searchModelId):current)?.sourceSearchAvailable)
+    node(searchGroup,'p',searchHelp,'ai-config-note');
+  }
+
   form.onsubmit=async event=>{
    event.preventDefault();
    if(mutation||save.disabled||!form.isConnected||!form.reportValidity())return;
    const choice=picker.selection(),id=choice.selection?.id;
    if(onModelChoice){if(id)onModelChoice(id);return;}
-   if(!managed||!choice.selection)return;
+   if(!canManage||unavailable(c)||!choice.selection)return;
    picker.invalidate();
    const unchanged=c.legacy&&c.legacy.id===id&&c.legacy.strengthConfigured!==false&&
      choice.selection.reasoningEffort===(c.legacy.reasoningEffort??'default');
@@ -285,8 +328,8 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
    await persist(input,c,feedback,null,()=>picker.reset());
   };
 
-  async function removeService(){
-   if(!managed||mutation)return;
+  async function removeService(c,remove){
+   if(!canManage||c.localSimulation||mutation)return;
    const n=data.models.filter(m=>owns(c,m)).length;
    const warning='删除“'+uniqueName(c)+'”的连接'+(n?'和 '+n+' 个模型选择':'')+'？其他连接与历史用量保留。'+(c===active?'当前模型将清空。':'');
    if(!await confirmAction(warning,{title:'删除服务商',confirmLabel:'删除服务商',danger:true,opener:remove}))return;
@@ -314,14 +357,14 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
     (persistTest?'':'本次测试不会保存或切换模型。')+(local?'本机模拟不计费。':'手动测试可能计入服务商用量。'),'ai-setup-test-copy');
    const report=node(fields,'div');report.role='status';
    const footer=node(fields.parentElement,'div',undefined,'ui-dialog-footer');
-   const start=button(footer,'开始测试',begin,'primary');
+   const start=button(footer,'重新测试',begin,'primary');
    let controller;
    const sameChoice=()=>{
     const next=picker.selection().selection;
     return form.isConnected&&d.open&&next?.modelId===modelId&&next.reasoningEffort===reasoningEffort;
    };
    const dismiss=()=>{controller?.abort();if(d.open)d.close();};
-   activeTest={d,dismiss,modelId,reasoningEffort};
+   activeTest={d,dismiss,modelId,reasoningEffort,owner:c.id};
    d.addEventListener('close',()=>{
     controller?.abort();
     if(activeTest?.d===d)activeTest=null;
@@ -331,7 +374,7 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
     if(start.disabled||!sameChoice())return;
     controller=new AbortController();
     const options={signal:controller.signal};
-    start.disabled=true;report.textContent='正在测试…';
+    start.hidden=start.disabled=true;report.textContent='正在测试…';
     try{
      let record;
      if(persistTest){
@@ -354,6 +397,7 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
       if(!matches(result)||result.configurationSignature!==info.configurationSignature)throw Error('ai_configuration_changed');
       record=result.record;
      }
+     showCapability(record,local);
      report.replaceChildren();
      const results=node(report,'dl',undefined,'ai-probe-results');
      for(const [key,label] of Object.entries(testLabels)){
@@ -374,39 +418,47 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
     }catch(error){
      if(d.open&&!controller.signal.aborted){
       report.replaceChildren();
+      if(sameChoice())capability.textContent='能力测试未完成';
       node(report,'p','测试未完成。'+aiError(error),'ai-config-inline-error');
      }
     }finally{
-     if(d.open){start.disabled=false;start.textContent='重新测试';}
+     if(d.open)start.hidden=start.disabled=false;
     }
    }
-   open();
+   open();void begin();
+  }
+
+  function labelChoice(control){
+   control.closest('label').title=control.selectedOptions[0]?.textContent??'';
   }
 
   // The picker belongs to one saved connection or a fresh dialog, never both.
-  function modelPicker(parent,{saved,readSource,secret,canRequest,info,update,placeholder,refreshButton}){
+  function modelPicker(parent,{saved,readSource,secret,canRequest,info,update,placeholder}){
    const draft=!!secret;
    const modelRow=draft?parent:node(parent,'div',undefined,'ai-setup-choices');
    const model=select(modelRow,draft?'模型（可选）':'当前模型','modelId',[]);
    if(!draft)model.previousElementSibling.classList.add('sr-only');
    model.parentElement.classList.add('ai-setup-model');
+   if(!draft)model.setAttribute('aria-label','当前模型');
    const manual=field(modelRow,draft?'模型 ID（可选）':'当前模型','customModelId');
    manual.placeholder='填写模型 ID';manual.autocomplete='off';manual.spellcheck=false;
    const effort=select(modelRow,'推理强度','reasoningEffort',[]);
    effort.parentElement.classList.add('ai-setup-effort');
+   if(!draft){model.dataset.write=manual.dataset.write=effort.dataset.write='';}
+   if(!draft&&searchGroup)currentFields.append(effort.parentElement);
    const visibleRows=()=>data.models.filter(m=>saved&&owns(saved,m)&&m.workbenchUsable!==false);
    const best=id=>visibleRows().find(m=>m.modelId===id&&m.id===current?.id)??visibleRows().find(m=>m.modelId===id);
-   const modelId=()=>manual.disabled?model.value:manual.value.trim();
+   const modelId=()=>manual.disabled?(draft?model.value:model.selectedOptions[0]?.dataset.model??''):manual.value.trim();
    let generation=0,previewId,draftId,directory;
    const savedChoice=()=>visibleRows().find(m=>m.modelId===modelId()&&(m.reasoningEffort??'default')===effort.value&&m.strengthConfigured!==false);
    function selection(){
     const id=modelId();
-    if(!id)return {connectionOnly:true};
+    if(!id||!draft&&model.selectedOptions[0]?.dataset.owner!==saved.id)return {connectionOnly:true};
     const row=savedChoice()??best(id);
     return {selection:{modelId:id,id:row?.id,reasoningEffort:effort.value||'default'},draftId,previewId};
    }
    function refreshSave(){
-    const load=info.querySelector('[data-load-models]');
+    const load=info?.querySelector('[data-load-models]');
     if(load)load.disabled=!canRequest();
     update(modelId(),savedChoice(),effort.value);
    }
@@ -417,39 +469,45 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
     modelRow.classList.toggle('single',effort.closest('.ai-config-field').hidden);
     if(notify)refreshSave();
    }
+   function showPool(preferred,preferredEffort){
+    const manualMode=populate(model,c,preferred,placeholder);
+    manual.disabled=!manualMode;manual.parentElement.hidden=!manualMode;
+    manual.previousElementSibling.textContent='模型 ID · '+uniqueName(c);
+    model.disabled=false;model.dataset.cascade='true';model.dataset.menuMinWidth='496';
+    syncEffort(preferredEffort||undefined);
+   }
    function showChoices(preferred=modelId(),preferredEffort=effort.value){
+    if(!draft){showPool(preferred,preferredEffort);return;}
     const source=readSource(),items=new Map();
-    for(const m of visibleRows())if(!onModelChoice||m.strengthConfigured!==false)items.set(m.modelId,modelLabel(m));
     if(!onModelChoice&&!data.localModelOnly){
-     const choices=catalogChoices(source,directory?.updatedAt?directory:{error:'unsupported'});
+     const choices=pickerSuggestions(source,directory);
      for(const m of choices)if(!items.has(m.id)&&allowedModelChoice(source,m.id,directory)&&workbenchModel(m.id,directory))items.set(m.id,modelTitle({...source,modelId:m.id}));
     }
-    const canType=!onModelChoice&&!data.localModelOnly&&!!source.provider&&(!providerGuides[source.provider]||source.provider==='custom'||(!items.size&&directory?.error==='unsupported'));
+    const canType=!onModelChoice&&!data.localModelOnly&&!!source.provider&&(!providerGuides[source.provider]||source.provider==='custom'||(!items.size&&(directory?.updatedAt||directory?.error==='unsupported')));
     const typeId=canType&&(!items.size||preferred===':manual'||!!preferred&&!items.has(preferred));
     const options=[new Option(placeholder||(!items.size?'暂无可用模型':'选择模型'),''),...[...items].map(([id,name])=>new Option(name,id))];
     if(canType&&items.size)options.push(new Option('手动填写模型 ID',':manual'));
+
     model.replaceChildren(...options);
     model.value=typeId&&items.size?':manual':items.has(preferred)?preferred:'';
     model.disabled=!items.size;
+
     model.closest('.ai-config-field').hidden=typeId&&!items.size;
     manual.disabled=!typeId;manual.parentElement.hidden=!typeId;
-    manual.previousElementSibling.textContent=draft?'模型 ID（可选）':items.size?'模型 ID':'当前模型';
+    manual.previousElementSibling.textContent='模型 ID（可选）';
     syncEffort(modelId()===preferred&&preferredEffort?preferredEffort:undefined,false);
     info.replaceChildren();info.hidden=true;
     if(directory?.error&&directory.error!=='unsupported'){
      info.hidden=false;
      node(info,'span',(catalogErrors[directory.error]??'暂时无法获取型号')+(items.size?'，当前显示已有选项。':'。'));
-     if(!refreshButton)button(info,'重试',()=>void lookup(true),'secondary small').dataset.loadModels='';
+     button(info,'重试',()=>void lookup(true),'secondary small').dataset.loadModels='';
     }else if(directory?.updatedAt&&!items.size&&!typeId){
      info.hidden=false;node(info,'span','此服务商未返回可用的文本模型。');
-     if(!refreshButton)button(info,'重试',()=>void lookup(true),'secondary small').dataset.loadModels='';
-    }else if(!items.size&&!typeId&&source.provider&&!onModelChoice&&!data.localModelOnly&&!refreshButton){
+     button(info,'重试',()=>void lookup(true),'secondary small').dataset.loadModels='';
+    }else if(!items.size&&!typeId&&source.provider&&source.provider!=='qianwen'&&!onModelChoice&&!data.localModelOnly){
      info.hidden=false;
      button(info,'获取模型列表',()=>void lookup(true),'secondary small').dataset.loadModels='';
-    }else if(!draft&&saved&&!saved.localSimulation&&items.size){
-     info.hidden=false;info.textContent='可选模型（'+items.size+'）';
     }
-    if(refreshButton)refreshButton.disabled=directory?.canRefresh===false||!canRequest();
     refreshSave();
    }
    const live=()=>form.isConnected&&(!draft||!!parent.closest('dialog[open]'));
@@ -458,7 +516,7 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
     if(clear)manual.value='';
     showChoices(clear?'':modelId(),clear?'default':effort.value);
    }
-   async function lookup(force=false,cacheOnly=false){
+   async function lookup(force=false){
     if(!live()||mutation||tutorialPreview||renderingPreviewRead||onModelChoice||!data.encryptionAvailable||data.localModelOnly||!canRequest())return;
     const c=saved,token=++generation;
     const accept=result=>{
@@ -467,36 +525,35 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
      directory=result;previewId=result.previewId;showChoices();return true;
     };
     try{
-     if(readSource().provider==='custom')return;
-     if(draft){
+     if(['custom','qianwen'].includes(readSource().provider))return;
       accept(await api(endpoint,{action:'previewCatalog',...readSource(),draftId,apiKey:secret.value.trim(),force}));
-     }else if(c&&!c.legacy){
-      const cached=await api(endpoint+'?catalog='+encodeURIComponent(c.id));
-      if(!accept(cached)||cacheOnly||cached.canRefresh===false||(!force&&cached.updatedAt&&!cached.stale))return;
-      accept(await api(endpoint,{action:'refreshCatalog',id:c.id,version:c.version,force}));
-     }
     }catch{accept({error:'network'});}
    }
-   // Plain key entry, blur and saving do not send it to a directory service.
-   // The current-model picker can still refresh candidates when explicitly opened.
-   const modelField=model.closest('.ai-config-field');
-   function openCatalog(){
-    if(!directory?.error&&(!directory?.updatedAt||directory.stale))void lookup();
+   // The pool reads the already cached directory. Only a deliberate refresh
+   // or the new-connection picker may initiate a provider directory request.
+   if(draft){
+    const openCatalog=()=>{if(!directory?.error&&(!directory?.updatedAt||directory.stale))void lookup();};
+    const modelField=model.closest('.ai-config-field');
+    modelField.addEventListener('pointerdown',openCatalog);
+    modelField.addEventListener('keydown',e=>{if(['Enter',' ','ArrowDown','ArrowUp'].includes(e.key))openCatalog();});
    }
-   modelField.addEventListener('pointerdown',openCatalog);
-   modelField.addEventListener('keydown',event=>{
-    if(['Enter',' ','ArrowDown','ArrowUp'].includes(event.key))openCatalog();
-   });
-   model.onchange=()=>{manual.value='';showChoices(model.value,'');};
+   model.onchange=()=>{
+    if(draft){manual.value='';showChoices(model.value,'');return;}
+    const option=model.selectedOptions[0],owner=all.find(o=>o.id===option?.dataset.owner);
+    if(!owner||option.disabled||model.disabled||mutation)return;
+    c=saved=owner;manual.value='';
+    showPool(option.dataset.model,'');
+    if(!manual.disabled)queueMicrotask(()=>manual.focus());
+   };
    manual.oninput=()=>syncEffort();
    effort.onchange=refreshSave;
    function init(){
     draftId=crypto.randomUUID();
     const preferred=visibleRows().find(m=>m.id===current?.id)??(onModelChoice?visibleRows()[0]:undefined);
     showChoices(preferred?.modelId??'',preferred?.reasoningEffort??'default');
-    if(saved&&!saved.legacy)void lookup(false,true);
+    if(!draft&&!preferred&&current)model.options[0].textContent='原模型不可用，请重新选择';
    }
-   return {init,reset,selection,modelRow,refresh:()=>lookup(true),invalidate:()=>generation++,refreshSave};
+   return {init,reset,selection,modelRow,refreshPool:()=>showPool(manual.disabled?modelId():':manual',effort.value),invalidate:()=>generation++,refreshSave};
   }
 
   function connectionEditor(existing){
@@ -540,7 +597,7 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
    function update(id){
     const cfg=source(),custom=cfg.baseUrl!==providerGuides[cfg.provider]?.baseUrl||cfg.protocol!==defaultProtocol(cfg.provider);
     mode.textContent=!cfg.baseUrl?'请填写接口地址':custom?'已自定义':'';
-    save.disabled=!valid()||!!existing&&!name.value.trim();
+    save.disabled=blocked||recheckKey||!valid()||!!existing&&!name.value.trim();
     save.textContent=id?'保存并启用':'保存连接';
    }
    const picker=existing?null:modelPicker(grid,{readSource:source,secret,canRequest:valid,info,update,placeholder:'仅保存连接'});
@@ -555,6 +612,8 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
     secret.value='';
     url.value=existing?.baseUrl??guide?.baseUrl??'';
     protocol.value=existing?.protocol??defaultProtocol(id);
+   protocol.disabled=id==='qianwen';
+   url.readOnly=id==='qianwen'&&!!existing;
     protocolAdvice.textContent=guide&&id!=='custom'?guide.name+' 新连接默认使用 '+(defaultProtocol(id)==='responses'?'Responses':'Chat Completions')+'，通常无需调整。':'先核对服务商的接口地址与协议。';
     providerHelp(help,id,!!existing);
     advanced.open=id==='custom'&&!existing;
@@ -562,11 +621,58 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
    }
    if(!existing)provider.onchange=loadProvider;
    name.oninput=()=>picker?picker.refreshSave():update();
-   for(const input of [url,protocol,secret])input.oninput=()=>picker?picker.reset(input!==secret):update();
+   for(const input of [url,protocol,secret])input.oninput=()=>{
+   if(input===secret&&recheckKey){recheckKey=false;info.textContent=conflictMessage();}
+   if(input===url&&['qianwen','qwen'].includes(provider.value))secret.value='';
+   if(picker)picker.reset(input!==secret);else update();
+  };
+   let revision=data.revision,baseline=existing,refreshed,blocked=false,recheckKey=false;
+   // Credentials remain only in the password input. Never put them in a baseline or a draft.
+   const signature=()=>JSON.stringify([provider.value,name.value,url.value,protocol.value,picker?.selection().selection]);
+   let initial=signature();
+   const dirty=()=>d.open&&(!!secret.value||signature()!==initial);
+   const controls=[['name',name,'连接名称'],['baseUrl',url,'接口地址'],['protocol',protocol,'接入协议']];
+   const conflicts=new Set();
+   const conflictMessage=()=>conflicts.size?[...conflicts].join('、')+'存在冲突。保存使用当前填写，取消保留另一窗口的修改。':
+    '已读取最新配置，填写内容保留。请核对后再次保存。';
+   async function reloadEditor(){
+    if(mutation||!d.open||!form.isConnected)return;
+    mutation=true;editor.inert=true;
+    try{
+     const latest=await api(endpoint);
+     if(!d.open||!form.isConnected)return;
+     clearReport();refreshed=latest;
+     const next=existing?.legacy?latest.models.find(m=>m.id===existing.legacy.id&&!m.connectionId):latest.connections?.find(c=>c.id===existing?.id);
+     info.hidden=false;
+     if(!latest.encryptionAvailable||latest.localModelOnly||existing&&(!next||next.provider!==baseline.provider||next.keyUnavailable||next.connection?.status==='unavailable')){
+      blocked=true;
+      info.textContent='连接已变更或不可编辑，无法保存。请取消后重新选择。';
+      return;
+     }
+     revision=latest.revision;
+     if(existing){
+      const changedSource=next.baseUrl!==baseline.baseUrl||next.protocol!==baseline.protocol;
+      const changedKey=next.secretRef!==baseline.secretRef;
+      if(secret.value&&(changedKey||changedSource))recheckKey=true;
+      for(const [key,control,label] of controls){
+       if(control.value===baseline[key])control.value=next[key];
+       else if(next[key]!==baseline[key])conflicts.add(label);
+       if(control.value===next[key])conflicts.delete(label);
+      }
+      if(changedKey&&(url.value!==next.baseUrl||protocol.value!==next.protocol))conflicts.add('连接地址或协议');
+      if(url.value!==baseline.baseUrl||protocol.value!==baseline.protocol)advanced.open=true;
+      initial=JSON.stringify([provider.value,next.name,next.baseUrl,next.protocol,undefined]);
+      baseline=next;
+     }
+     info.textContent=recheckKey?'密钥或接口已更改。请重新填写 API Key，或清空以保留最新密钥。':conflictMessage();
+    }catch(e){if(d.open&&form.isConnected)report(e,error,reloadEditor,'重新读取');}
+    finally{editor.inert=false;mutation=false;if(d.open){if(!picker||blocked)update();(recheckKey?secret:name).focus();}}
+   }
    loadProvider();
-   const revision=data.revision;
+   const release=protectNavigation(dirty);
+   // Explicit cancel, X and Escape still clear this sensitive editor immediately.
    d.addEventListener('cancel',e=>{if(editor.inert)e.preventDefault();});
-   d.addEventListener('close',()=>{secret.value='';picker?.invalidate();},{once:true});
+   d.addEventListener('close',()=>{release();secret.value='';picker?.invalidate();if(refreshed&&form.isConnected){data=refreshed;draw(existing?.id);}},{once:true});
    editor.onsubmit=async event=>{
     event.preventDefault();
     if(mutation||!d.open||save.disabled||!editor.reportValidity()||!form.isConnected)return;
@@ -577,7 +683,7 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
     const close=d.querySelector('header button');
     close.disabled=true;editor.inert=true;picker?.invalidate();
     try{
-     await persist(input,existing,error,()=>{secret.value='';d.close();},()=>picker?.reset());
+     await persist(input,existing,error,()=>{refreshed=null;secret.value='';d.close();},()=>picker?.reset(),reloadEditor);
     }finally{close.disabled=false;editor.inert=false;}
    };
    open();
@@ -585,7 +691,7 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
   function addressOf(c){
    return !c?{}:c.legacy?{legacyModelId:c.legacy.id}:{id:c.id};
   }
-  async function persist(input,c,error,onSuccess,onExpired){
+  async function persist(input,c,error,onSuccess,onExpired,onConflict=refresh){
    mutation=true;clearReport();form.inert=true;
    try{
     data=await send(input);
@@ -597,7 +703,7 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
     showResultToast(input.connectionOnly?(current?'连接已保存，当前模型未切换':'连接已保存，选择模型后可使用'):'已保存');
    }catch(e){
     if(e.message==='ai_preview_expired')onExpired?.();
-    if(e.message==='ai_revision_conflict')report(e,error,()=>{error.closest('dialog')?.close();return refresh();},'重新读取');else report(e,error);
+    if(e.message==='ai_revision_conflict')report(e,error,onConflict,'重新读取');else report(e,error);
    }finally{mutation=false;form.inert=false;}
   }
  }
@@ -682,8 +788,8 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
   }
   x.open();
  }
- async function usage({focusFrom=null}={}){
-  const ticket=++usageTicket,p=panels.get('usage'),requestedConnection=filters.connection,retained=!!p.querySelector('.ai-config-usage-layout'),finishRead=beginRegionRead(p,{label:'正在读取用量',retain:retained});
+ async function usage({focusFrom=null,entering=false}={}){
+  const ticket=++usageTicket,p=panels.get('usage'),requestedConnection=filters.connection,retained=!!p.querySelector('.ai-config-usage-layout'),finishRead=entering?()=>{}:beginRegionRead(p,{label:'正在读取用量',retain:retained});
   try{
    const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
    const query=new URLSearchParams({ledger:'',zone});if(filters.connection)query.set('connectionId',requestedConnection);
@@ -752,7 +858,7 @@ export async function renderAIModels(root,api,{currentModelId,onModelChoice=null
    };
    for(const[s,key]of [[model,'model'],[period,'day'],[status,'status']])s.onchange=()=>{filters[key]=s.value;page=0;render();};render();if(restoreFocus)queueMicrotask(()=>{if(ticket===usageTicket&&p.isConnected&&activeTab==='usage')(focusFrom.name==='connection'?(scope.closest('.v3-select')?.querySelector('.v3-select-trigger')??scope):refreshButton).focus({preventScroll:true});});
 
-  }catch(error){if(ticket!==usageTicket)return;if(retained){filters.connection=p.dataset.connection||'';showResultToast(aiError(error)+' 当前记录尚未更新。',{error:true,retry:()=>{filters.connection=requestedConnection;return usage();}});}else{p.replaceChildren();report(error,p,usage);}}finally{finishRead();}
+  }catch(error){if(ticket!==usageTicket)return;if(retained&&p.querySelector('.ai-config-usage-layout')){filters.connection=p.dataset.connection||'';showResultToast(aiError(error)+' 当前记录尚未更新。',{error:true,retry:()=>{filters.connection=requestedConnection;return usage();}});}else{p.replaceChildren();report(error,p,usage);}}finally{finishRead();}
  }
  function ledgerDetail(record){const x=surface('调用详情');facts(x.fields,[['用途',featureLabel(record.feature)],['模型',record.modelId],...(record.selectionTest?[['测试选择',record.requestedModelId+' · '+effortLabel(record.reasoningEffort)],['服务连接',data.connections?.find(c=>c.id===record.connectionId)?.name??getModel(record.legacyModelId)?.name??record.provider]]:[]),['时间',new Date(record.time).toLocaleString()],['结果',({success:'成功',failed:'失败',cancelled:'已取消'})[record.status]],['输入 Token',number(record.inputTokens)],['输出 Token',number(record.outputTokens)],['总 Token',number(record.totalTokens)]]);if(record.error){node(x.fields,'p',aiError(Error(record.error)),'ai-config-note');if(record.status==='failed')errorDetails(x.fields,record,{capability:record.testCapability});}if(!Number.isSafeInteger(record.totalTokens))node(x.fields,'p','服务商未返回完整用量，无法据此推算费用。','ai-config-note');x.open();}
  await refresh();

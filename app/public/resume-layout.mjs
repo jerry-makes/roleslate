@@ -19,7 +19,13 @@ export function resumeDate(value,format='original'){
   return format==='dot'?year+'.'+month:format==='slash'?year+'/'+month:format==='hyphen'?year+'-'+month:format==='zh'?year+'年'+month+'月':text;
 }
 export function presentation(p={}){
-  const overrides={};
+  const overrides={},entryOrder={};
+  for(const key of SECTIONS){
+    const order=p.entryOrder?.[key];
+    if(Array.isArray(order)&&order.length<=200&&order.every(id=>typeof id==='string'&&/^[mr]:.{1,100}$/.test(id)))
+      entryOrder[key]=[...new Set(order)];
+  }
+  if(Object.keys(entryOrder).length)overrides.entryOrder=entryOrder;
   for(const [key,options] of Object.entries(OPTIONAL_STYLE_CHOICES)){
     if(p[key]!==options[0][0]&&options.some(([id])=>id===p[key]))overrides[key]=p[key];
   }
@@ -97,6 +103,13 @@ function currentIdentity(v,b,photo){
   return photo||b.name||contact||personal||intent||social?`<header class="resume-block resume-identity${photo?' resume-has-photo-slot':''}"><div class="resume-person">${b.name?`<h1>${escape(b.name)}</h1>`:''}${contact}${personal}${intent}${social}</div>${photo}</header>`:'';
 }
 const legacySectionLabels={...SECTION_LABELS,work:'实习与工作经历',campus:'校园与组织经历',summary:'个人优势 / 自我评价'};
+// Both editor and paper use the same stable merge of references and authored entries.
+// Older documents keep their existing printed order (references, then manual entries).
+export function orderedResumeEntries(p,key,rows,token){
+  const rank=new Map(p.entryOrder?.[key]?.map((id,index)=>[id,index]));
+  return rows.sort((a,b)=>(rank.get(token(a))??rank.size)-(rank.get(token(b))??rank.size));
+}
+
 const experienceKinds={education:['education'],work:['work','internship'],project:['project'],campus:['campus','organization'],other:['other','competition']};
 const linesOf=text=>(text??'').split('\n').filter(line=>line.trim());
 
@@ -181,29 +194,35 @@ export function resumeBlocks(v,{editableIds=[]}={}){
     if(key==='basics'){if(identity)blocks.push(identity);continue;}
     const rows=[],manual=(v.manualEntries??[]).filter(item=>item.section===key);
     const header=(title,d)=>{const html=entryHeader(key,title,d,p.dateFormat);if(html)rows.push(html);};
-    if(experienceKinds[key]){
-      const education=key==='education'?(b.education??[]).filter(row=>!p.hiddenExperienceIds.includes(row.id)&&Object.entries(row).some(([k,x])=>k!=='id'&&x?.trim())):[];
-      for(const row of education){header(row.title,row);addBody(rows,row.courses);}
-      for(const e of v.experiences??[]){
-        if(!experienceKinds[key].includes(e.kind)||p.hiddenExperienceIds.includes(e.experienceId)||key==='education'&&education.length)continue;
-        header(e.title,e.resumeDetails);addBody(rows,e.resumeDetails?.courses);
-        for(const fact of e.bullets??[])addBody(rows,fact.text,fact.id);
-      }
-    }else if(key==='certificates'){
-      for(const c of v.certificates??[]){header(c.name,{start:c.date,role:c.issuer});addBody(rows,c.description);}
-    }else if(key==='summary'&&v.summary?.trim())rows.push(`<p class="resume-block">${escape(v.summary)}</p>`);
-    if(key==='skills'){
-      let skills=(v.skills??[]).filter(s=>!p.hiddenSkillIds.includes(s.id)).map(s=>({name:s.name}));
-      for(const item of manual){
-        const id='manual:'+item.id;
-        if(editable.has(id)||Object.values(item.details??{}).some(value=>value?.trim())){
-          rows.push(...skillBlocks(skills));skills=[];header(item.title,item.details);addBody(rows,item.body,id);
-        }else if(!item.title?.trim()){
-          for(const line of linesOf(item.body))skills.push({body:line});
-        }else skills.push({name:item.title,body:item.body});
-      }
-      rows.push(...skillBlocks(skills));
-    }else for(const item of manual){header(item.title,item.details);addBody(rows,item.details?.courses);addBody(rows,item.body,'manual:'+item.id);}
+    const education=key==='education'?(b.education??[]).filter(row=>!p.hiddenExperienceIds.includes(row.id)&&Object.entries(row).some(([k,x])=>k!=='id'&&x?.trim())):[];
+    for(const row of education){header(row.title,row);addBody(rows,row.courses);}
+    if(key==='summary'&&v.summary?.trim())rows.push(`<p class="resume-block">${escape(v.summary)}</p>`);
+    const references=key==='skills'?(v.skills??[]).filter(s=>!p.hiddenSkillIds.includes(s.id))
+      :key==='certificates'?(v.certificates??[])
+      :(v.experiences??[]).filter(e=>experienceKinds[key]?.includes(e.kind)&&!p.hiddenExperienceIds.includes(e.experienceId)&&!education.length);
+    const entries=orderedResumeEntries(p,key,[
+      ...references.map(item=>({item,token:'r:'+(item.experienceId??item.id)})),
+      ...manual.map(item=>({item,token:'m:'+item.id,authored:true}))
+    ],row=>row.token);
+    let skills=[];
+    for(const {item,authored} of entries){
+      if(!authored){
+        if(key==='skills')skills.push({name:item.name,body:typeof item.description==='string'?item.description:''});
+        else if(key==='certificates'){header(item.name,{start:item.date,role:item.issuer});addBody(rows,item.description);}
+        else{
+          header(item.title,item.resumeDetails);addBody(rows,item.resumeDetails?.courses);
+          for(const fact of item.bullets??[])addBody(rows,fact.text,fact.id);
+        }
+      }else if(key==='skills'){
+          const id='manual:'+item.id;
+          if(editable.has(id)||Object.values(item.details??{}).some(value=>value?.trim())){
+            rows.push(...skillBlocks(skills));skills=[];header(item.title,item.details);addBody(rows,item.body,id);
+          }else if(!item.title?.trim()){
+            for(const line of linesOf(item.body))skills.push({body:line});
+          }else skills.push({name:item.title,body:item.body});
+      }else{header(item.title,item.details);addBody(rows,item.details?.courses);addBody(rows,item.body,'manual:'+item.id);}
+    }
+    if(skills.length)rows.push(...skillBlocks(skills));
     if(rows.length)blocks.push(`<h2 class="resume-block resume-section" data-resume-section="${key}">${escape(p.sectionTitles?.[key]||labels[key])}</h2>`,...rows);
   }
   return blocks;
@@ -211,21 +230,52 @@ export function resumeBlocks(v,{editableIds=[]}={}){
 
 // Each column has its own page cursor. Columns on the same sheet share its
 // measured bottom edge, including the space taken by the full-width identity.
-function placeBlocks(fragment,first,next,bottom){
-  let container=first,limit=bottom(container);
+function placeBlocks(fragment,first,next,bottom,unmeasuredRoot){
+  let container=first,limit;
   function advance(){container=next();limit=bottom(container);return container;}
   const fits=el=>el.getBoundingClientRect().bottom<=limit+.5;
   paginateSkillRows(fragment,container);
   const blocks=[...fragment.children];
   // Most columns fit without a break. Batch their insertion and measure the
   // actual layout once. Overflow still uses the full heading/split algorithm.
-  if(blocks.length){
-    container.append(fragment);
-    if(blocks.every(fits))return;
-    fragment.append(...blocks);
+  if(blocks.length)container.append(fragment);
+  // On first open, check visibility and the paper edge in the same layout
+  // as the actual blocks. Never split text in a hidden container.
+  if(unmeasuredRoot&&!unmeasuredRoot.getClientRects().length)return false;
+  // Keep the consecutive prefix that already fits in the measured sheet.
+  // Recheck headings next to an overflow with the original look-ahead probe,
+  // including its 160-character rule. Never estimate heights from text length.
+  let measured;
+  function keepPrefix(start){
+    for(;;){
+      measured=container;
+      limit=bottom(container);
+      let end=start;
+      while(end<blocks.length&&fits(blocks[end]))end++;
+      if(end===blocks.length)return end;
+      // The measured overflow is already the exact heading probe for
+      // a short block. Move that heading (and its section) with it.
+      // Longer look-ahead text or an empty page needs the full split path.
+      const overflow=end;
+      while(end>start&&blocks[end-1].matches('.resume-section,.resume-entry'))end--;
+      fragment.append(...blocks.slice(end));
+      if(end===start||overflow>end&&(
+        blocks[overflow].textContent.length>160||overflow-end>2||
+        overflow-end===2&&(!blocks[end].matches('.resume-section')||!blocks[end+1].matches('.resume-entry'))
+      ))return end;
+      container=next();
+      container.append(fragment);
+      start=end;
+    }
   }
-  for(const [index,source] of blocks.entries()){
-    let block=source;
+  if(!blocks.length)return;
+  for(let index=keepPrefix(0);index<blocks.length;index++){
+    if(measured!==container){
+      container.append(fragment);
+      index=keepPrefix(index);
+      if(index===blocks.length)return;
+    }
+    let block=blocks[index];
     container.append(block);
     if(block.matches('.resume-section,.resume-entry')&&blocks[index+1]){
       const probe=blocks[index+1].cloneNode(true);
@@ -261,14 +311,16 @@ function placeBlocks(fragment,first,next,bottom){
   }
 }
 
-export function paginateResume(doc,v,root){
-  if(!root.getClientRects().length)return null;
+export function paginateResume(doc,v,root,markup){
+  const p=presentation(v.presentation);
+  const firstPreview=markup!==undefined&&!root.firstChild&&p.layout!=='columns';
+  if(!firstPreview&&!root.getClientRects().length)return null;
   const previousTransform=root.style.transform,previousZoom=root.style.zoom;
   root.style.transform='none';root.style.zoom='1';
   try{
     root.replaceChildren();
-    const p=presentation(v.presentation),template=doc.createElement('template');
-    template.innerHTML=resumeBlocks(v).join('');
+    const template=doc.createElement('template');
+    template.innerHTML=markup??resumeBlocks(v).join('');
     const makePage=()=>{
       const page=doc.createElement('article');
       page.className='resume-paper resume-'+p.template+' resume-current';
@@ -307,7 +359,9 @@ export function paginateResume(doc,v,root){
         let index=0;
         placeBlocks(fragment,columns(index)[name],()=>columns(++index)[name],bottom);
       }
-    }else placeBlocks(template.content,first,makePage,bottom);
+    }else if(placeBlocks(template.content,first,makePage,bottom,firstPreview?root:null)===false){
+      first.remove();return null;
+    }
     const count=root.children.length;
     for(const [i,page] of [...root.children].entries())page.dataset.page=(i+1)+' / '+count;
     root.dataset.pages=String(count);root.dataset.ready='true';return count;

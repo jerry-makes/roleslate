@@ -1,6 +1,6 @@
 // Indexed local projections. Substring search intentionally supports one/two Chinese characters.
 import {prepareTitleProjection,titleIndexPending} from './job-title-index.mjs';
-import {titleNeedles} from './job-title-search.mjs';
+import {titleNeedles,shortTitleQuery,shortTitleMatch} from './job-title-search.mjs';
 import {poolMatchQueryOptions,archivedJob} from './pool-match-results.mjs';
 import {inspectJobRisk,JOB_RISK_VERSION} from './job-risk.mjs';
 import {jobRiskGroup,salaryDisclosed,parseJobPoolQuery,jobPoolSignals,recruitmentKind,employmentKinds,isNewOpportunity,groupCompanyJobs,summarizeCompanyGroup} from './job-pool.mjs';
@@ -135,6 +135,7 @@ function readCompanySummaries(db,{table,where,args,order,groupOrder,pageSize,pag
 }
 
 function matchingTitleIds(db,needles){
+ if(!titleIndexPending(db)&&needles.length===1&&shortTitleQuery(needles[0]))return {sql:'SELECT job_id FROM pool_title_keys WHERE instr(terms,?)>0 AND pool_short_title_match(title,?)',args:[needles[0],needles[0]]};
  const sql='SELECT job_id FROM pool_title_keys WHERE '+needles.map(()=>'instr(terms,?)>0').join(' OR ');
  if(!titleIndexPending(db))return {sql,args:needles};
  // During backfill literal titles remain searchable across every page and scope.
@@ -189,7 +190,8 @@ export function createSQLJobPoolQuery(db){
   const data={sourceNames:Object.fromEntries(latestSources.map(r=>[r.source,r.source_name])),companies:distinct('company'),locations:distinct('location'),tags:[...tags.values()].sort(compare),sources};
   optionCache={version,external,data};return data;
  }
-  db.function('pool_compact_title',{deterministic:true},title=>title.normalize('NFKC').replace(/\s+/gu,'').toLowerCase());
+  db.function('pool_short_title_match',{deterministic:true},(title,q)=>Number(shortTitleMatch(title,q)));
+ db.function('pool_compact_title',{deterministic:true},title=>title.normalize('NFKC').replace(/\s+/gu,'').toLowerCase());
  db.function('pool_title_reference',{deterministic:true},(title,ref)=>Number(title.normalize('NFKC').toLowerCase().split(/[^a-z0-9_-]+/u).includes(ref)));
  db.function('pool_company_key',{deterministic:true},companyKey);
  db.aggregate('company_provinces',{start:()=>new Set(),step:(names,location)=>{
@@ -304,12 +306,28 @@ export function createSQLJobPoolQuery(db){
   };
   const groupCount=companyMode?',count(DISTINCT s.company_key) companyGroupTotal':'';
   const wholePoolScope=()=>clauses.every(clause=>clause===activeCondition||clause===openCondition);
+  // On large pools a few employers can account for many listings. Seek
+  // directly to the next distinct key in search_company, with the same
+  // exclusions and transaction as the ordinary count. Bound the work on
+  // high-cardinality pools and fall back to the complete scan.
+  const companyCount=(where='1')=>{
+   if(listingTotal()>=50000){
+    const {n}=db.prepare(`WITH RECURSIVE companies(k) AS (
+     SELECT min(company_key) FROM job_search WHERE ${where}
+     UNION ALL
+     SELECT (SELECT min(company_key) FROM job_search WHERE company_key>companies.k AND ${where})
+     FROM companies WHERE k IS NOT NULL LIMIT 4097
+    ) SELECT count(k) n FROM companies`).get();
+    if(n<=4096)return n;
+   }
+   return db.prepare('SELECT count(*) n FROM (SELECT DISTINCT company_key FROM job_search WHERE '+where+')').get().n;
+  };
   const aggregateFor=()=>{
    // Listing and search projections have one row each per job. Scan them independently for the default scope.
    if(!clauses.length||clauses.length===1&&clauses[0]===activeCondition){
     const noIgnored=!clauses.length||!db.prepare("SELECT 1 FROM job_listing WHERE status='ignored' LIMIT 1").get();
     if(noIgnored&&!db.prepare("SELECT 1 FROM job_listing WHERE company='' LIMIT 1").get()){
-     const companies=db.prepare('SELECT count(*) n FROM (SELECT DISTINCT company_key FROM job_search)').get().n;
+     const companies=companyCount();
      const search=db.prepare("SELECT (SELECT count(*) FROM job_search WHERE risk_group='high') high,"+
       "(SELECT count(*) FROM job_search WHERE recruitment_status='active') recruiting,"+
       '(SELECT count(*) FROM job_search WHERE valid_through BETWEEN ? AND ?) deadline').get(stamp,deadlineEnd);
@@ -327,8 +345,8 @@ export function createSQLJobPoolQuery(db){
     const count=(table,where,...values)=>db.prepare('SELECT count(*) n FROM '+table+' WHERE '+where).get(...values).n;
     // Count the sparse indexed groups directly; keep timestamps and exclusions exact.
     const n=listingTotal()-(excluded.length?db.prepare('SELECT count(*) n FROM ('+excluded.join(' UNION ')+')').get().n:0);
-    const companyTotal=db.prepare('SELECT count(*) n FROM (SELECT DISTINCT company_key FROM job_search WHERE '+named+')').get().n;
-    const companyGroupTotal=companyMode?db.prepare('SELECT count(*) n FROM (SELECT DISTINCT company_key FROM job_search WHERE '+search+')').get().n:null;
+    const companyTotal=companyCount(named);
+    const companyGroupTotal=companyMode?(named===search?companyTotal:companyCount(search)):null;
     return {n,companyTotal,...sparseIgnored(),...(companyMode?{companyGroupTotal}:{}),
      high:count('job_search',"risk_group='high' AND "+search),recruiting:count('job_search',"recruitment_status='active' AND "+search),
      deadline:count('job_search','valid_through BETWEEN ? AND ? AND '+search,stamp,deadlineEnd),

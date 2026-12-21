@@ -26,10 +26,12 @@ const release = validateRelease({
   notes: recorded?.notes ?? notes,
   publishedAt: recorded?.publishedAt ?? new Date().toISOString().slice(0,10),
 });
-if (release.version !== packageMetadata.version || !/^0\.4\.[1-9]\d*$/.test(release.version)) throw Error('release_version_must_match_package');
+if (release.version !== packageMetadata.version || !/^1[.]\d+[.]\d+$/.test(release.version)) throw Error('release_version_must_match_package');
 const previous = await readFile(join(path,'latest.json'),'utf8').catch(error => { if(error.code !== 'ENOENT') throw error; return null; });
-const oldVersion = previous ? verifiedManifest(JSON.parse(previous), createPublicKey(privateKey).export({type:'spki',format:'pem'})).version : '0.4.0';
-if (!/^0\.4\.\d+$/.test(oldVersion) || compareVersions(release.version, oldVersion) <= 0 || Number(release.version.split('.')[2]) !== Number(oldVersion.split('.')[2]) + 1) throw Error('release_version_must_increase_by_one');
+if (previous) {
+  const oldVersion = verifiedManifest(JSON.parse(previous), createPublicKey(privateKey).export({type:'spki',format:'pem'})).version;
+  if (compareVersions(release.version, oldVersion) <= 0) throw Error('release_version_must_increase');
+} else if (release.version !== '1.0.0') throw Error('previous_signed_manifest_required');
 const original = Buffer.from(JSON.stringify(release));
 await mkdir(path, { recursive: true });
 await copyFile(source, join(path, release.file), constants.COPYFILE_EXCL);

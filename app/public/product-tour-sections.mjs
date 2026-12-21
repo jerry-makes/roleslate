@@ -5,7 +5,7 @@ const section = (name, page, steps) => ({name, page, steps:steps.map(step => ({p
 
 const emptyAnchor = '#resume-empty h2';
 const emptyLesson = (title, demo) => ({page:'/resume', target:emptyAnchor, title, demo});
-export const emptyResumeIntro={page:'/resume',...hint('#resume-empty-create','从「创建第一份简历」开始，可选空白简历或参考结构')};
+export const emptyResumeIntro={page:'/resume',...hint('#resume-empty-create','从「新建简历」开始，可选空白简历或参考结构')};
 export const emptyResumeLessons = [
   emptyLesson('先填一个想申请的岗位', 'role'),
   emptyLesson('选一段项目经历，放进这份示例简历', 'reference'),
@@ -112,8 +112,8 @@ export const topics = {
   ]),
   assistant: section('求职助理','/assistant',[
     hint('#agent-input','写下想解决的求职问题，例如请助理根据你的经历准备面试问答'),
-    sample('#agent-feed .agent-welcome h2,#agent-feed .agent-message,#agent-feed article','看完回复可以继续追问，也可以请助理整理成文档','assistant'),
-    {...action('#agent-history-toggle','打开会话记录，可以接着聊，也能找到生成的文件'),openNext:'#agent-sessions input[aria-label="搜索对话"]'},
+    sample('#agent-feed .agent-welcome h2,#agent-feed .agent-message,#agent-feed article','看完回复可以继续追问，也可以请助理在聊天里起草总结','assistant'),
+    {...action('#agent-history-toggle','打开会话记录，可以接着聊，也能找到已有文件'),openNext:'#agent-sessions input[aria-label="搜索对话"]'},
     {...hint('#agent-sessions input[aria-label="搜索对话"]','用关键词找回以前的对话',true),optional:true},
     hint('#agent-new','想单独聊另一个问题时，新建一段对话')
   ]),
@@ -140,7 +140,7 @@ export const topics = {
   ]),
   settings: section('设置','/settings',[
     {...hint('#settings-tab-appearance','在主题与外观里选择深浅模式和喜欢的颜色'),optional:true},
-    {...hint('#settings-tab-generated-files','在这里查看助理生成的文件保存在哪个文件夹'),optional:true},
+    {...hint('#settings-tab-generated-files','在这里查看导出文件的默认保存位置'),optional:true},
     {...hint('#settings-tab-backup,#settings-backup .settings-panel-head','导出完整备份，恢复时先选文件并核对要替换的资料'),optional:true},
     {...hint('#settings-tab-help','在「关于」查看更新和资料存储说明'),optional:true},
     {...hint('#settings-back-overview','回到设置总览可以选择其他设置'),optional:true}

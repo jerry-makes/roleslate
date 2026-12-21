@@ -178,10 +178,7 @@ export async function seedRoadmapPractice({store,key,modelVault,mailVault}){
     const mail=snap.assistantData.messages.find(m=>m.type==='interview')??snap.assistantData.messages[0];
     await save('mail_todo',{mailId:mail.id,title:'面试 · 项目案例准备',type:'interview',dueAt:isoDays(2),note:'整理项目流程和验收结果。'});
   }finally{service.close();}
-  let proposing=false;
-  const agent=createJobAgent({store,model:async()=>proposing?{calls:[{
-    id:randomUUID(),name:'create_reminder',arguments:JSON.stringify({title:'准备面试案例',dueAt:isoDays(1).slice(0,10),type:'todo'})
-  }]}:({text:'准备面试时，可以用活动报名项目讲清楚三个问题：用户遇到了什么、你怎样验证、上线后用哪个指标衡量。'})});
+  const agent=createJobAgent({store,model:async()=>({text:'准备面试时，可以用活动报名项目讲清楚用户遇到了什么、你怎样验证、上线后用哪个指标衡量。'})});
   const docs=createAssistantDocuments({store,request:async()=>({text:JSON.stringify({title:'产品助理面试问答',sections:[{type:'qa',heading:'如何核对需求？',answer:'与使用者核对三个业务场景，再补上验收指标。'},{type:'qa',heading:'如何展示项目结果？',answer:'分别记录问题、采取的行动和可以复核的结果。'}]})})});
   for(const [page,text,id] of [['/assistant','帮我梳理本周求职安排'],['/assistant','AI 产品助理面试练习'],['/opportunities','列出最近发布的岗位'],['/my-jobs','这个岗位有什么要求？',jobs[0].id]]){
     const context={page,timeZone:'Asia/Shanghai',...(id?{jobOpportunityId:id}:{})};
@@ -189,9 +186,7 @@ export async function seedRoadmapPractice({store,key,modelVault,mailVault}){
     await agent.send(key,{context,sessionId,text});await agent.wait(key);
     if(text.includes('面试练习'))await docs.generate(key,{sessionId,context,kind:'qa',instruction:'生成面试问答',requestId:randomUUID(),confirmed:true});
     if(text.includes('面试练习')){
-      proposing=true;
-      await agent.send(key,{context,sessionId,text:'帮我加一条明天准备面试案例的待办。'});await agent.wait(key);
-      proposing=false;
+      await agent.send(key,{context,sessionId,text:'帮我修改已有日程。'});await agent.wait(key);
     }
     if(text.includes('本周'))await agent.manage(key,{sessionId,action:'pin',context});
   }

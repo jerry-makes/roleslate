@@ -1,5 +1,5 @@
 
-import {experiencePeriod} from './public/resume-experience-source.mjs';
+import {experiencePeriod,roleFromExperienceHeader} from './public/resume-experience-source.mjs';
 
 const heading=/^(?:#{1,4}\s*)?(教育(?:背景|经历|情况)|学历(?:背景|教育)|项目(?:经历|经验|实践)|实践项目|(?:专业|技术|核心|个人)?技能(?:与工具|特长|清单)?|自我评价|个人简介|实习(?:经历|经验)|工作(?:经历|经验)|校园(?:经历|活动)|组织经历|证书(?:与荣誉)?|获奖(?:情况|经历)|【原件\s+\d+[:：].+】)\s*[:：]?$/u;
 const clean=s=>s.trim().normalize('NFKC').replace(/\s+/g,'').toLowerCase();
@@ -20,6 +20,72 @@ function classify(text){
  if(/^(?:项目简介|项目描述|项目目标|背景)/u.test(text))return 'background';
  return 'action';
 }
+const notRecord=/^(?:拟报考|计划(?:申请|就读|学习|参加|报考)|打算|准备(?:申请|参加|报考)|想要|意向|希望(?:参加|申请|就读)|目标院校|未曾|未参加|尚未|没有|求职意向|联系方式|电话|邮箱|姓名)/u;
+const unrelated=/[:：@]|\d{11}/u;
+const bullet=/^[-•●▪·]\s*\S/u;
+function adjacent(source,first,last){
+ return first===last||/^[ \t]*\r?\n[ \t]*$/u.test(source.slice(first.start+first.text.length,last.start));
+}
+function projectFacts(source,body){
+ const facts=[];
+ for(let i=0;i<body.length;i++){
+  const first=body[i],labelled=fieldWords.test(first.text);
+  if(!labelled&&!bullet.test(first.text))continue;
+  const value=first.text.replace(labelled?fieldWords:/^[-•●▪·]\s*/u,'').trim();
+  if(notRecord.test(value)||/^(?:拟于|计划(?:于|在|完成|开展)|尚无|暂无|未开始)/u.test(value))continue;
+  // A soft line break inside a field must not truncate the cited passage.
+  while(labelled&&i+1<body.length){
+   const next=body[i+1];
+   if(fieldWords.test(next.text)||bullet.test(next.text)||experiencePeriod(next.text)||notRecord.test(next.text)||
+      unrelated.test(next.text)||next.start+next.text.length-first.start>10000||/[。！？；;]$/u.test(body[i].text)||!adjacent(source,body[i],next))break;
+   i++;
+  }
+  const text=source.slice(first.start,body[i].start+body[i].text.length);
+  if(!labelled||text.replace(fieldWords,'').trim())facts.push({text,category:classify(first.text)});
+ }
+ return facts;
+}
+// Date, school and qualification may share a line or be in adjacent table cells.
+// Use the original offsets for citations; never manufacture a joined source string.
+function educationAt(source,xs,i,from,end){
+ const row=xs[i],duration=experiencePeriod(row.text);
+ if(!duration)return;
+ const bareSchool=line=>line.text.replace(/^(?:毕业院校|学校|院校)\s*[:：]\s*/u,'');
+ let schoolRow=row,next=i+1;
+ if(!duration.rest){
+  if(i>from&&!experiencePeriod(xs[i-1].text)&&school.test(bareSchool(xs[i-1])))schoolRow=xs[i-1];
+  else if(next<end&&!experiencePeriod(xs[next].text)&&adjacent(source,row,xs[next])&&school.test(bareSchool(xs[next])))schoolRow=xs[next++];
+  else return;
+ }
+ const institution=duration.rest?duration.rest.split(/[\s，,|｜·;；/]+/u,1)[0]:bareSchool(schoolRow);
+ if(!school.test(institution)||institution.length>90||notRecord.test(institution)||unrelated.test(institution))return;
+ const inline=duration.rest.slice(institution.length).replace(/^[\s，,|｜·;；/]+/u,'');
+ const study=inline||(next<end?xs[next].text:'');
+ const degree=qualification.exec(study)?.[1];
+ const major=degree?study.slice(0,-degree.length).replace(/[\s、，,|｜；;·/—–-]+$/u,'').replace(/^(?:专业|主修专业)\s*[:：]\s*/u,'').trim():'';
+ const learned=!!degree&&major.length<=90&&!experiencePeriod(study)&&!notRecord.test(major)&&!unrelated.test(major)&&!/[。！？]/u.test(major);
+ if(inline&&!learned)return;
+ const start=Math.min(schoolRow.start,row.start),anchor=schoolRow.text;
+ const details={institution},detailQuotes={institution:anchor};
+ const facts=[{text:row.text,category:'background'}];
+ if(learned){
+  const quote=inline?row.text:study;
+  Object.assign(details,{degree,major});Object.assign(detailQuotes,{degree:quote,major:quote});
+  if(!inline){facts.push({text:study,category:'background'});next++;}
+ }
+ // Take only the value adjacent to an explicit course label, within this record.
+ const label=next<end&&xs[next].text.match(/^(?:相关|主修|主要|核心)?课程\s*[:：]\s*(.*)$/u);
+ if(label){
+  const last=label[1]?next:next+1;
+  const courses=last<end?(label[1]||xs[last].text):'';
+  if(courses&&courses.length<=500&&!unrelated.test(courses)&&!school.test(courses)&&!experiencePeriod(courses)&&
+     !notRecord.test(courses)&&adjacent(source,xs[next],xs[last])){
+   details.courses=courses;detailQuotes.courses=source.slice(xs[next].start,xs[last].start+xs[last].text.length);
+   next=last+1;
+  }
+ }
+ return {kind:'education',title:institution,start,end:xs[next]?.start??source.length,anchor,date:row.text,duration,facts,details,detailQuotes};
+}
 // Only recover explicitly bounded records. Loose prose, school names without context and
 // title-like lines without corroborating content are still handled by the ordinary extractor.
 export function inspectImportSections(source){
@@ -31,38 +97,36 @@ export function inspectImportSections(source){
   cuts.add(xs[p].start);if(xs[end])cuts.add(xs[end].start);
   if(/^(?:教育|学历)/u.test(label)){
    for(let i=from;i<end;i++){
-    const row=xs[i],duration=experiencePeriod(row.text);
-    const separateSchool=xs[i-1]?.text.replace(/^(?:毕业院校|学校|院校)\s*[:：]\s*/u,'');
-    const institution=duration?.rest?.split(/[，,|｜]/u,1)[0]?.trim()||((i>from&&school.test(separateSchool??''))?separateSchool:'');
-    if(!duration||!school.test(institution)||institution.length>90)continue;
-    const start=duration.rest?row.start:xs[i-1].start;
-    const study=xs[i+1]?.text??'',degree=qualification.exec(study)?.[1];
-    const major=degree?(study.slice(0,-degree.length).replace(/[\s、，,|｜；;]+$/u,'').replace(/^(?:专业|主修专业)\s*[:：]\s*/u,'').trim()):'';
-    const learned=!!degree&&i+1<end&&major.length<=90;
-    const facts=[{text:row.text,category:'background'},...(learned?[{text:study,category:'background'}]:[])];
-    const boundary=xs[learned?i+2:i+1]?.start??source.length;
-    cuts.add(start);cuts.add(boundary);
-    const details={institution,...(learned?{degree,major}:{})};
-    entries.push({kind:'education',title:institution,start,end:boundary,anchor:duration.rest?row.text:xs[i-1].text,date:row.text,duration,facts,details,detailQuotes:{institution:duration.rest?row.text:xs[i-1].text,...(learned?{degree:study,major:study}:{})}});
+    const entry=educationAt(source,xs,i,from,end);
+    if(!entry)continue;
+    cuts.add(entry.start);cuts.add(entry.end);entries.push(entry);
    }
   }else{
    const markers=[];
    for(let i=from;i+1<end;i++){
-    const first=xs[i],date=xs[i+1],duration=experiencePeriod(date.text);
-    const title=first.text.replace(/^(?:项目名称|项目名)\s*[:：]\s*/u,'').replace(/^#{1,4}\s+/u,'').trim();
-    if(title.length<2||title.length>100||heading.test(first.text)||generic.test(title)||/^[（(]|[。！？.?!；;，,]$/u.test(title)||/[:：]/u.test(title)||experiencePeriod(first.text)||fieldWords.test(first.text)||!duration)continue;
-    if(duration.rest&&!roleName.test(duration.rest))continue;
-    markers.push({i,title,duration,anchor:first.text,date:date.text});
+    const first=xs[i],period=experiencePeriod(first.text);
+    // Compact tables have a dated header ending in a distinct role column.
+    const columns=period?.rest.match(/^(.{2,100}?)[\s，,|｜]+([^\s，,|｜]{1,24})$/u);
+    const inline=columns&&roleFromExperienceHeader(period.rest,columns[1])===columns[2]&&fieldWords.test(xs[i+1].text);
+    if(period&&!inline)continue;
+    const date=inline?first:xs[i+1],duration=inline?{...period,rest:columns[2]}:experiencePeriod(date.text);
+    const title=(inline?columns[1]:first.text).replace(/^(?:项目名称|项目名)\s*[:：]\s*/u,'').replace(/^#{1,4}\s+/u,'').trim();
+    if(title.length<2||title.length>100||heading.test(title)||generic.test(title)||/^[（(]|[。！？.?!；;，,]$/u.test(title)||unrelated.test(title)||notRecord.test(title)||fieldWords.test(title)||!duration)continue;
+    if(!inline&&duration.rest&&!roleName.test(duration.rest))continue;
+    markers.push({i,title,duration,date:date.text,bodyStart:inline?i+1:i+2,anchor:source.slice(first.start,date.start+date.text.length)});
    }
    for(const [j,m] of markers.entries()){
-    const bound=markers[j+1]?.i??end,body=xs.slice(m.i+2,bound);
-    const useful=body.filter(l=>fieldWords.test(l.text)||/^[-•●▪·]\s*\S/u.test(l.text));
-    if(!useful.length)continue;
+    // Even an unrecognized dated entry starts a new scope. It remains available
+    // to the model, but cannot donate its facts to the previous project.
+    let bound=m.bodyStart;
+    const limit=markers[j+1]?.i??end;
+    while(bound<limit&&!experiencePeriod(xs[bound].text))bound++;
+    const facts=projectFacts(source,xs.slice(m.bodyStart,bound));
+    if(!facts.length)continue;
     const start=xs[m.i].start,boundary=xs[bound]?.start??source.length;
     cuts.add(start);cuts.add(boundary);
-    const header=source.slice(start,xs[m.i+1].start+m.date.length);
-    entries.push({kind:'project',title:m.title,start,end:boundary,anchor:header,date:m.date,duration:m.duration,
-      facts:useful.map(l=>({text:l.text,category:classify(l.text)})),details:{role:m.duration.rest},detailQuotes:{role:m.duration.rest?m.date:''}});
+    entries.push({kind:'project',title:m.title,start,end:boundary,anchor:m.anchor,date:m.date,duration:m.duration,
+      facts,details:{role:m.duration.rest},detailQuotes:{role:m.duration.rest?m.date:''}});
    }
   }
   p=end-1;

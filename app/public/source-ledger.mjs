@@ -25,24 +25,25 @@ export function installSourceLedger({root,head,tools,onFilter,onCategoryChange})
   stats.toggleAttribute('data-selection-hidden',index<0);
   if(index>=0)highlight.style.setProperty('--source-ledger-shift',index*100+'%');
   for(const [key,{button}]of cards){button.setAttribute('aria-pressed',String(key===selected));button.tabIndex=key===(selected==='removed'?'all':selected)?0:-1;}removed.setAttribute('aria-pressed',String(selected==='removed'));onFilter();};
- for(const [key,label]of [['all','来源'],['enabled','启用'],['disabled','停用'],['action','需要处理']]){const button=node('button',undefined,stats);button.type='button';button.className='secondary';button.setAttribute('aria-pressed',String(key==='all'));button.tabIndex=key==='all'?0:-1;button.onclick=()=>select(key);node('span',label,button);cards.set(key,{button,number:node('strong','−',button)});}
+ const switchScope=value=>value!==selected&&onCategoryChange?onCategoryChange([],()=>select(value)):select(value);
+ for(const [key,label]of [['all','来源'],['enabled','启用'],['disabled','停用'],['action','需要处理']]){const button=node('button',undefined,stats);button.type='button';button.className='secondary';button.setAttribute('aria-pressed',String(key==='all'));button.tabIndex=key==='all'?0:-1;button.onclick=()=>switchScope(key);node('span',label,button);cards.set(key,{button,number:node('strong','−',button)});}
  stats.addEventListener('keydown',event=>{
   const entries=[...cards],at=entries.findIndex(([,card])=>card.button===event.target);
   if(at<0||event.altKey||event.ctrlKey||event.metaKey)return;
   const target={ArrowLeft:(at+entries.length-1)%entries.length,ArrowRight:(at+1)%entries.length,Home:0,End:entries.length-1}[event.key];
   if(target===undefined)return;
   event.preventDefault();
-  const [key,{button}]=entries[target];select(key);button.focus({preventScroll:true});
+  const [key,{button}]=entries[target];switchScope(key);button.focus({preventScroll:true});
  });
  const add=document.getElementById('source-add-open');if(!add.querySelector('svg')){const mark=document.createElementNS('http://www.w3.org/2000/svg','svg');mark.setAttribute('viewBox','0 0 24 24');mark.setAttribute('aria-hidden','true');mark.innerHTML='<path d="M12 5v14M5 12h14"/>';add.prepend(mark);}
- const removed=node('button','已删除',undefined);removed.type='button';removed.setAttribute('aria-pressed','false');removed.onclick=()=>select(selected==='removed'?'all':'removed');
+ const removed=node('button','已删除',undefined);removed.type='button';removed.setAttribute('aria-pressed','false');removed.onclick=()=>switchScope(selected==='removed'?'all':'removed');
  const reset=scope=>{const search=document.getElementById('source-search');search.value='';select(scope);search.focus({preventScroll:true});};
  const search=document.getElementById('source-search');search.after(removed);
  const categoryButtons=new Map();
  const selectCategory=value=>{
   if(!categoryButtons.has(value))return;
   const apply=()=>{category=value;for(const [key,button] of categoryButtons)button.setAttribute('aria-pressed',String(key===category));updateCounts();select('all');};
-  if(category!==value&&onCategoryChange)onCategoryChange([...categoryButtons.values()],apply);else apply();
+  if((category!==value||selected!=='all')&&onCategoryChange)onCategoryChange([...categoryButtons.values()],apply);else apply();
  };
  {
   const nav=node('nav',undefined,undefined,'mixed-source-categories');nav.setAttribute('aria-label','来源分类');search.closest('.source-tools').before(nav);

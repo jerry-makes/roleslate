@@ -1,18 +1,11 @@
 import {showReadPlaceholder} from './read-state.mjs';
-import {closeIcon,emptyState} from './ui-surfaces.mjs';
+import {makeElement as add,closeIcon,emptyState} from './ui-surfaces.mjs';
 import {afterSurfaceExit} from './surface-motion.mjs';
 
 const kinds={campus:'校招',social:'社招',internship:'实习'};
 const paths={source:'M13 4h7v7m0-7-9 9m-1-8H5v15h14v-5',next:'M4 12h15m-6-6 6 6-6 6'};
 const dateFormat=new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',timeZone:'Asia/Shanghai'});
 
-function add(parent,tag,value,className){
-  const node=document.createElement(tag);
-  if(value!==undefined)node.textContent=value;
-  if(className)node.className=className;
-  parent?.append(node);
-  return node;
-}
 function icon(button,name){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 24 24');

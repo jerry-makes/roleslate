@@ -1,3 +1,5 @@
+import {revealPanelContent} from './panel-motion.mjs';
+import {checkedProfileKey} from './request-json.mjs';
 import {setNotificationView} from './notification-center.mjs';
 import {reducedSurfaceMotion} from './surface-motion.mjs';
 import {overflowTitle} from './text-overflow-title.mjs';
@@ -30,8 +32,9 @@ export function scheduleForm(root,data,action,{item=null,jobKey='',date='',type=
   if(stageId){job.disabled=true;category.disabled=true;}
   grid.append(category.parentElement,job.parentElement,dateInput.parentElement,time.parentElement);if(item?.origin!=='todo'&&item){job.disabled=true;n(form,'p','日历调整不改写申请或岗位历史。').className='hint';}
   if(data.noteJobsScoped&&!job.disabled){
+    const profileKey=data.profileKey??localStorage.getItem('career-profile-local-key');
     const search=document.createElement('input');search.type='search';search.maxLength=200;search.placeholder='搜索岗位或公司';search.setAttribute('aria-label','搜索关联岗位');job.before(search);let timer,version=0;
-    search.oninput=()=>{clearTimeout(timer);const current=++version;timer=setTimeout(async()=>{if(!form.isConnected)return;search.setAttribute('aria-busy','true');try{const response=await fetch('/api/profile/career/job-options?q='+encodeURIComponent(search.value.trim()),{headers:{'x-profile-key':localStorage.getItem('career-profile-local-key')??''}});const result=await response.json();if(!response.ok)throw Error(result.error);if(current!==version||!form.isConnected)return;const selected=job.selectedOptions[0],value=job.value;job.replaceChildren(new Option('不关联岗位',''));if(value)job.append(new Option(selected?.textContent??value,value));for(const row of result.items)if(row.key!==value)job.append(new Option([row.company,row.title].filter(Boolean).join(' · '),row.key));job.value=value;}catch{if(current===version&&form.isConnected)showResultToast('岗位暂时无法读取，请重试。',{error:true});}finally{if(current===version)search.removeAttribute('aria-busy');}},300);};
+    search.oninput=()=>{clearTimeout(timer);const current=++version;timer=setTimeout(async()=>{if(!form.isConnected)return;search.setAttribute('aria-busy','true');try{const response=await fetch('/api/profile/career/job-options?q='+encodeURIComponent(search.value.trim()),{headers:{'x-profile-key':checkedProfileKey(profileKey)}});const result=await response.json();if(!response.ok)throw Error(result.error);if(current!==version||!form.isConnected)return;const selected=job.selectedOptions[0],value=job.value;job.replaceChildren(new Option('不关联岗位',''));if(value)job.append(new Option(selected?.textContent??value,value));for(const row of result.items)if(row.key!==value)job.append(new Option([row.company,row.title].filter(Boolean).join(' · '),row.key));job.value=value;}catch{if(current===version&&form.isConnected)showResultToast('岗位暂时无法读取，请重试。',{error:true});}finally{if(current===version)search.removeAttribute('aria-busy');}},300);};
   }
   const note=field(form,'备注','textarea',item?.note??'');note.maxLength=item?.sourceNoteId?10000:2000;
   note.parentElement.classList.add('schedule-note-field');
@@ -44,6 +47,12 @@ export function scheduleForm(root,data,action,{item=null,jobKey='',date='',type=
       time.setCustomValidity(time.value&&!dateInput.value?'请先选择日期':'');
       try{scheduleDueAt(dateInput.value,time.value,item?.dueAt);}catch(error){time.setCustomValidity(error.message);}
       return form.checkValidity();
+    };
+    form.matchesSaved=(next,value)=>{
+      const request=form.buildRequest(value);
+      return next.title===value.title.trim()&&(next.note??'')===value.note.trim()&&
+       (next.dueAt??null)===(request.dueAt??null)&&next.type===value.type&&!!next.completed===!!value.completed&&
+       (!request.jobKey||request.jobKey==='o:'+next.jobOpportunityId||request.jobKey==='w:'+next.workspaceId);
     };
     form.acceptSaved=next=>{item=next;completed=next.completed??completed;};
     form.buildRequest=value=>{
@@ -72,6 +81,7 @@ export function renderAgenda(root,data,action,{row=null,items=data.calendar??[],
 }
 export function renderCalendar(root,data,action,state,{workspace=false}={}){
   if(!state){const id=new URLSearchParams(location.search).get('calendar'),item=(data.calendar??[]).find(t=>t.id===id||t.recordId===id),date=dayKey(item?.dueAt)||dayKey(new Date().toISOString());state={month:date.slice(0,7),date,view:item&&!item.dueAt?'list':'month',filter:item?'all':'pending',selectedDay:!!item};const saved=workspace&&!id?readViewState('calendar'):{};if(/^\d{4}-(0[1-9]|1[0-2])$/.test(saved.month)&&['month','list','undated'].includes(saved.view)){state.month=saved.month;state.view=saved.view;state.date=/^\d{4}-\d{2}-\d{2}$/.test(saved.date)&&Number.isFinite(Date.parse(saved.date))?saved.date:saved.month+'-01';state.filter=['all','pending','completed','soon'].includes(saved.filter)?saved.filter:'all';state.selectedDay=true;state.category=['interview','assessment','todo'].includes(saved.category)?saved.category:'all';state.aInitialized=true;}}
+  const oldView=workspace&&root.querySelector('.calendar-a-view-tools button[aria-pressed=true]')?.dataset.calendarView;
   root.replaceChildren();root.classList.add('career-calendar');root.classList.toggle('suite-calendar',workspace);
   // Keep one existing native drawer per calendar, not one per render or record.
   const editItem=workspace?((item,date=state.date)=>{
@@ -80,7 +90,8 @@ export function renderCalendar(root,data,action,state,{workspace=false}={}){
       const feedback=n(null,'p','');feedback.role='status';
       let saving=false;
       editor=createDrawer('日程安排',()=>{},feedback,{unsavedCopyId:"P102",centered:true,saveOnClose:false,preserveScroll:true,canClose:()=>!saving});
-      editor.dialog.id='schedule-edit-dialog';editor.dialog.classList.add('suite-schedule-editor');
+      editor.dialog.id='schedule-edit-dialog';
+      editor.dialog.addEventListener('close',()=>{if(editor.returnDay)root.querySelector('.calendar-a-day[data-date="'+CSS.escape(editor.returnDay)+'"]')?.focus({preventScroll:true});});editor.dialog.classList.add('suite-schedule-editor');
       editor.footer.querySelector('button').textContent='取消';
       const save=button(editor.footer,'保存安排',()=>editor.body.querySelector('form')?.requestSubmit());save.className='suite-primary';
       editor.feedback=feedback;editor.setSaving=value=>{saving=value;save.disabled=value;editor.dialog.setAttribute('aria-busy',String(value));};
@@ -101,11 +112,16 @@ export function renderCalendar(root,data,action,state,{workspace=false}={}){
       catch(error){editor.feedback.textContent='未删除，请重试。';throw error;}finally{editor.setSaving(false);}
     });}).className='suite-delete';
     setNotificationView(panel,item?'calendar:'+item.id:null);
+   editor.returnDay=state.view==='month'?state.date:null;
    editor.open(panel,item?'编辑安排':'新建安排');
   }):null;
   const remember=()=>{if(workspace)writeViewState('calendar',{month:state.month,date:state.date,view:state.view,filter:state.filter,category:state.category});};
   const redraw=()=>{remember();return renderCalendar(root,data,action,state,{workspace});};
-  if(workspace){renderCalendarA(root,data,action,state,editItem,redraw,remember);return state;}
+  if(workspace){
+    renderCalendarA(root,data,action,state,editItem,redraw,remember);
+    if(oldView&&oldView!==state.view)revealPanelContent(root.querySelector('.calendar-a-layout'));
+    return state;
+  }
   const pageHead=workspace?n(root,'div'):null;if(pageHead){pageHead.className='page-head';const copy=n(pageHead,'div');n(copy,'h2','日程，把安排与下一步放在一起');n(copy,'p','具体时间进入日历，未定事项保留为待办。');}const pageTools=pageHead?n(pageHead,'div'):null;if(pageTools)pageTools.className='page-tools';
   const tools=n(root,'div');tools.className='actions calendar-view-tools';
   for(const [value,text]of [['month','月历'],['list','待办列表']]){const b=button(tools,text,()=>{state.view=value;redraw();});b.setAttribute('aria-pressed',String(state.view===value));}
@@ -184,13 +200,15 @@ function renderCalendarA(root,data,action,state,editItem,redraw,remember){
   }
   const tools=n(root,'div');tools.className='calendar-a-toolbar';const dateTools=n(tools,'div');dateTools.className='calendar-a-month-tools';const monthHeading=n(dateTools,'h3',state.month.replace('-',' 年 ')+' 月');
   function displayMonth(date){
-    const month=date.slice(0,7),direction=Math.sign(month.localeCompare(state.month));
+    const month=date.slice(0,7),direction=Math.sign(month.localeCompare(state.month)),wasMonth=state.view==='month',changed=date!==state.date;
     state.month=month;state.date=date;state.view='month';remember();
     monthHeading.textContent=month.replace('-',' 年 ')+' 月';
     for(const stat of stats.querySelectorAll('[data-agenda-scope]'))stat.setAttribute('aria-pressed',String(statIsActive(stat.dataset.agendaScope)));
     for(const [index,b] of [...views.querySelectorAll(':scope>button')].entries())b.setAttribute('aria-pressed',String(index===0));
     renderMonth();
-    if(direction&&!reducedSurfaceMotion()){
+    if(!wasMonth)revealPanelContent(layout);
+    else if(!direction&&changed)revealPanelContent(layout.querySelector('.calendar-a-detail'));
+    else if(direction&&!reducedSurfaceMotion()){
       for(const part of layout.querySelectorAll('.calendar-a-grid,.calendar-a-detail'))part.animate([{opacity:.56,transform:'translateX('+direction*9+'px)'},{opacity:1,transform:'none'}],{duration:170,easing:'ease-out'});
     }
   }
@@ -203,7 +221,7 @@ function renderCalendarA(root,data,action,state,editItem,redraw,remember){
     if(restoreFocus)root.querySelector(group+' button[aria-pressed="true"]')?.focus({preventScroll:true});
   }
   const filters=n(tools,'nav');filters.className='calendar-a-types';filters.setAttribute('aria-label','日程类型');for(const [value,label]of [['all','全部'],['interview','面试'],['assessment','笔试'],['todo','待办']]){const b=button(filters,label,e=>selectGroupOption('category',value,'.calendar-a-types',e.currentTarget));b.setAttribute('aria-pressed',String(state.category===value));}
-  const views=n(root,'div');views.className='calendar-a-view-tools';for(const [value,label]of [['month','月历'],['list','全部安排'],['undated','时间未定（'+rows.filter(i=>!i.dueAt).length+'）']]){const b=button(views,label,e=>selectGroupOption('view',value,'.calendar-a-view-tools',e.currentTarget));b.setAttribute('aria-pressed',String(state.view===value));}
+  const views=n(root,'div');views.className='calendar-a-view-tools';for(const [value,label]of [['month','月历'],['list','全部安排'],['undated','时间未定（'+rows.filter(i=>!i.dueAt).length+'）']]){const b=button(views,label,e=>selectGroupOption('view',value,'.calendar-a-view-tools',e.currentTarget));b.dataset.calendarView=value;b.setAttribute('aria-pressed',String(state.view===value));}
   const status=choose(views,'完成状态',[['all','全部状态'],['pending','待完成'],['completed','已完成'],['soon','未来 7 天']],state.filter);status.onchange=()=>{
     const restoreFocus=document.activeElement===status||status.closest('.v3-select')?.querySelector('[aria-expanded="true"]');
     state.filter=status.value;
@@ -218,11 +236,13 @@ function renderCalendarA(root,data,action,state,editItem,redraw,remember){
     const top=n(card,'div');top.className='calendar-a-event-meta';const badge=n(top,'span',types[item.type]??'待办');badge.className='calendar-a-badge';const time=n(top,'time',!item.dueAt?'时间未定':/^\d{4}-\d{2}-\d{2}$/.test(item.dueAt)?'全天':new Date(item.dueAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}));if(item.dueAt)time.dateTime=item.dueAt;
     n(card,'h3',item.title);if(state.view!=='month'&&item.dueAt)n(card,'small',dayKey(item.dueAt));if(item.jobTitle)n(card,'p',item.jobTitle).className='calendar-a-job';if(item.note&&item.note!==item.title)n(card,'p',item.note).className='calendar-a-note';
     const actions=n(card,'div');actions.className='calendar-a-event-actions';if(item.sourceMailId){const source=n(actions,'a','来源邮件');source.className='workbench-text-link';source.href='/mailbox?mail='+encodeURIComponent(item.sourceMailId);}
-    const complete=button(actions,item.completed?'恢复待办':'标记完成',()=>action(async()=>{complete.disabled=true;try{await data.save({kind:'calendar',operation:'save',id:item.id,sourceVersion:item.sourceVersion,title:item.title,note:item.note,dueAt:item.dueAt,type:item.type,completed:!item.completed});}finally{if(complete.isConnected)complete.disabled=false;}}));complete.setAttribute('aria-label',(item.completed?'恢复待办：':'标记完成：')+item.title);complete.setAttribute('aria-pressed',String(!!item.completed));
+    const complete=button(actions,item.completed?'恢复待办':'标记完成',()=>action(async()=>{complete.disabled=true;try{await data.save({kind:'calendar',operation:'save',id:item.id,sourceVersion:item.sourceVersion,title:item.title,note:item.note,dueAt:item.dueAt,type:item.type,completed:!item.completed});}finally{if(complete.isConnected)complete.disabled=false;}}));complete.setAttribute('aria-label',(item.completed?'恢复待办：':'标记完成：')+item.title);
   }};
   function openCalendarDay(key,firstHiddenId){
+    const changed=key!==state.date;
     state.date=key;state.month=key.slice(0,7);redraw();
     const heading=root.querySelector('#calendar-day-heading'),panel=heading?.closest('.calendar-a-detail');
+    if(changed)revealPanelContent(panel);
     const target=firstHiddenId&&panel?.querySelector('[data-schedule-id="'+CSS.escape(firstHiddenId)+'"]');
     (target||heading)?.focus({preventScroll:true});
     if(target)target.scrollIntoView({block:'nearest'});
@@ -231,6 +251,17 @@ function renderCalendarA(root,data,action,state,editItem,redraw,remember){
   function renderMonth(){
     layout.replaceChildren();layout.classList.remove('calendar-a-list-layout');
     const monthPanel=n(layout,'section');monthPanel.className='calendar-a-month';monthPanel.setAttribute('aria-label','求职月历');const grid=n(monthPanel,'div');grid.className='calendar-a-grid';
+    grid.addEventListener('keydown',event=>{
+      if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.isComposing||!event.target.matches('.calendar-a-day'))return;
+      const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[event.key];
+      if(!step)return;
+      event.preventDefault();
+      const date=new Date(event.target.dataset.date+'T12:00:00');
+      date.setDate(date.getDate()+step);
+      const target=dayKey(date);
+      if(target.slice(0,7)!==state.month){state.month=target.slice(0,7);redraw();}
+      root.querySelector('.calendar-a-day[data-date="'+target+'"]')?.focus({preventScroll:true});
+    });
     for(const day of ['一','二','三','四','五','六','日'])n(grid,'span',day).className='calendar-a-weekday';
     const [year,month]=state.month.split('-').map(Number),offset=(new Date(year,month-1,1).getDay()+6)%7,count=new Date(year,month,0).getDate(),weeks=Math.ceil((count+offset)/7);grid.style.setProperty('--calendar-a-weeks',weeks);
     for(let index=0;index<weeks*7;index++){
@@ -244,5 +275,5 @@ function renderCalendarA(root,data,action,state,editItem,redraw,remember){
     if(items.length)cards(dayPanel,items);else n(dayPanel,'p',state.filter==='all'&&state.category==='all'?'这一天还没有安排':'没有符合筛选条件的安排').className='calendar-a-empty';button(dayPanel,'＋ 添加日程',()=>editItem(null)).className='secondary calendar-a-add';
   }
   if(state.view==='month')renderMonth();else{layout.classList.add('calendar-a-list-layout');const panel=n(layout,'section');panel.className='calendar-a-list';n(panel,'h3',state.view==='undated'?'时间未定':'全部安排');const items=state.view==='undated'?filtered.filter(i=>!i.dueAt):filtered;if(items.length)cards(panel,items);else n(panel,'p','暂无符合条件的安排').className='calendar-a-empty';}
-  const editor=root.calendarEditor;if(editor?.focusAfterRefresh){editor.focusAfterRefresh=false;const card=[...root.querySelectorAll('[data-schedule-id]')].find(n=>n.dataset.scheduleId===editor.itemId);(card??root.querySelector('.calendar-a-new'))?.focus({preventScroll:true});}
+  const editor=root.calendarEditor;if(editor?.focusAfterRefresh){editor.focusAfterRefresh=false;const card=[...root.querySelectorAll('[data-schedule-id]')].find(n=>n.dataset.scheduleId===editor.itemId);(root.querySelector('.calendar-a-day[data-date="'+editor.returnDay+'"]')??card??root.querySelector('.calendar-a-new'))?.focus({preventScroll:true});}
 }

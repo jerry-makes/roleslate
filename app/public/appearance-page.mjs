@@ -1,6 +1,5 @@
 import {currentPresentation,savePresentation} from './presentation-settings.mjs';
 import {settingsButton,settingsEntry,settingsRow,revealSetting,settingsSwitchRow} from './settings-layout.mjs';
-import {renderWindowPlacement} from './window-placement-settings.mjs';
 import {showResultToast} from './ui-surfaces.mjs';
 import {afterSurfaceExit} from './surface-motion.mjs';
 
@@ -100,7 +99,6 @@ export function renderAppearance(root){
  }
  const motionGroup=group(root);const motion=toggle(settingsRow(motionGroup,'减少动态效果',null,'motion'),'减少动态效果',()=>update({reduceMotion:!currentPresentation().reduceMotion}));
  settingsSwitchRow(motion);
- if(window.desktopAPI?.system?.placement)renderWindowPlacement(group(root),window.desktopAPI.system);
  function isDefault(){const p=currentPresentation();return p.defaultAccent??(!p.accent||p.accent==='purple');}
  function paint(){
    const p=currentPresentation(),id=isDefault()?'purple':p.accent||'purple',entry=colors.find(c=>c[0]===id);

@@ -118,7 +118,14 @@ export async function installRoadmap(){
    }
    void show();
  }
+ function childLink(path){
+   if(!document.documentElement.hasAttribute('data-side-tree'))return null;
+   return [...document.querySelectorAll('#shell-navigation a[data-leaf]')].find(a=>a.dataset.leaf===path);
+ }
  function navigationLink(path){
+   const direct=childLink(path)??[...document.querySelectorAll('#app-sidebar .area-button:not(.has-children)')]
+     .find(a=>a.getAttribute('href')===path);
+   if(direct)return visible(direct)?direct:null;
    return [...document.querySelectorAll('.local-nav a,.area-nav a,.dock-footer a,.nav-mega a,a.brand')]
      .find(a=>a.origin===location.origin&&a.pathname===path&&!a.search&&visible(a));
  }
@@ -143,7 +150,7 @@ export async function installRoadmap(){
      }
      link=navigationLink(path);
    }
-   const baseLink=!link&&areaPath!==here()&&areaPath!==path?navigationLink(areaPath):null;
+   const baseLink=!link&&!childLink(path)&&areaPath!==here()&&areaPath!==path?navigationLink(areaPath):null;
    const nextPath=baseLink?areaPath:path;
    const open=()=>{persist(nextPath);location.assign(nextPath)};
    if(ticket!==turn)return;
@@ -724,7 +731,17 @@ export async function installRoadmap(){
  function resizeTour(){if(!committed||busy)return;releaseDock();requestLayout()}
  window.addEventListener('resize',resizeTour);visualViewport?.addEventListener('resize',resizeTour);document.addEventListener('scroll',requestLayout,true);
  window.addEventListener('wheel',event=>{
-   if(!surface||!committed||busy||mapPreview||event.ctrlKey||Math.abs(event.deltaY)<=Math.abs(event.deltaX)||hit(event)!=='protected')return;
+   if(!surface||!committed||busy||mapPreview||event.ctrlKey||Math.abs(event.deltaY)<=Math.abs(event.deltaX))return;
+   const nav=document.getElementById('shell-navigation'),area=hit(event);
+   if(inPractice&&document.documentElement.hasAttribute('data-rail-workspace')&&area==='mask'&&visible(nav)){
+     const rect=nav.getBoundingClientRect();
+     if(event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom){
+       event.preventDefault();
+       nav.scrollTop+=event.deltaY*(event.deltaMode===1?17:event.deltaMode===2?nav.clientHeight:1);
+       return;
+     }
+   }
+   if(area!=='protected')return;
    if(!anchor.dataset.bounds)return;
    const bounds=anchor.getBoundingClientRect();
    if(event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom)return;

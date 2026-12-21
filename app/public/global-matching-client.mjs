@@ -1,3 +1,4 @@
+import {revealPanelContent} from './panel-motion.mjs';
 import {gearPreferences} from './gear-preferences.mjs';
 import {highlightSearch} from './search-highlight.mjs';
 import {matchingRecordName as label,matchingNameSummary} from './matching-record-name.mjs';
@@ -8,7 +9,7 @@ import {showReadPlaceholder} from './read-state.mjs';
 import {showResultToast,anchoredPopover,closeIcon,confirmAction,dialogTitleHelp,emptyState,mountExperienceNudge} from './ui-surfaces.mjs';
 import {reducedSurfaceMotion} from './surface-motion.mjs';
 import {requestJson} from './request-json.mjs';
-import {authorizeAI,aiError} from './ai-models-client.mjs';
+import {bindAIRequest,aiError} from './ai-models-client.mjs';
 import {GEOGRAPHY_CITIES,GEOGRAPHY_REGIONS,canonicalCity} from '/geography-catalog.mjs';
 const roleFamilies={
   "软件与信息技术": "前端开发 后端开发 全栈开发 移动开发 软件测试 运维与云计算 网络安全",
@@ -86,7 +87,6 @@ function installScopeIndicator(fieldset) {
 
 export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteScope,getPreferences=()=>({})}){
  const api=(path,input,signal)=>requestJson('/api/profile/'+path,{signal,method:input===undefined?'GET':'POST',headers:{'x-profile-key':key,...(input===undefined?{}:{'content-type':'application/json'})},...(input===undefined?{}:{body:JSON.stringify(input)})});
- const authorize=(signal,options)=>authorizeAI((path,input)=>api(path.replace('/api/profile/',''),input,signal),'matching',undefined,signal,options);
  const make=(p,t,s)=>{const n=document.createElement(t);if(s!==undefined)n.textContent=s;p.append(n);return n;},button=(p,s,fn)=>{const b=make(p,'button',s);b.type='button';b.className='secondary';b.onclick=fn;return b;};
  const search=document.getElementById('pool-q');
  void mountExperienceNudge(search.closest('.pool-search'),()=>requestJson('/api/profile',{method:'GET',headers:{'x-profile-key':key}}),"请在「我的经历」中添加相关经历，AI 将结合岗位要求评估匹配度。");
@@ -104,7 +104,14 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
  function cancelPreview(){const read=previewRead;if(!read)return;previewRead=null;read.controller.abort();read.finish();}
  d.addEventListener('close',()=>{if(!d.open){viewGeneration++;cancelPreview();operation?.abort();resumeScope=null;}});
 
- const show=(name,showHelp=false,view=name==='历史匹配'?'history':'new')=>{viewGeneration++;cancelPreview();footer.hidden=false;body.dataset.view=view;d.dataset.matchView=view;tabs.hidden=view!=='new'&&view!=='history';newMatch.setAttribute('aria-pressed',String(view==='new'));historyMatch.setAttribute('aria-pressed',String(view==='history'));for(const cls of ['analysis-history-dialog','resume-history-dialog'])d.classList.toggle(cls,view==='history');body.oninput=body.onchange=null;heading.textContent=name;help.setVisible(showHelp);body.replaceChildren();footer.replaceChildren();message.textContent='';if(!d.open)d.showModal();};
+ const show=(name,showHelp=false,view=name==='历史匹配'?'history':'new')=>{
+   const changed=d.open&&body.dataset.view!==view;
+   viewGeneration++;cancelPreview();footer.hidden=false;body.dataset.view=view;d.dataset.matchView=view;tabs.hidden=view!=='new'&&view!=='history';newMatch.setAttribute('aria-pressed',String(view==='new'));historyMatch.setAttribute('aria-pressed',String(view==='history'));for(const cls of ['analysis-history-dialog','resume-history-dialog'])d.classList.toggle(cls,view==='history');body.oninput=body.onchange=null;heading.textContent=name;help.setVisible(showHelp);body.replaceChildren();footer.replaceChildren();message.textContent='';
+   if(!d.open)d.showModal();
+   else if(changed&&view!=='history')revealPanelContent(body);
+   if(changed||view==='history')d.scrollTop=0;
+   return changed;
+ };
  const act=async fn=>{if(busy)return;busy=true;d.setAttribute('aria-busy','true');try{await fn();}catch(e){message.textContent=errorText(e);}finally{busy=false;d.removeAttribute('aria-busy');}};
  const bounded=r=>r?.ruleVersion==='bounded-match-v1';
  const matchPrefs=gearPreferences(key);
@@ -154,11 +161,9 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
    const popup=anchoredPopover(gear,panel,{width:210});
    return ()=>{if(field.validity.valid)return true;popup.show();field.focus();field.reportValidity();return false;};
  }
- async function confirmRound(plan,signal,opener,id){
-   let signature;
-   const authorized=await authorize(signal,{materials:`本轮匹配 ${plan.batchCount} 个岗位，按需分批调用。发送本批岗位资料、筛选偏好和「我的经历」中选取的事实、技能、求职方向及地点`,
-     onDescription:info=>{signature=info.configurationSignature;},opener,cancelLabel:'取消',confirmLabel:'授权并开始匹配'});
-   if(!authorized||signal.aborted)return null;
+ async function startRound(plan,signal,id){
+   const signature=await bindAIRequest((path,input)=>api(path.replace('/api/profile/',''),input,signal),'matching',undefined,signal);
+   if(signal.aborted)return null;
    return (await api('global-matching',{action:'startRound',id,previewFingerprint:plan.previewFingerprint,configurationSignature:signature})).record;
  }
  const status=r=>bounded(r)&&r.status==='completed'&&r.reviewed<r.eligible?'本轮结束':r.status==='completed'?'已完成':r.status==='running'?'运行中':r.status==='paused'?'已暂停':'失败';
@@ -173,12 +178,15 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
  function paintTask(record){
    const running=record.status==='running',failed=record.status==='failed',cancel=running&&pointerCancel;
    const waiting=starting===record.key&&!running,ending=stopping===record.key&&running;
-   const text=ending?'正在取消…':waiting?'准备匹配…':running?(cancel?'取消匹配':'匹配中 '+record.roundReviewed+'/'+record.roundSize):failed?'重试匹配':'继续匹配';
-   const label=ending||waiting?text:running?'取消匹配，当前进度 '+record.roundReviewed+' / '+record.roundSize:text;
+   const stage=record.stage==='ranking'?'排序中':record.stage==='evaluating'?'分析中':'匹配中';
+   const counted=Number.isInteger(record.roundReviewed)&&Number.isInteger(record.roundSize)&&record.roundSize>0;
+   const progress=stage+(counted?' '+record.roundReviewed+'/'+record.roundSize:'');
+   const text=ending?'正在取消…':waiting?'准备匹配…':running?(cancel?'取消匹配':progress):failed?'重试匹配':'继续匹配';
+   const label=ending||waiting?text:running?'取消匹配，'+progress:text;
    if(task.textContent!==text)task.textContent=text;
    task.dataset.state=record.status;task.dataset.cancel=String(cancel);
    task.setAttribute('aria-label',label);task.title=failed&&record.error?errorText({message:record.error}):label;
-   const ratio=running&&record.roundSize>0?Math.max(0,Math.min(1,record.roundReviewed/record.roundSize)):0;
+   const ratio=running&&counted?Math.max(0,Math.min(1,record.roundReviewed/record.roundSize)):0;
    task.style.setProperty('--match-progress',(ratio*100)+'%');
    task.disabled=waiting||ending;
  }
@@ -203,7 +211,7 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
      if(!current())return;
      if(!plan.batchCount)throw Error('match_no_remaining');
      if(!plan.profileReady)throw Error('match_profile_required');
-     const started=await confirmRound(plan,controller.signal,task,record.id);
+     const started=await startRound(plan,controller.signal,record.id);
      if(started&&current()){bindScope({...started,key:record.key,canContinue:record.canContinue});await onRefreshScope();}
    }catch(e){if(current())showResultToast(errorText(e),{error:true});}
    finally{if(operation===controller)operation=null;if(starting===record.key)starting=null;if(active?.key===record.key)paintTask(active);}
@@ -245,7 +253,7 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
        if(!current())return;
        if(!plan.batchCount)throw Error('match_no_remaining');
        if(!plan.profileReady)throw Error('match_profile_required');
-       const started=await confirmRound(plan,controller.signal,start,record.id);
+       const started=await startRound(plan,controller.signal,record.id);
        if(started&&current()){
          d.close();
          await onRefreshScope().catch(()=>showResultToast('岗位列表刷新失败，请重试。',{error:true}));
@@ -257,7 +265,7 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
  }
  function historyActions(parent,r,removed){
    let failureToast;
-   const more=button(parent,'更多',()=>popup.show());more.classList.add('small');more.setAttribute('aria-haspopup','true');
+   const more=button(parent,'更多',()=>popup.show());more.classList.add('small');more.dataset.reserveLabel='删除中…';more.setAttribute('aria-haspopup','true');
    const panel=make(parent,'div'),popup=anchoredPopover(more,panel,{width:150,menu:true});
    button(panel,'重命名',()=>{popup.hide();rename(r);});
    if(r.canContinue&&r.status!=='running')button(panel,'匹配设置',async()=>{popup.hide();await selectScope('match:'+r.id);if(active?.id===r.id)continueRound(active);});
@@ -304,7 +312,7 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
    return {history};
  }
  async function historyView(){
-   show('历史匹配');footer.hidden=true;const generation=viewGeneration,current=()=>generation===viewGeneration&&d.open;
+   const changed=show('历史匹配');footer.hidden=true;const generation=viewGeneration,current=()=>generation===viewGeneration&&d.open;
    const region=make(body,'div');region.className='pool-history-state';showReadPlaceholder(region,'正在读取历史匹配');
    try{
      const [modern,legacy]=await Promise.all([api('global-matching?summaries=1'),legacyHistory(current)]);
@@ -339,7 +347,7 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
        }
        const conditions=summary?.conditions.flatMap(x=>[x.field,x.value,x.title])??[];
        const entry={row,title:info.querySelector('strong'),stamp,name,time:date(r),text:[name,date(r),r.name,...conditions].join(' ').normalize('NFKC').toLocaleLowerCase()};entries.push(entry);
-       button.onclick=()=>{historyFocus=r.id;historyScroll=list.scrollTop;selectScope((old?'legacy:':'match:')+r.id);};
+       button.onclick=()=>{historyFocus=r.id;historyScroll=d.scrollTop;selectScope((old?'legacy:':'match:')+r.id);};
        if(!old)historyActions(row,r,()=>{
          const index=entries.indexOf(entry);entries.splice(index,1);row.remove();
          if(historyFocus===r.id)historyFocus=null;
@@ -348,7 +356,7 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
          const visible=entries.filter(e=>!e.row.hidden);
          const next=entries.slice(index).find(e=>!e.row.hidden)??visible.at(-1);
          (next?.row.querySelector('[data-history-id]')??search).focus({preventScroll:true});
-         historyScroll=list.scrollTop;
+         historyScroll=d.scrollTop;
        });
      }
      const noHits=make(body,'div');noHits.className='pool-history-state';
@@ -359,12 +367,12 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
        const any=entries.some(e=>!e.row.hidden);list.hidden=!any;noHits.hidden=any;
      }
      search.oninput=filter;filter();
-     list.scrollTop=historyScroll;const selected=[...list.querySelectorAll('button')].find(b=>b.dataset.historyId===historyFocus&&!b.parentElement.hidden);
+     d.scrollTop=historyScroll;const selected=[...list.querySelectorAll('button')].find(b=>b.dataset.historyId===historyFocus&&!b.parentElement.hidden);
      if(selected){selected.parentElement.setAttribute('aria-current','true');selected.focus({preventScroll:true});}
    }catch{
      if(!current())return;body.replaceChildren(region);region.replaceChildren();
      emptyState(region,{title:'匹配历史读取失败',heading:'h3',secondary:{label:'重试',onClick:historyView}});
-   }
+   }finally{if(changed&&current())revealPanelContent(body);}
  }
  const split=v=>v.split(/[,，、\n]/).map(v=>v.trim()).filter(Boolean);
 
@@ -468,7 +476,7 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
          if(!plan.profileReady){profileLink.hidden=false;message.textContent=errors.match_profile_required;return;}
          start.textContent='正在开始';
          restoreFocus=true;submitting=true;busy=true;
-         const record=await confirmRound(plan,controller.signal,start);if(!record)return;
+         const record=await startRound(plan,controller.signal);if(!record)return;
          if(current())selectScope('match:'+record.id);
          return;
        }
@@ -490,7 +498,7 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
    try{
      const {record:next}=await api('global-matching?roundStatus='+encodeURIComponent(record.id));
      if(active?.key!==record.key)return;
-     if(!next||next.status!==record.status||next.reviewed!==record.reviewed||next.roundReviewed!==record.roundReviewed){
+     if(!next||next.status!==record.status||next.stage!==record.stage||next.reviewed!==record.reviewed||next.roundReviewed!==record.roundReviewed){
        await onRefreshScope();
      }
    }catch{/* The next progress read can recover from a transient connection failure. */}

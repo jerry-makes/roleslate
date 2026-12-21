@@ -93,9 +93,9 @@ const copy = {
   },
   assistant: {
     "#agent-input": ["助理输入区","在这里输入并发送求职问题。比如：请根据我的项目经历准备面试问答。"],
-    "#agent-feed .agent-welcome h2,#agent-feed .agent-message,#agent-feed article": ["对话与回复","这里显示问题和回答。可以接着追问，也可以请助理把结果整理成文档。"],
-    "#agent-history-toggle": ["打开会话记录","用这个按钮打开会话记录，也能在侧栏找到生成的文件。"],
-    "#agent-sessions input[aria-label=\"搜索对话\"]": ["会话记录面板","这里集中放着对话记录和生成的文件。用搜索框按关键词找回以前的对话。"],
+    "#agent-feed .agent-welcome h2,#agent-feed .agent-message,#agent-feed article": ["对话与回复","这里显示问题和回答。可以接着追问，也可以请助理在聊天里起草总结。"],
+    "#agent-history-toggle": ["打开会话记录","用这个按钮打开会话记录，也能在侧栏找到已有文件。"],
+    "#agent-sessions input[aria-label=\"搜索对话\"]": ["会话记录面板","这里集中放着对话记录和已有文件。用搜索框按关键词找回以前的对话。"],
     "#agent-new": ["新建对话","想换一个求职话题时，另开一段对话。"]
   },
   automations: {
@@ -121,7 +121,7 @@ const copy = {
   },
   settings: {
     "#settings-tab-appearance": ["主题与外观","在这组设置里切换深浅模式、调整主题色和界面显示。"],
-    "#settings-tab-generated-files": ["生成文件的位置","在文件与数据设置中，可查看或更改助理生成文件的默认保存位置。"],
+    "#settings-tab-generated-files": ["生成文件的位置","在文件与数据设置中，可查看或更改导出文件的默认保存位置。"],
     "#settings-tab-backup,#settings-backup .settings-panel-head": ["备份与恢复","导出备份可保留工作台资料。恢复时先选择备份文件，再核对将替换什么。"],
     "#settings-tab-help": ["关于","检查更新，查看更新日志和资料隐私说明。"],
     "#settings-back-overview": ["返回设置总览","从当前分组回到总览，再选择其他设置。"]

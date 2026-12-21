@@ -64,3 +64,12 @@ prototypes/model-feasibility/runs/
 prototypes/model-feasibility/results/
 prototypes/decision-workspace/qa/*.png
 prototypes/phase-2a/screenshots/
+
+# Private desktop and distribution state
+.qa-data/
+.local/
+*.sqlite*
+*.db*
+*.dpapi
+workbench-update.json
+distributed-job-sources.json

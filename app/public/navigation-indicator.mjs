@@ -64,14 +64,22 @@ if(nav&&nav.querySelectorAll(':scope > a').length>1){
   let current=selected(nav);
   function depart(){
     if(!current)return;
-    const id=identity(current),base=rectInNav(current,nav),at=painted(nav,current);
-    try{sessionStorage.setItem(key,JSON.stringify({path:location.pathname,id,dx:at.left-base.left,dw:at.width-base.width}));}catch{}
+    // A settled pill has no offset. Reading its geometry after the page
+    // becomes hidden can force layout of the entire outgoing document.
+    const state={path:location.pathname,id:identity(current),dx:0,dw:0};
+    if(moving.has(nav)){
+      const base=rectInNav(current,nav),at=painted(nav,current);
+      state.dx=at.left-base.left;state.dw=at.width-base.width;
+    }
+    try{sessionStorage.setItem(key,JSON.stringify(state));}catch{}
   }
   function arrive(restored=false){
     let prior;
     try{prior=JSON.parse(sessionStorage.getItem(key));sessionStorage.removeItem(key);}catch{}
     current=selected(nav);
-    if(!prior||!current||reducedSurfaceMotion())return;
+    // Hierarchical navigation hides this copy of the tabs. Measuring the
+    // previous pill would still flush the new document's entire layout.
+    if(!prior||!current||document.documentElement.hasAttribute('data-side-tree')||reducedSurfaceMotion())return;
     const type=performance.getEntriesByType('navigation')[0]?.type;
     if(!restored&&type!=='back_forward'&&(type!=='navigate'||!document.referrer||new URL(document.referrer).pathname!==prior.path))return;
     const old=Array.from(nav.querySelectorAll(':scope > a')).find(el=>identity(el)===prior.id);
@@ -83,9 +91,9 @@ if(nav&&nav.querySelectorAll(':scope > a').length>1){
   new MutationObserver(()=>{
     const next=selected(nav);
     if(!next||next===current)return;
-    if(current?.isConnected)animateTab(nav,{id:identity(current),...painted(nav,current)},'pill');
+    if(current?.isConnected&&!document.documentElement.hasAttribute('data-side-tree'))animateTab(nav,{id:identity(current),...painted(nav,current)},'pill');
     current=next;
   }).observe(nav,{subtree:true,attributes:true,attributeFilter:['aria-current']});
-  addEventListener('pagehide',depart);
+  addEventListener('onpageswap' in window?'pageswap':'pagehide',depart);
   addEventListener('pageshow',e=>{if(e.persisted)arrive(true)});
 }

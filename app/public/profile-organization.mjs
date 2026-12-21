@@ -2,9 +2,8 @@ import {removeSurface} from './surface-motion.mjs';
 import {factCategories} from './profile-content.mjs';
 import {experienceDetailLabels} from './experience-structure.mjs';
 import {requestJson} from './request-json.mjs';
-import {organizationRun} from './organization-run.mjs';
-import {closeIcon,confirmAction,unsavedChanges,protectNavigation} from './ui-surfaces.mjs';
-const node=(p,t,text,cls)=>{const n=document.createElement(t);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;p.append(n);return n;};
+import {organizationRun,emptyMaterialMessage} from './organization-run.mjs';
+import {appendElement as node,closeIcon,confirmAction,unsavedChanges,protectNavigation} from './ui-surfaces.mjs';
 const button=(p,text,fn)=>{const b=node(p,'button',text);b.type='button';b.className='secondary';b.onclick=fn;return b;};
 const api=(path,input,options)=>requestJson(path,{method:input===undefined?'GET':'POST',headers:{'x-profile-key':localStorage.getItem('career-profile-local-key')??'',...(input===undefined?{}:{'content-type':'application/json'})},...(input===undefined?{}:{body:JSON.stringify(input)})},options?.fetchRequest,options);
 export function organizationButton(parent,{applyToResume}={}){return button(parent,'AI 整理',()=>openOrganization({applyToResume}));}
@@ -23,13 +22,17 @@ export async function openOrganization({applyToResume,sourceText='',initialMode,
  const error=e=>{result.textContent=({task_cancelled:'已停止整理',task_stopped:'已停止整理',profile_revision_conflict:'经历已在其他窗口变化，请重新核对归属后保存。',organization_duplicate_experience:'已有同名经历，请选择补充到已有经历。',organization_no_new_facts:'所选事实已存在，无需重复保存。',organization_undo_conflict:'其中的事实已被修改，不能直接撤销。',resume_ai_configuration_required:'请先配置 AI 服务。'})[e.message]??('未完成：'+e.message);};
  function syncMode(){if(!profileMode)return;materialMode??=!currentData?.proposals.some(p=>p.status==='pending');source.hidden=!materialMode;review.hidden=materialMode;parse.hidden=!materialMode;reviewCurrent.hidden=!!onBack&&!materialMode;reviewCurrent.textContent=materialMode?'查看待确认':'整理新材料';const index=materialMode?1:2;const steps=d.querySelector('.organization-flow-steps');if(steps)steps.innerHTML=['导入原文','AI 整理','核对确认'].map((label,i)=>(i===index?'<strong aria-current="step">'+label+'</strong>':'<span>'+label+'</span>')).join('<span aria-hidden="true">›</span>');if(materialMode)input.focus({preventScroll:true});}
  async function load(){try{currentData=await api('/api/profile/organization');draw();initialReview=currentReview();syncMode();return true;}catch(e){error(e);return false;}}
+ input.addEventListener('input',()=>{if(result.textContent===emptyMaterialMessage)result.textContent='';});
  async function extract(){
   if(busy||!input.value.trim())return;
   busy=true;input.readOnly=true;review.inert=true;parse.disabled=true;
-  const run=organizationRun(footer,api,(config,signal)=>confirmAction('这次整理的材料将发送给'+config.provider+'，可能计费。',{parent:d,signal,title:'发送这份材料？',cancelLabel:'取消',confirmLabel:'发送并整理',danger:false}));
+  const run=organizationRun(footer,api);
   const stop=button(footer,'停止整理',async()=>{stop.disabled=true;try{await run.stop();}catch(e){error(e);stop.disabled=false;}});
   let ready=false;
-  try{await run.extract({resume_text:input.value,source_reviewed:true});initialText=input.value.trim();if(profileMode)materialMode=false;ready=await load();run.check();if(ready)result.textContent='';}
+  try{
+   const outcome=await run.extract({resume_text:input.value,source_reviewed:true});
+   if(outcome?.empty===true){result.textContent=emptyMaterialMessage;return;}
+   initialText=input.value.trim();if(profileMode)materialMode=false;ready=await load();run.check();if(ready)result.textContent='';}
   catch(e){ready=false;if(e.message!=='本次 AI 操作已取消，输入仍保留。')error(e);}
   finally{busy=false;input.readOnly=!!onBack;review.inert=false;parse.disabled=false;stop.remove();if(ready)run.complete(footer);else run.reset();}
  }

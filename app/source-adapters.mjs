@@ -1,3 +1,4 @@
+import {retiredPlatform,allowCollection} from './recruitment-search-policy.mjs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { atomicJson, readJson } from '../desktop/settings.mjs';
@@ -36,7 +37,7 @@ import {createBossAdapter} from './boss-adapter.mjs';
 import {PLATFORM_SOURCES,createJobPlatformAdapter} from './job-platforms.mjs';
 
 export function createSourceRegistry(adapters = [], discoveryAdapters, {bossService,platformServices={}}={}) {
-  discoveryAdapters??=[...createDiscoveryAdapters(),createPublicArticleIndex(),createJiachenArticles(),createOfferBiuDirectory(),createFeedAdapter(),createBeisenAdapter(),createHustCampusAdapter(),createUstcJobsAdapter(),createNcssJobsAdapter(),createSc91JobsAdapter(),createCmbJobsAdapter(),createHotjobAdapter(),createBeisenApiAdapter(),createMokaWebsiteAdapter(),createGdrcJobsAdapter(),createBrowserAtsAdapter('moka_public'),createBrowserAtsAdapter('feishu_public'),createBossAdapter({sessionService:bossService}),...PLATFORM_SOURCES.map(source=>createJobPlatformAdapter(source,platformServices[source.platform]))];
+  discoveryAdapters??=[...createDiscoveryAdapters(),createPublicArticleIndex(),createJiachenArticles(),createOfferBiuDirectory(),createFeedAdapter(),createBeisenAdapter(),createHustCampusAdapter(),createUstcJobsAdapter(),createNcssJobsAdapter(),createSc91JobsAdapter(),createCmbJobsAdapter(),createHotjobAdapter(),createBeisenApiAdapter(),createMokaWebsiteAdapter(),createGdrcJobsAdapter(),createBrowserAtsAdapter('moka_public'),createBrowserAtsAdapter('feishu_public'),...(bossService?[createBossAdapter({sessionService:bossService})]:[]),...PLATFORM_SOURCES.filter(source=>platformServices[source.platform]).map(source=>createJobPlatformAdapter(source,platformServices[source.platform]))];
   const entries = new Map();
   const register = adapter => {
     if (!adapter?.sourceId || entries.has(adapter.sourceId) || ['discover','normalize','validate'].some(name => typeof adapter[name] !== 'function')) throw new Error('invalid_job_source');
@@ -96,9 +97,10 @@ export function createSourceInspector({ store, cache = createSourceCache(store.s
         const abort=()=>reject(Error(signal.aborted?'source_cancelled':'source_timeout'));
         requestSignal.addEventListener('abort',abort,{once:true});
         Promise.resolve().then(()=>{check();const allowedArticle=officialArticleUrl(url);
-          return fetcher(url,{signal:requestSignal,publicFeed:true,aiDetail,...(allowedArticle||allowedTarget?{beforeRead:target=>{
+          allowCollection(url);return fetcher(url,{signal:requestSignal,publicFeed:true,aiDetail,beforeRead:target=>{
+            allowCollection(target);
             if(allowedArticle&&officialArticleUrl(target.href)!==allowedArticle||allowedTarget&&!allowedTarget(target.href))throw Error('source_access_required');
-          }}:{})});}).then(result=>{check();resolve(result);},reject).catch(reject).finally(()=>requestSignal.removeEventListener('abort',abort));
+          }});}).then(result=>{check();resolve(result);},reject).catch(reject).finally(()=>requestSignal.removeEventListener('abort',abort));
         if(requestSignal.aborted)abort();
       });}catch(error){if(signal.aborted)throw Error('source_cancelled');if(requestSignal.aborted)throw Error('source_timeout');if(['ENOTFOUND','ECONNRESET','ECONNREFUSED','ETIMEDOUT'].includes(error.code))throw Error('source_network_failed');throw error;}
     };

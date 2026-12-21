@@ -16,6 +16,10 @@ export function sourceLoginAction(source){
 export function sourceActionState(source,{state=source.status,pending=false,active=false,platformOperation}={}){
  const result=(priority,group,label,tone)=>({priority,group,needsAction:group==='action',label,tone});
  if(source.removed||source.removedAt)return result(90,'removed');
+ if(source.searchOnly){
+  if(source.enabled)return result(60,'ready','仅搜索','never');
+  return source.activationState==='setup'?result(60,'available','仅搜索','never'):result(60,'disabled','仅搜索','disabled');
+ }
  if(source.catalogDisabled)return result(79,'disabled','目录已停用','disabled');
  const connection=source.connection?.status,canLogin=sourceLoginSupported(source);
  if(canLogin&&connection==='login_pending'&&!active&&!platformOperation){

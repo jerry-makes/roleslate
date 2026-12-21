@@ -16,7 +16,7 @@ function pronunciations(){
  return readings;
 }
 const compact=text=>String(text??'').normalize('NFKC').replace(/\s+/gu,'').toLowerCase();
-function forms(text){
+function forms(text,short=false){
  const syllables=[],initials=[],chars=Array.from(text),dictionary=pronunciations();
  for(let i=0;i<chars.length;i++){
   const pair=phrases.get(chars[i]+(chars[i+1]??''));
@@ -24,7 +24,7 @@ function forms(text){
   const sound=dictionary.get(chars[i]);
   syllables.push(sound??chars[i]);initials.push(sound?.[0]??chars[i]);
  }
- return [syllables.join(''),initials.join('')];
+ return [short?syllables.map(s=>s.slice(0,2)).join(' '):syllables.join(''),initials.join('')];
 }
 export function titleTerms(title){
  const literal=compact(title);
@@ -35,9 +35,16 @@ export function titleNeedles(query){
  const mixed=/\p{Script=Han}/u.test(literal)&&/[a-z]/.test(literal);
  return [...new Set([literal,phonetic,...(mixed?[forms(phonetic)[0]]:[])])];
 }
+// A two-letter acronym may start a syllable, but must not match its middle
+// (e.g. "AI" inside "kai"). Literal text, initials and longer fragments still work.
+export const shortTitleQuery=term=>/^[a-z]{2}$/.test(term);
+export function shortTitleMatch(title,term){
+ const literal=compact(title);
+ return literal.includes(term)||forms(literal,true).some(value=>value.includes(term));
+}
 const memo=new WeakMap();
 export function titleMatches(job,needles){
  let row=memo.get(job);
  if(!row||row.title!==job.title){row={title:job.title,terms:titleTerms(job.title)};memo.set(job,row);}
- return needles.some(term=>row.terms.includes(term));
+ return needles.some(term=>row.terms.includes(term)&&(!shortTitleQuery(term)||shortTitleMatch(job.title,term)));
 }

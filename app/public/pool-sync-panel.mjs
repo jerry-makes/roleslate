@@ -34,10 +34,12 @@ export function createPoolSyncPanel({progressRow,feedback,stop,onRetry,onRestart
   showNames.setAttribute('aria-controls',namesList.id);showNames.setAttribute('aria-expanded','false');
   showNames.onclick=()=>{namesList.hidden=!namesList.hidden;showNames.setAttribute('aria-expanded',String(!namesList.hidden));showNames.textContent=namesList.hidden?'查看名单':'收起名单';};
  const actions=make('footer',undefined,holder,'task-progress-actions');
- const sources=make('a','查看来源',actions,'ui-action-link secondary');sources.href='/crawler';
+ const sourceActions=make('div',undefined,actions,'pool-progress-source-controls');
+ const sources=make('a','查看来源',sourceActions,'ui-action-link secondary');sources.href='/crawler';
  const controls=make('div',undefined,actions,'pool-progress-footer-controls');
- const retryFailed=make('button','重试失败来源',controls,'secondary');retryFailed.id='pool-retry-failed';retryFailed.type='button';retryFailed.hidden=true;retryFailed.disabled=true;
- retryFailed.onclick=()=>onRetry('failed');
+ const retryFailed=make('button','重试失败来源',sourceActions,'secondary');retryFailed.id='pool-retry-failed';retryFailed.type='button';retryFailed.hidden=true;retryFailed.disabled=true;
+ let runs=[],batch;
+ retryFailed.onclick=()=>onRetry('failed',batch?.runId);
  const restart=onRestart?make('button','从头获取',controls,'secondary'):null;
  if(restart){restart.id='pool-restart-fetch';restart.type='button';restart.hidden=true;restart.title='重新读取启用的来源，保留已保存岗位';restart.onclick=onRestart;}
  controls.append(stop);const retry=make('button','继续更新',controls,'secondary');retry.type='button';retry.onclick=()=>onRetry();
@@ -91,10 +93,31 @@ export function createPoolSyncPanel({progressRow,feedback,stop,onRetry,onRestart
   holder.inert=!expanded;toggle.textContent=expanded?(active()?'收起':'关闭'):'查看进度';
   toggle.setAttribute('aria-expanded',String(expanded));
   toggle.setAttribute('aria-label',expanded?(active()?'收起岗位更新详情':'关闭岗位更新详情'):'展开岗位更新详情');
-  title.textContent=expanded?'岗位池更新':stageLabel(current??{});
+  // This receipt only describes a collection run. Search-only sources can
+  // still be enabled and returning matches beside it.
+  title.textContent=expanded?'岗位池更新':current?.status==='disabled'?'本轮同步无可用来源':stageLabel(current??{});
   stop.hidden=!active();retry.hidden=active();
   const status=current?.resultStatus??current?.status;
-  retryFailed.hidden=active()||!(poolProgressValues(current??{}).failed>0);
+  const stopped=status==='stopped'&&current?.stopReason==='stop_requested';
+  const own=runs.find(x=>x.runId===current?.runId);
+  batch=own??(stopped?runs[0]:null);
+  // Use the existing count for the current receipt. The footer can then
+  // retain access to the preceding failure even across a partial stop.
+  const count=values.get('failed');
+  const earlier=own&&!active()&&poolProgressValues(current).failed>0?runs[runs.indexOf(own)+1]:null;
+  if(earlier){
+   const link=count.querySelector('a')??make('a',count.textContent);
+   link.href='/crawler?failureRun='+encodeURIComponent(own.runId);
+   link.title='查看本轮失败来源';
+   link.setAttribute('aria-label',link.title+'（'+link.textContent+'）');
+   if(!link.isConnected)count.replaceChildren(link);
+  }else if(count.firstElementChild)count.textContent=count.textContent;
+  retryFailed.textContent=earlier?'重试本轮失败':'重试失败来源';
+  const linked=earlier??batch??(!active()?runs[0]:null);
+  const prior=linked&&linked.runId!==current?.runId;
+  sources.textContent=linked?(prior?'查看上次失败来源（'+linked.failures.length+'）':'查看失败来源'):'查看来源';
+  sources.href=linked?'/crawler?failureRun='+encodeURIComponent(linked.runId):'/crawler';
+  retryFailed.hidden=active()||(!batch&&!(poolProgressValues(current??{}).failed>0));
   retry.textContent=status==='idle'?'获取岗位':status==='completed'&&!current?.remainingSources&&!current?.stopReason?'再次更新':'继续更新';
   const stoppedByUser=status==='stopped'&&current?.stopReason==='stop_requested';
   if(restart)restart.hidden=active()||current?.scope==='failed'||status!=='stopped'&&status!=='interrupted';
@@ -114,7 +137,7 @@ export function createPoolSyncPanel({progressRow,feedback,stop,onRetry,onRestart
  toggle.onclick=()=>{if(!expanded)expanded=true;else if(active())expanded=false;else{dismissed=true;resetClocks();}paint();if(dismissed)(opener?.isConnected&&!opener.disabled?opener:document.getElementById('discovery-refresh'))?.focus({preventScroll:true});};
  compactViewport.addEventListener('change',()=>{if(compactViewport.matches&&active()&&!dismissed&&expanded&&!preserveExpansion){expanded=false;paint();}});
  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();toggle.click();if(!panel.hidden)toggle.focus();}});
- return {element:panel,open,setRuntime,setRetryDisabled(disabled){retry.disabled=retryFailed.disabled=disabled;if(restart)restart.disabled=disabled;},begin(startedAt,scope,{reattach=false,expandOnStart=false}={}){
+ return {element:panel,open,setRuntime,setRuns(value){runs=value??[];paint();},setRetryDisabled(disabled){retry.disabled=retryFailed.disabled=disabled;if(restart)restart.disabled=disabled;},begin(startedAt,scope,{reattach=false,expandOnStart=false}={}){
   preserveExpansion=expandOnStart;
   const keepExpanded=scope==='failed'&&!panel.hidden&&expanded;
   const clock=clockFor(scope);if(!reattach&&clock.activeRun){clock.activeRun=null;rememberClocks();}
@@ -143,7 +166,7 @@ export function createPoolSyncPanel({progressRow,feedback,stop,onRetry,onRestart
    if(belongs){clock.activeRun=null;rememberClocks();}
    clock.start=null;
   }
-  stageCopy.textContent=stageCopy.title=stageLabel(value);panel.dataset.status=value.status;
+  stageCopy.textContent=stageCopy.title=value.stopReason==='stop_requested'&&Number.isSafeInteger(value.executedSources)?'已取消 · 已执行 '+value.executedSources+' 个来源':stageLabel(value);panel.dataset.status=value.status;
   const counts=poolProgressValues(value),labels=poolProgressMetricLabels(value);
   for(const [key,node]of values){
    node.textContent=poolProgressMetricText(value,key,counts[key]);

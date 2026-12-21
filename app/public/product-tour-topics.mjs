@@ -29,7 +29,7 @@ export function observeModuleNavigation(onArchiveEntry) {
   window.addEventListener('keydown',reset,true);
   window.addEventListener('click',event=>{
     reset();
-    const link=event.target.closest?.('.area-nav a.area-button,.nav-mega a.nav-item,.local-nav a.local-item');
+    const link=event.target.closest?.('.area-nav a.area-button,.area-nav a.side-leaf,.nav-mega a.nav-item,.local-nav a.local-item');
     if(!link||!event.isTrusted||event.button!==0||event.ctrlKey||event.shiftKey||event.altKey||event.metaKey||
        (link.target && link.target!=='_self')||link.hasAttribute('download')||window.opener||window.top!==window)return;
     const url=new URL(link.href);

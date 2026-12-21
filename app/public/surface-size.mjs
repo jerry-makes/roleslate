@@ -39,6 +39,17 @@ function move(state,from,to){
  running.add(state);
  animation.finished.then(()=>{if(state.animation===animation)stop(state);},()=>{});
 }
+// A disclosure inside a live results page must not start watching unrelated
+// search/filter refreshes. Resize only around this explicit layout change.
+export function resizeSurfaceOnce(element,update){
+ const from=box(element);
+ for(const active of running)if(active.element===element)stop(active);
+ update();
+ const state={element};
+ move(state,from,box(element));
+ return ()=>{if(state.animation)stop(state);};
+}
+
 export function watchSurfaceSize(element,from){
  if(!element||watched.has(element))return;
  const state={element,size:box(element),viewport:viewport(),animation:null};

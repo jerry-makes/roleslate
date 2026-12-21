@@ -42,7 +42,7 @@ export function createSelectionProbe({settings,catalog,available,enabled,localSi
   const secret=await vault.read(key,m.secretRef).catch(()=>null);
   if(!secret)throw Error('ai_key_required');
   if(containsCredential(modelId,secret))throw Error('ai_invalid_settings');
-  // Revoking consent changes the generation even when the settings revision stays the same.
+  // Bind this one-off test to the previewed connection and selected model.
   const stamp=createHash('sha256').update(JSON.stringify([signature(m),m.consentGeneration])).digest('hex');
   const resolveConfirmed=async()=>{
    const current=await resolve();
@@ -51,7 +51,7 @@ export function createSelectionProbe({settings,catalog,available,enabled,localSi
   };
   const describe={model:{...selection,provider:m.provider,baseUrl:m.baseUrl,protocol:m.protocol},configurationSignature:stamp};
   if(action==='describeSelection')return describe;
-  if(confirmed!==true)throw Error('ai_authorization_required');
+  if(confirmed!==true)throw Error('ai_test_confirmation_required');
   if(stamp!==configurationSignature)throw Error('ai_configuration_changed');
   const lock=JSON.stringify([key,id]);
   if(pending.has(lock))throw Error('ai_busy');

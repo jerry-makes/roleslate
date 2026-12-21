@@ -8,17 +8,17 @@ import {removeSurface} from './surface-motion.mjs';
 import {extractDocxText,decodeTextFile} from '/docx-text.mjs';
 import {openResumePhoto} from '/resume-photo.mjs';
 import {requestJson} from './request-json.mjs';
-import {organizationRun} from './organization-run.mjs';
-import {closeIcon,dropdownChevron,confirmAction,unsavedChanges,protectNavigation,showBookSource,changeWorkspacePage} from './ui-surfaces.mjs';
+import {groupQuestions,draftAnswer,setDraftAnswer,previouslyAnswered} from './organization-questions.mjs';
+import {organizationRun,emptyMaterialMessage} from './organization-run.mjs';
+import {appendElement as node,closeIcon,dropdownChevron,confirmAction,unsavedChanges,protectNavigation,showBookSource,changeWorkspacePage} from './ui-surfaces.mjs';
 import {experienceKinds} from './profile-content.mjs';
 import {importProjectFacts,importProjectKey,importProjectMatch} from './experience-structure.mjs';
 import {experienceLayout,reportArchiveFieldQuestions} from './experience-fields.mjs';
 
 const api=(path,input,options)=>requestJson(path,{method:input===undefined?'GET':'POST',headers:{...(input&&((path==='/api/profile/tasks'&&input.input?.organizerDraft?.mode==='import')||input.action==='saveImportCheckpoint')?{'x-workbench-import':'1'}:{}),'x-profile-key':localStorage.getItem('career-profile-local-key')??'',...(input===undefined?{}:{'content-type':'application/json'})},...(input===undefined?{}:{body:JSON.stringify(input)}),...(options?.signal?{signal:options.signal}:{})},options?.fetchRequest,options);
-const node=(p,tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;p.append(n);return n;};
 const button=(p,text,fn,cls='')=>{const b=node(p,'button',text,cls);b.type='button';b.onclick=fn;return b;};
 const input=(p,label,value='',tag='input')=>{const l=node(p,'label',label),n=node(l,tag);n.value=value;n.setAttribute('aria-label',label);return n;};
-const errors={organization_project_match_review:'同名项目的角色、日期或已有记录存在冲突。请在保存位置选择要补充的项目，或确认是不同项目后新建。',ai_organization_context_exceeded:'这段材料超出当前模型的上下文容量，请分开整理。',draft_read_failed:'草稿读取失败，请重试。',
+const errors={task_in_progress:'另一份材料正在整理，请完成后再试。',task_interrupted:'上次整理已中断，请重新整理。',task_timeout:'整理超时，当前材料已保留。',organization_project_match_review:'同名项目的角色、日期或已有记录存在冲突。请在保存位置选择要补充的项目，或确认是不同项目后新建。',ai_organization_context_exceeded:'这段材料超出当前模型的上下文容量，请分开整理。',draft_read_failed:'草稿读取失败，请重试。',
  ai_capability_required:'当前模型还需验证能否按整理格式返回结果。',ai_key_required:'当前模型还没有可用的连接。请检查 AI 设置。',ai_encryption_unavailable:'系统暂时无法读取 AI 连接。请检查 AI 设置。',
  ai_model_required:'请先在 AI 配置中选择模型。',ai_strength_required:'请先在 AI 配置中选择推理强度。',ai_model_incompatible:'请选择支持文本整理的模型。',
  resume_ai_service_failed:'AI 服务暂时无法完成整理，请重试。',extraction_unavailable:'未能取得整理结果，请重试。',ai_rate_limited:'AI 服务请求过于频繁，请稍后重试。',ai_balance_insufficient:'当前 AI 服务余额不足。',organization_save_failed:'整理结果未能保存，请重试。',
@@ -56,7 +56,7 @@ function renderQuestionSheet(list,questions,experiences,drafts){
   const row=node(group,'div',undefined,'sheet-row');
   const fields=node(row,'div',undefined,'sheet-fields');
   const label=node(fields,'label',q.displayQuestion??q.question);
-  const saved=drafts.get(q.draftKey)??drafts.get(q.previousDraftKey)??'';
+  const saved=draftAnswer(q,drafts);
   const short=shortQuestionFields.has(q.field)&&!/[\r\n]/.test(saved);
   const answer=node(fields,short?'input':'textarea');
   answer.id='book-organizer-answer-'+index;
@@ -65,7 +65,7 @@ function renderQuestionSheet(list,questions,experiences,drafts){
   if(short&&['start','end','expectedGraduation'].includes(q.field))answer.dataset.calendarKind='month';
   answer.dataset.question=q.question;answer.dataset.questionKey=q.key;
   answer.value=saved;
-  answer.oninput=()=>drafts.set(q.draftKey,answer.value);
+  answer.oninput=()=>setDraftAnswer(q,drafts,answer.value);
   if(!q.source_quote)continue;
   const details=node(row,'details',undefined,'sheet-source');
   details.id=answer.id+'-source';
@@ -85,7 +85,7 @@ function renderQuestionSheet(list,questions,experiences,drafts){
 // The same real task + proposal API serves profile additions and analysis supplements.
 // Nothing is added to profile evidence before an explicit whole-experience confirmation.
 let openingImport;
-export async function openExperienceOrganizer({sourceText='',importMode=false,onManual,onSaved,targetExperienceId=null,origin=null,questionLayout='cards',descriptionEntry=false}={}){
+export async function openExperienceOrganizer({sourceText='',importMode=false,backIcon='',onManual,onSaved,targetExperienceId=null,origin=null,questionLayout='cards',descriptionEntry=false}={}){
  const existing=document.querySelector('.book-organizer[open]');if(existing){existing.querySelector('input,textarea,button')?.focus();return existing;}
  const opener=document.activeElement,mount=importMode&&location.pathname==='/profile'?document.querySelector('.experience-book'):null;
  if(mount&&openingImport)return openingImport;
@@ -106,7 +106,13 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
  }),'secondary small'):null;
  const discard=general?button(actions,'舍弃草稿',()=>void discardDraft(currentDraft()),'secondary small'):null;
  const importResume=general&&importEntry?button(actions,'继续草稿',()=>chooseDraft(),'secondary small'):null;
- const x=button(actions,'',()=>void close());closeIcon(x,'关闭整理经历');
+ if(mount){
+  const row=node(head,'div',undefined,'return-title-row');
+  const back=button(row,'',()=>void close(),'book-back');
+  back.innerHTML=backIcon;
+  node(back,'span','返回经历列表');back.title='返回经历列表';back.setAttribute('aria-label',back.title);
+  row.append(heading);head.prepend(row);
+ }else closeIcon(button(actions,'',()=>void close()),'关闭整理经历');
  const body=node(surface,'div',undefined,'dialog-body'),foot=node(surface,'footer',undefined,'dialog-footer');
  let material=sourceText,filename=origin?.label??(importMode?'':'自然语言描述'),step=sourceText||importMode||descriptionEntry?'source':'mode',busy=false,run=null,data,proposal,edits=[],answers=[],skipped=new Set(),selectedIndex=0;
  let stoppedImport=null,remoteVersion=null,initialRead=null;
@@ -120,7 +126,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
  }
  let callVersion=0,stopRequested=false,fileReadVersion=0,cancelFileRead=null,fileRows=[],materialSpans=[],manualMaterial=sourceText,manualFilename=filename,savedPhoto='',resumedDraft=false;
  let boundMaterial=null,boundFilename=null,recoveredFrom=[],checkpointVersions=new Map();
- let legacyDecision=null,draftId=crypto.randomUUID(),activeKeys=[],resumeButton=null;
+ let draftId=crypto.randomUUID(),activeKeys=[],resumeButton=null;
  const draftKey='career-organizer-draft:'+localStorage.getItem('career-profile-local-key')+':'+(origin?.evidenceId??targetExperienceId??'general');
  const openingEpoch=draftEpoch();
  const releaseLinks=general?guardDraftLinks(()=>d.open&&(busy||hasEdits()),close):()=>{};
@@ -129,13 +135,15 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
  const recovery=node(surface,'div',undefined,'book-organizer-ai-recovery');
  recovery.hidden=true;recovery.setAttribute('aria-live','polite');surface.insertBefore(recovery,foot);
  let checkingAI=false;
- const clearAIRecovery=()=>{delete recovery.dataset.retry;recovery.hidden=true;recovery.replaceChildren();};
+ const clearAIRecovery=()=>{delete recovery.dataset.empty;delete recovery.dataset.retry;recovery.hidden=true;recovery.replaceChildren();};
  const showAIRecovery=text=>{
   clearAIRecovery();status.textContent='';recovery.hidden=false;
   const copy=node(recovery,'div',undefined,'book-organizer-ai-copy');
   const message=node(copy,'p',text);
   return {copy,message};
  };
+ const clearEmptyResult=()=>{if(recovery.dataset.empty)clearAIRecovery();};
+ content.addEventListener('input',clearEmptyResult);
  const readiness=()=>api('/api/profile/ai-models',{action:'organizationReadiness',...(organizerModelId?{id:organizerModelId}:{})});
  async function checkOrganizationModel(){
   if(checkingAI)return false;
@@ -178,7 +186,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
  const organizerText=text=>origin?.evidenceId?analysisText(text):text;
  const report=e=>{status.role='alert';status.textContent=organizerText(errors[e.message]??'操作未完成 当前材料与修改已保留');};
  const state=()=>{const n=d.querySelector('[name=material]');if(n)material=n.value;capture();};
- async function close(){cancelFileRead?.();state();if(legacyDecision){legacyDecision(false);busy=false;}if(busy){status.textContent='请先停止本次整理';return;}
+ async function close(){cancelFileRead?.();state();if(busy){status.textContent='请先停止本次整理';return;}
   if(general){
    if(!['mode','drafts'].includes(step)&&hasEdits()){
     try{if(!await draftDecision(d,checkpoint,importMode?{title:'离开前保存导入资料？',message:'存为草稿后可以接着整理。放弃会丢失这次未保存的修改。'}:undefined))return false;}catch(e){if(e.message==='profile_revision_conflict')report(e);else{status.role='alert';status.textContent='草稿保存失败，资料仍保留在当前窗口';}return false;}
@@ -252,6 +260,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
   proposal=p;edits=[];selectedIndex=0;
   if(p){prepare();if(saved?.edits?.length===edits.length&&edits.every((entry,i)=>saved.edits[i]?.id===entry.id)){edits=saved.edits.map(e=>importMode&&e.kind==='project'&&!targetExperienceId&&!e.targetPicked&&e.target!=='__separate__'?{...e,target:''}:e);selectedIndex=Math.min(Math.max(0,saved.selectedIndex??0),Math.max(0,edits.length-1));}}
   step=p&&['questions','review','source'].includes(saved?.step)?saved.step:p?(questions().length?'questions':'review'):'source';
+  if(step==='questions'&&!questions().length)step='review';
   paint();baseline=signature();heading.scrollIntoView({block:'nearest'});
  }
  async function chooseDraft(){
@@ -354,20 +363,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
   return base===original?sourceText:base.startsWith(prefix)?base.slice(prefix.length):base;
  }
  function storedAnswers(p){
-  return (p.candidate.organizationAnswers??[]).map(a=>({owner:a.owner,original:a.question,question:a.question,answer:p.sourceText.slice(a.start,a.end)}));
- }
- // Some older configurations have no session grant. Ask on the material itself before dispatch.
- function confirmLegacySend(config){
-  if(stopRequested||!d.open)return false;
-  const notice=node(content,'p',(trackedAnswer?'原始回答和本次补充':'这次整理的材料')+'将发送给'+config.provider+'，可能计费。','book-review');
-  notice.tabIndex=-1;const controls=[...foot.childNodes];foot.replaceChildren();
-  return new Promise(resolve=>{
-   function decide(allowed){legacyDecision=null;notice.remove();foot.replaceChildren(...controls);resolve(allowed);}
-   legacyDecision=decide;
-   button(foot,'取消',()=>decide(false));
-   button(foot,'发送并整理',()=>decide(true),'primary');
-   notice.focus();
-  });
+  return (p.candidate.organizationAnswers??[]).map(a=>({owner:a.owner,field:a.field,original:a.question,question:a.question,answer:p.sourceText.slice(a.start,a.end)}));
  }
  async function extract(submitted=[]){
   if(busy||checkingAI)return;state();if(!material.trim())return;
@@ -376,7 +372,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
   forkChangedMaterial();
   if(general)try{checkCheckpoint();}catch(e){report(e);return;}
   const supplied=submitted.filter(a=>a.answer),updated=[...answers,...supplied];
-  const submittedQuestions=questionEntries().filter(q=>submitted.some(a=>a.key===q.key)).map(q=>[q,supplied.some(a=>a.key===q.key)]);
+  const submittedQuestions=questionGroups().filter(q=>submitted.some(a=>a.key===q.key)).map(q=>[q,supplied.some(a=>a.key===q.key)]);
   const rawCarry=Boolean(proposal?.importParent);
   const full=combined(supplied);
   const {part,remainder}=importMode&&(!proposal||rawCarry)?importBatch(full):{part:full,remainder:''};
@@ -386,7 +382,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
   const parentProposal=proposal??retryParent;
   if(!importMode&&requestText.length>95000){report(Error('material_too_long'));return;}
   busy=true;stopRequested=false;++callVersion;paint();
-  const current=run=organizationRun(foot,api,confirmLegacySend);
+  const current=run=organizationRun(foot,api);
   const stop=button(foot,'停止整理',async()=>{
    stop.disabled=true;stopRequested=true;status.textContent='正在停止';
    try{await current.stop();}catch(e){report(e);stop.disabled=false;}
@@ -394,6 +390,12 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
   let ready=false;
   try{
    const outcome=await current.extract({resume_text:requestText,source_reviewed:true,...(organizerModelId?{organizationModel:{id:organizerModelId}}:{}),...(general?{organizerDraft:{id:draftId,generation:data?.generation??0,previous:parentProposal?.id??null,observedLatest:observedLatest(parentProposal),mode:importMode?'import':'description',...(remainder?{remainder}:{})}}:{}),...(proposal&&(supplied.length||proposal.candidate?.organizationAnswers?.length)?{continuation:{proposalId:proposal.id,answers:supplied}}:{}),...(origin?.evidenceId?{analysis_origin:{workspaceId:origin.workspaceId??null,evidenceId:origin.evidenceId,...(origin.historyId?{historyId:origin.historyId}:{}),...(origin.report?{report:origin.report}:{})}}:{})});
+   if(outcome?.empty===true){
+    if(!d.open||current!==run||general&&openingEpoch!==draftEpoch())return;
+    showAIRecovery(step==='questions'?'没有提取到新内容，已保留你的补充。':remainder?'这部分没有可记录的经历，请调整原始材料后再整理。':emptyMaterialMessage);
+    recovery.dataset.empty='true';
+    return;
+   }
    const nextData=await api('/api/profile/organization');
    current.check();
    if(!d.open||current!==run||general&&openingEpoch!==draftEpoch())return;
@@ -406,7 +408,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
      Object.hasOwn(edit.details,key)&&edit.details[key] !== (original.resumeDetails?.[key]??'')).map(key=>[key,edit.details[key]])));
    }
    data=nextData;proposal=nextProposal;boundMaterial=material;boundFilename=filename;answers=updated;
-   for(const [q,answered] of submittedQuestions){if(!answered)skipped.add(q.fieldSkipKey??q.skipKey);questionDrafts.delete(q.draftKey);if(q.previousDraftKey)questionDrafts.delete(q.previousDraftKey);}
+   for(const [q,answered] of submittedQuestions){if(!answered)skipGroup(q);setDraftAnswer(q,questionDrafts,undefined);}
    prepare();for(const edit of edits)Object.assign(edit.details,manualFields.get(edit.id));
    rememberSkipped();step=questions().length?'questions':'review';ready=true;
   }catch(e){
@@ -449,8 +451,12 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
   const entries=(proposal.candidate.organizationQuestions??[]).map((q,i)=>({...q,key:'q:'+i,experienceId:experiences[q.item_index]?.id}));
   for(const fact of evidence){
    if(!fact.organizationNeedsConfirmation||!fact.question)continue;
-   const hasQuestion=entries.some(q=>q.question===fact.question&&q.experienceId===fact.experienceId);
-   if(!hasQuestion)entries.push({key:'f:'+fact.id,question:fact.question,reason:'原文存在需要确认的表述',source_quote:fact.organizationQuote??'',experienceId:fact.experienceId,factId:fact.id});
+   const exact=entries.find(q=>q.question===fact.question&&q.experienceId===fact.experienceId);
+   if(exact){
+    const quote=fact.organizationQuote?.trim();
+    if(quote&&!(exact.source_quote??'').includes(quote))
+     exact.source_quote=quote.includes(exact.source_quote??'')?quote:[exact.source_quote,quote].filter(Boolean).join('\n\n');
+   }else entries.push({key:'f:'+fact.id,question:fact.question,reason:'原文存在需要确认的表述',source_quote:fact.organizationQuote??'',experienceId:fact.experienceId,factId:fact.id});
   }
   if(askEmploymentFields)entries.push(...reportArchiveFieldQuestions(proposal.candidate));
   const counts=new Map(),scopedCounts=new Map();
@@ -472,14 +478,20 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
   return entries;
  }
  function wasSkipped(q){return skipped.has(q.skipKey)||q.fieldSkipKey&&skipped.has(q.fieldSkipKey)||q.previousDraftKey!=null&&skipped.has(q.previousDraftKey);}
+ function questionGroups(){return proposal?groupQuestions(questionEntries(),proposal.candidate.experiences):[];}
+ function skipGroup(q){for(const row of q.members)skipped.add(row.fieldSkipKey??row.skipKey);}
  function questions(){
-  return questionEntries().filter(q=>{
-   if(wasSkipped(q))return false;
+  if(!proposal)return [];
+  const known=[...answers,...storedAnswers(proposal)];
+  const owners=new Map(proposal.candidate.experiences.map(e=>[e.id,e]));
+  return questionGroups().filter(q=>{
+   if(draftAnswer(q,questionDrafts).trim())return true;
+   if(q.members.some(wasSkipped))return false;
    if(askEmploymentFields&&['role','start','end'].includes(q.field)){
     if(edits.find(e=>e.id===q.experienceId)?.details?.[q.field]?.trim())return false;
     if(proposal.candidate.organizationAnswers?.some(a=>a.owner===q.experienceId&&a.field===q.field))return false;
    }
-   return !answers.some(a=>a.owner?a.owner===q.experienceId&&a.original===q.displayQuestion:a.question===q.previousDraftKey);
+   return !previouslyAnswered(q,owners.get(q.experienceId),known);
   });
  }
  const skipStorageKey=()=>draftKey+':skipped:'+proposal.id;
@@ -636,6 +648,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
     else if(!fileRows.length)materialSpans=text.value?[{row:null,start:0,end:text.value.length}]:[];
     material=text.value;
     refreshMaterial=()=>{
+     clearEmptyResult();
      const display=batchText();materialSpans=display.spans;
      material=text.value=display.value;
      const included=fileRows.filter(row=>row.body?.trim());
@@ -707,14 +720,14 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
   if(step==='questions'){
    const list=node(content,'div',undefined,'book-questions'),pending=questions();
    if(questionLayout==='sheet')renderQuestionSheet(list,pending,proposal.candidate.experiences,questionDrafts);
-   else for(const q of pending){const card=node(list,'section',undefined,'book-question');const owner=proposal.candidate.experiences.find(e=>e.id===q.experienceId);if(owner)node(card,'p',owner.title,'book-caption');node(card,'h3',q.displayQuestion);if(q.source_quote)node(card,'blockquote',q.source_quote);const answer=input(card,'你的补充',questionDrafts.get(q.draftKey)??questionDrafts.get(q.previousDraftKey)??'','textarea');answer.disabled=busy;answer.oninput=()=>questionDrafts.set(q.draftKey,answer.value);answer.rows=2;answer.dataset.question=q.question;answer.dataset.questionKey=q.key;}
+   else for(const q of pending){const card=node(list,'section',undefined,'book-question');const owner=proposal.candidate.experiences.find(e=>e.id===q.experienceId);if(owner)node(card,'p',owner.title,'book-caption');node(card,'h3',q.displayQuestion);if(q.source_quote)node(card,'blockquote',q.source_quote);const answer=input(card,'你的补充',draftAnswer(q,questionDrafts),'textarea');answer.disabled=busy;answer.oninput=()=>setDraftAnswer(q,questionDrafts,answer.value);answer.rows=2;answer.dataset.question=q.question;answer.dataset.questionKey=q.key;}
    const review=()=>{
     const onlySkipping=trackedAnswer&&!hasEdits();
-    pending.forEach(q=>skipped.add(q.fieldSkipKey??q.skipKey));
+    pending.forEach(skipGroup);
     const remembered=rememberSkipped();step='review';paint();
     if(onlySkipping&&remembered)baseline=signature();
    };
-   if(!busy){button(foot,'暂不补充',review);button(foot,recovery.dataset.retry?'重试整理':'继续整理',()=>{const submitted=[...content.querySelectorAll('[data-question]')].map(n=>{const q=pending.find(q=>q.key===n.dataset.questionKey);questionDrafts.set(q.draftKey,n.value);return {key:q.key,question:n.dataset.question,original:q.displayQuestion??q.question,owner:q.experienceId,answer:n.value.trim()};});if(submitted.some(a=>a.answer))void extract(submitted);else review();},'primary');}
+   if(!busy){button(foot,'暂不补充',review);button(foot,recovery.dataset.retry?'重试整理':'继续整理',()=>{const submitted=[...content.querySelectorAll('[data-question]')].map(n=>{const q=pending.find(q=>q.key===n.dataset.questionKey);setDraftAnswer(q,questionDrafts,n.value);return {key:q.key,question:n.dataset.question,original:q.displayQuestion??q.question,owner:q.experienceId,answer:n.value.trim()};});if(submitted.some(a=>a.answer))void extract(submitted);else review();},'primary');}
   }
   if(step==='review'){
    const standaloneReview=questionLayout==='sheet';
@@ -872,6 +885,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
     answers=p?saved.answers??storedAnswers(p):[];skipped=new Set(p?saved.skipped??[]:[]);
     selectedIndex=saved.selectedIndex??0;questionDrafts.clear();
     if(p)for(const [q,v]of saved.questionInputs??[])questionDrafts.set(q,v);
+    if(step==='questions'&&!questions().length)step='review';
     paint();state();baseline=signature();
    }catch{status.textContent='草稿无法读取，原有资料未改变';}
   });

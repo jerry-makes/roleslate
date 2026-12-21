@@ -1,4 +1,4 @@
-import {removeSurface} from './surface-motion.mjs';
+import {removeSurface,reducedSurfaceMotion} from './surface-motion.mjs';
 import {closeIcon} from './ui-surfaces.mjs';
 const paths={basics:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2',education:'m2 8 10-5 10 5-10 5L2 8Zm4 3v6l6 3 6-3v-6M22 8v8',work:'M8 6V3h8v3M3 6h18v15H3zM3 11h18M10 10v4h4v-4',project:'M3 5h7l2 3h9v13H3z',campus:'M4 21V8h7v13M11 21V3h9v18M7 11v2m0 3v2m7-11h3m-3 4h3m-3 4h3',other:'M4 4h16v16H4zM8 8h8m-8 4h8m-8 4h5',skills:'m9 3 3 3-6 6-3-3 6-6Zm6 9 6 6-3 3-6-6M15 3l6 6m-1-7L3 19',certificates:'M6 3h12v12H6zM9 15l-2 7 5-3 5 3-2-7',summary:'M4 3h16v18H4zM8 7h8m-8 5h8m-8 5h5'};
 export function moduleIcon(key){const n=document.createElement('span');n.className='resume-module-icon';n.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(paths[key]??paths.other)+'"/></svg>';return n;}
@@ -19,4 +19,44 @@ export function moduleCollapse(box,summary,onState){
   event.preventDefault();toggle();
  });
  return toggle;
+}
+
+const activeReveals=new WeakMap();
+
+// Only an explicit disclosure or edit intent may move the editor. Keep the
+// preview, page, and any ancestor scrollers out of the browser's focus scroll.
+export function revealResumeArea(content, {heading, focus, duration=240}={}){
+  const pane=content?.closest('#resume-controls');
+  if(!pane||!pane.clientHeight||!pane.isConnected)return;
+  activeReveals.get(pane)?.();
+  focus?.focus({preventScroll:true});
+  const scope=new AbortController(),start=pane.scrollTop,started=performance.now();
+  let frame;
+  const stop=()=>{
+    cancelAnimationFrame(frame);
+    scope.abort();
+    activeReveals.delete(pane);
+    delete pane.dataset.revealing;
+  };
+  activeReveals.set(pane,stop);
+  pane.dataset.revealing='true';
+  for(const type of ['wheel','pointerdown','touchstart','keydown','input','click','focusin'])
+    pane.addEventListener(type,stop,{capture:true,passive:true,signal:scope.signal});
+
+  // The content has its natural height even while the disclosure clips it.
+  // The scroll range grows with that disclosure. Never pad the last section.
+  function place(now){
+    if(!pane.contains(content)||!pane.clientHeight||pane.querySelector('.resume-module-sorting'))return stop();
+    const bounds=pane.getBoundingClientRect(),rect=content.getBoundingClientRect();
+    const targetTop=heading?.getBoundingClientRect().top??rect.top;
+    const view=pane.clientHeight,margin=12;
+    const fits=rect.bottom-targetTop<=view-margin*2;
+    const offset=fits?Math.max(margin,(view-rect.height)/2-(rect.top-targetTop)):margin;
+    const distance=targetTop-bounds.top-pane.clientTop+pane.scrollTop-start-offset;
+    const progress=duration?Math.min(1,Math.max(0,(now-started)/duration)):1;
+    pane.scrollTop=start+distance*(1-(1-progress)**3);
+    if(progress<1)frame=requestAnimationFrame(place);else stop();
+  }
+  if(reducedSurfaceMotion()){duration=0;place(started);}
+  else frame=requestAnimationFrame(place);
 }

@@ -24,7 +24,6 @@ if(path==='/assistant') void import('./agent-client.mjs').then(({installJobAgent
 addEventListener('resize', stableViewport);
 document.body.classList.toggle('shell-settings', path === '/settings');
 document.body.classList.toggle('shell-profile-page', path === '/profile');
-const uiKey = 'career-shell-ui';
 if (!localStorage.getItem('career-profile-local-key')) {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   localStorage.setItem('career-profile-local-key', btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=',''));

@@ -217,10 +217,10 @@ export async function refreshProfileJob(session, previousSources, profile, {
   const addedSource = [...next].some(([id, text]) => old.get(id) !== text);
   const targets = committed.candidateAnalysis.assessments.filter((item) =>
     item.candidate_evidence.some((link) => changed.has(link.source_id))).map((item) => item.requirement_id);
-  if (!currentSources.length) return { ok: false, error: "no_active_evidence", session };
-  if (addedSource || !targets.length && changed.size) {
+  if (!currentSources.length && !activeEvidenceSources(profile).length) return { ok: false, error: "no_active_evidence", session };
+  if (!currentSources.length || addedSource || !targets.length && changed.size) {
     const result = await analyzeCandidate({ requirements: committed.requirements,
-      evidenceSources: currentSources });
+      evidenceSources: currentSources, allowNoMatches: !currentSources.length });
     if (!result.ok) return { ok: false, error: result.error, session };
     return commitRefreshedJob(session, profile, result.value, currentSources);
   }

@@ -22,6 +22,8 @@ import { createAppServer } from '../app/server.mjs';
 import { createProfileStore } from '../app/profile-store.mjs';
 import { createJobRadarSnapshotAdapter, createJobRadarSnapshotLoader } from '../app/jobradar-snapshot.mjs';
 import { atomicJson,prepareDirectories,readJson } from './settings.mjs';
+import {loadLocalJobIndex} from '../app/job-index-catalog.mjs';
+import {approvedEndpoint} from '../app/job-index-adapter.mjs';
 import {installDistributedSources} from './distributed-sources.mjs';
 import { createDesktopRuntime } from './runtime.mjs';
 import {createMailVault} from './mail-vault.mjs';
@@ -171,7 +173,7 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
       }},
       instanceId:createHash('sha256').update(runtime.profileKey).digest('hex'),env:effectiveAiEnvironment,runtime,networkStub:fetchImpl,fetchImpl});
     const generatedFiles=assistantDocumentFiles({store,key:runtime.profileKey,documents:simulation?join(userDataPath,'exports'):app.getPath('documents'),parent:()=>window,dialogs:fileDialogs,showInFolder:file=>shell.showItemInFolder(file)});
-    const backup = await createBackupService({ store, runtime, directory: join(app.getPath('userData'), 'backups'), appVersion: app.getVersion() });
+    const backup = await createBackupService({ store, runtime, directory: join(app.getPath('userData'), 'backups'), appVersion: packageMetadata.version });
     await backup.startup({backgroundReadyIntegrity:true});
     if(app.isPackaged&&!acceptance&&!pilotPreparationOnly&&!pilotExecutionOnly){
       await installDistributedSources({store,key:runtime.profileKey,settingsDirectory:directories.settings,
@@ -206,7 +208,16 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
     const modelVault=simulation?.modelRuntime?undefined:createMailVault({directory:join(directories.credentials,'ai-models'),safeStorage});
     const acceptanceModel=await simulation?.modelRuntime?.({store,key:runtime.profileKey});
     if(simulation)await simulation.seed({store:acceptanceModel?.store??store,key:runtime.profileKey,directories,mailVault,modelVault});
-    server = createAppServer({ profileStore: store, roadmapTutorial, cacheSessionAssets:!isolatedSession.isPersistent()&&!pilotPreparationOnly&&!pilotExecutionOnly, discoverySourceOptions:{...discoverySourceOptions,...simulation?.discoverySourceOptions,beginCollection:system.beginCollection},opportunityDiscoveryOptions:{jobRadar,beginCollection:system.beginCollection,licensedPublicBoards,...simulation?.opportunityDiscoveryOptions},
+    // Optional operator-managed data stays outside the package and user records.
+    const indexDirectory=!simulation&&!pilotPreparationOnly&&!pilotExecutionOnly?directories.settings:null;
+    const jobIndex=!practice&&indexDirectory
+      ?await loadLocalJobIndex(join(indexDirectory,'job-index-catalog.json'),(url,options)=>{
+        if(url!==approvedEndpoint||options.method!=='POST'||practice)throw Error('job_index_unavailable');
+        return session.fromPartition('public-job-index',{cache:false}).fetch(url,{...options,credentials:'omit',redirect:'error'});
+      }):null;
+    server = createAppServer({ profileStore: store, roadmapTutorial,
+      pointerAccent:()=>appearance.defaultAccent===true?'purple':appearance.accent,
+      cacheSessionAssets:!isolatedSession.isPersistent()&&!pilotPreparationOnly&&!pilotExecutionOnly, discoverySourceOptions:{...discoverySourceOptions,...simulation?.discoverySourceOptions,beginCollection:system.beginCollection},opportunityDiscoveryOptions:{jobIndex,jobRadar,beginCollection:system.beginCollection,licensedPublicBoards,...simulation?.opportunityDiscoveryOptions},
       ...(simulation?{configurationEnv:{},acceptanceEdition:!!acceptance,publicSourceOptions:simulation.publicSourceOptions,sourceSearchOptions:simulation.sourceSearchOptions,fetchJobSource:simulation.fetchJobSource,checkRecruitment:simulation.checkRecruitment}:{}),
       bossSourceOptions:{vault:createJobSessionVault({directory:join(directories.credentials,'job-sessions'),safeStorage}),browserDirectory:join(directories.credentials,'boss-browser'),driver:simulation?.platformDriver},
       jobPlatformOptions:Object.fromEntries(['zhilian','51job','liepin'].map(platform=>[platform,{vault:createJobSessionVault({directory:join(directories.credentials,'job-sessions',platform),safeStorage}),driver:simulation?.platformDriver}])),
@@ -294,11 +305,12 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
     const renewal = setInterval(() => renewBeta().catch(() => { errorCategory = 'local_session'; }), 45 * 60000);
     renewal.unref();
     let initialBounds={};
-    try{initialBounds=startupBounds(placement.get(),placement.last(),screen.getAllDisplays(),screen.getPrimaryDisplay());}catch{}
+    try{initialBounds=startupBounds(placement.last(),screen.getAllDisplays(),screen.getPrimaryDisplay());}catch{}
+    const pinnedSidebar=roadmapTutorial&&!simulation;
     window = new BrowserWindow({ width: 1480, height: 960, ...normalMinimum,...initialBounds,show:false,
       backgroundColor:windowThemeColor(appearance,nativeTheme.shouldUseDarkColors),
       title: simulation?.title??'求职工作台', icon: join(here, 'assets', 'icon.png'),
-      webPreferences: { ...windowPreferences, preload: join(here, 'preload.cjs'), session: isolatedSession, additionalArguments: [...(roadmapTutorial?['--career-roadmap='+(roadmapSeen?'seen':'new')]:[]),...(roadmapPracticeAvailable?['--career-roadmap-practice']:[]),'--career-tours='+tours.initial.join(','), '--career-presentation='+encodeURIComponent(JSON.stringify(presentation.initial))] } });
+      webPreferences: { ...windowPreferences, preload: join(here, 'preload.cjs'), session: isolatedSession, additionalArguments: [...(pinnedSidebar?['--career-pinned-sidebar']:[]),...(roadmapTutorial?['--career-roadmap='+(roadmapSeen?'seen':'new')]:[]),...(roadmapPracticeAvailable?['--career-roadmap-practice']:[]),'--career-tours='+tours.initial.join(','), '--career-presentation='+encodeURIComponent(JSON.stringify(presentation.initial))] } });
     if(simulation)window.on('page-title-updated',event=>{event.preventDefault();window.setTitle(simulation.title);});
     nativeTheme.on('updated',paintFrame);
     window.once('closed',()=>nativeTheme.off('updated',paintFrame));
@@ -306,10 +318,10 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
     if(initialBounds.width!==undefined){
       const frame=window.getBounds();
       try{
-        const display=placement.get().mode==='system'?screen.getDisplayMatching(frame):screen.getPrimaryDisplay();
+        const display=screen.getDisplayMatching(frame);
         // Windows rounds the outer frame on scaled displays. Clamp its position
         // with the measured size, without feeding an enlarged frame back into setBounds.
-        const fitted=startupBounds(placement.get(),placement.last(),screen.getAllDisplays(),display,frame);
+        const fitted=startupBounds(placement.last(),screen.getAllDisplays(),display,frame);
         if(fitted.x!==undefined){
           if(initialBounds.minWidth!==fitted.minWidth||initialBounds.minHeight!==fitted.minHeight)
             window.setMinimumSize(fitted.minWidth,fitted.minHeight);
@@ -339,7 +351,10 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
       };
       const leave = window.isVisible() ? fileDialogs.showMessageBoxSync(window, options) : fileDialogs.showMessageBoxSync(options);
       if (leave === 1) event.preventDefault();
-       else {quitRequested=false;updateHandoff?.cancel();}
+      else {
+        quitRequested=false;updateHandoff?.cancel();
+        if(!window.webContents.isDestroyed())window.webContents.send('desktop:navigation-stayed');
+      }
     });
     window.on('session-end',system.shutdown);
     app.once('will-quit',system.shutdown);
@@ -371,7 +386,7 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
       cancelPracticeStart=false;
       practiceOpening=(async()=>{
         try{
-          practice=await openRoadmapPractice({parent:app.getPath('temp'),token,betaConfig});
+          practice=await openRoadmapPractice({parent:app.getPath('temp'),token,betaConfig,sidebarMode:appearance.sidebarMode});
           if(cancelPracticeStart){const cancelled=practice;practice=null;await cancelled.close();return {ok:false}}
           if(stopping||window.isDestroyed())throw Error('practice_window_closed');
           practiceReturn=entry.href;
@@ -391,10 +406,8 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
       if(!practice||!practiceReturn)return {ok:false};
       const leaving=practice;
       practiceReturning=true;
-      // The profile chapter ends on the real experience list, never a demo form.
-      const page=new URL(window.webContents.getURL());
-      const destination=page.origin===leaving.origin&&page.pathname==='/profile'?origin+'/profile':practiceReturn;
-      try{await window.loadURL(destination)}finally{practiceReturning=false}
+      // Return to the entry route, including its filters, even after visiting another chapter.
+      try{await window.loadURL(practiceReturn)}finally{practiceReturning=false}
       practice=null;practiceReturn=null;
       await leaving.close();
       return {ok:true};
@@ -485,19 +498,26 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
       'notification-disposition':input=>store.editNotificationDisposition(runtime.profileKey,input),
       'document-prepare-download':prepareDownload,
       'document-directory':generatedFiles.preference,
+      'document-directory-reveal':generatedFiles.revealDirectory,
       'document-directory-reset':generatedFiles.reset,
       'document-directory-choose':generatedFiles.choose,
-      'document-export':generatedFiles.save,
+      'document-export':async()=>({ok:false,error:'助理只能在聊天里起草文字，不能导出文件。'}),
       'document-reveal':generatedFiles.reveal,
       'tour-seen': input => tours.mark(input),
       ...(roadmapTutorial?{'roadmap-seen':()=>atomicJson(roadmapSeenFile,true).then(()=>({ok:true}))}:{}),
       ...(roadmapPracticeAvailable?{'roadmap-practice-enter':startPractice,'roadmap-practice-leave':endPractice}:{}),
-      'window-placement':()=>placement.get(),
-      'window-placement-save':input=>placement.save(input),
       'presentation-save': async input=>{
         const next=validatePresentation(input);
-        const result=await presentation.save(next);appearance=next;
-        nativeTheme.themeSource=appearance.colorMode;paintFrame();return result;
+        const result=await presentation.save(next);
+        const previous=appearance;
+        appearance=next;
+        // Saving a navigation preference must not invalidate the native
+        // theme and repaint both renderer surfaces during a fold.
+        const modeChanged=nativeTheme.themeSource!==next.colorMode;
+        if(modeChanged)nativeTheme.themeSource=next.colorMode;
+        const dark=nativeTheme.shouldUseDarkColors;
+        if(modeChanged||windowThemeColor(previous,dark)!==windowThemeColor(next,dark))paintFrame();
+        return result;
       },
       'support-copy': input => {const report=checkedSupportReport(input);clipboard.writeText(JSON.stringify(report,null,2));return {ok:true};},
       'support-copy-note': input => {clipboard.writeText(supportHandoffNote(input));return {ok:true};},
@@ -531,7 +551,7 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
         const training=practice&&trustedSender(event,practice.origin,window.webContents);
         if(training&&name!=='roadmap-practice-leave')return {ok:false};
         if ((!training&&!trustedSender(event, origin, window.webContents)) || maintenance ||
-            !['update-auto-download','update-defer','update-install-ready','window-placement-save','system-save','document-prepare-download','document-export','document-reveal','tour-seen','presentation-save','settings-log-save','settings-log-reveal','support-copy','support-copy-note','support-export','support-export-bundle','notification-disposition','save', 'test', 'configure', 'delete','save-usage', 'backup-export', 'backup-restore','backup-cancel','consent-prepare','consent-confirm','consent-inspect','consent-revoke'].includes(name) && input !== undefined) return { ok: false, error: '请求不被允许。' };
+            !['update-auto-download','update-defer','update-install-ready','system-save','document-prepare-download','document-export','document-reveal','tour-seen','presentation-save','settings-log-save','settings-log-reveal','support-copy','support-copy-note','support-export','support-export-bundle','notification-disposition','save', 'test', 'configure', 'delete','save-usage', 'backup-export', 'backup-restore','backup-cancel','consent-prepare','consent-confirm','consent-inspect','consent-revoke'].includes(name) && input !== undefined) return { ok: false, error: '请求不被允许。' };
         if(pilotPreparationOnly&&!pilotPreparationIpcAllowed(name))return {ok:false,error:'Pilot准备实例仅供查看，不允许写入、授权或执行。'};
         if(pilotExecutionOnly&&!pilotExecutionIpcAllowed(name)&&
           !(pilotLiveExecutionOnly&&pilotLiveCredentialActionAllowed(name,input)))
@@ -602,6 +622,10 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
     powerMonitor.on('resume',()=>{void workbenchRuntime?.resume().catch(()=>{});});
     app.on('window-all-closed', () => app.quit());
     await window.loadURL(pilotPreparationOnly||pilotExecutionOnly||roadmapTutorial&&!roadmapSeen?origin:origin+'/opportunities');
+    if(pinnedSidebar){
+      const {attachSidebar}=await import('./sidebar-pane.mjs');
+      await attachSidebar(window,origin,()=>practice?.origin);
+    }
     updatePolicy.start();
     return { window, server, runtime, directories, origin, store, backup };
   } catch (error) {

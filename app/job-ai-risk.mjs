@@ -25,8 +25,8 @@ export function createJobAIRiskReview({execute,resolveModel,now=Date.now}){
  return async function review({key,workspaceId,jobId,jdText,title='',company='',localRisk,previous,signal}){
   if(signal?.aborted)return{status:'cancelled',summary:'排查已停止。',findings:[],unknowns:[]};
   if(localRisk?.findings?.some(f=>f.level==='signal'&&f.evidence?.quote))return{status:'skipped_local',summary:'已有本地疑似风险提示，本次未追加 AI 排查。',findings:localRisk.findings.filter(f=>f.level==='signal').map(f=>({reason:f.title,quote:f.evidence.quote})),unknowns:[],localRulesVersion:JOB_RISK_VERSION};
-  let model;try{model=await resolveModel(key);}catch(e){return{status:'not_checked',summary:'AI 配置或授权不可用，尚未排查。',error:/^ai_/.test(e.message)?e.message:'ai_configuration_unavailable',findings:[],unknowns:[]};}
-  if(!model?.configured||model.authorized===false)return{status:'not_checked',summary:model?.configured?'尚未授权 AI 风险排查。':'尚未配置 AI 风险排查所用模型。',error:model?.configured?'ai_authorization_required':'ai_model_required',findings:[],unknowns:[]};
+  let model;try{model=await resolveModel(key);}catch(e){return{status:'not_checked',summary:'AI 配置不可用，尚未排查。',error:/^ai_/.test(e.message)?e.message:'ai_configuration_unavailable',findings:[],unknowns:[]};}
+    if(!model?.configured)return{status:'not_checked',summary:'尚未配置 AI 风险排查所用模型。',error:'ai_model_required',findings:[],unknowns:[]};
   const fingerprint=jdHash(JSON.stringify([AI_RISK_VERSION,JOB_RISK_VERSION,key,workspaceId,jobId,jdText,title,company,model.signature]));
   if(previous?.version===AI_RISK_VERSION&&previous.fingerprint===fingerprint&&complete.has(previous.status)&&!validateAIRiskResult(previous,jdText).length)return{...previous,cached:true};
   if(!jdText.trim())return{status:'insufficient',summary:'未提供岗位描述。',findings:[],unknowns:['岗位描述缺失']};
@@ -34,7 +34,7 @@ export function createJobAIRiskReview({execute,resolveModel,now=Date.now}){
     if(signal?.aborted)return{status:'cancelled',summary:'排查已停止。',findings:[],unknowns:[]};
     const output=await execute({stage:'JOB_RISK_REVIEW',input:{job_title:title,company,jd_text:jdText},prompt,schema:aiRiskSchema,maxAttempts:1,validateResult:value=>validateAIRiskResult(value,jdText)},model);
     if(signal?.aborted||output.error==='ai_cancelled')return{status:'cancelled',summary:'排查已停止，不能视为已排除风险。',findings:[],unknowns:[]};
-    if(!output.ok)return{status:['credential_unavailable','provider_not_configured','ai_model_required','ai_authorization_required','governance_action_denied'].includes(output.error)?'not_checked':'failed',summary:'AI 风险排查未完成，不能据此判断安全。',error:/^ai_|^provider_|^invalid_|^governance/.test(output.error??'')?output.error:'risk_review_failed',findings:[],unknowns:[]};
+    if(!output.ok)return{status:['credential_unavailable','provider_not_configured','ai_model_required','governance_action_denied'].includes(output.error)?'not_checked':'failed',summary:'AI 风险排查未完成，不能据此判断安全。',error:/^ai_|^provider_|^invalid_|^governance/.test(output.error??'')?output.error:'risk_review_failed',findings:[],unknowns:[]};
     if(validateAIRiskResult(output.value,jdText).length)return{status:'failed',summary:'排查结果缺少可核对依据，请重新分析。',error:'risk_invalid_evidence',findings:[],unknowns:[]};
     return{...output.value,fingerprint,model:{id:model.id,name:model.name,version:model.version},cached:false,checkedAt:new Date(now()).toISOString()};
   }catch(e){return{status:signal?.aborted?'cancelled':'failed',summary:signal?.aborted?'排查已停止。':'AI 风险排查未完成。',error:/^ai_/.test(e.message)?e.message:'risk_review_failed',findings:[],unknowns:[]};}};

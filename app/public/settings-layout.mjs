@@ -2,7 +2,6 @@ import {reducedSurfaceMotion} from './surface-motion.mjs';
 const paths = {
   mode:'M3 4h18v13H3z M8 21h8 M12 17v4',
   accent:'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.7 1.8 1.8 0 0 1 1-3.3h2a4 4 0 0 0 4-4c0-4-4-7-9-7z M7 10h.01 M10 7h.01 M15 7h.01',
-  font:'M3 19l6-14 6 14 M5.2 14h7.6 M16 10h6 M19 10v9',
   motion:'M3 7h9 M2 12h6 M4 17h6 M11 12l5-7 5 7-5 7z',
   folder:'M3 6h6l2 2h10v12H3z',
   backup:'M4 8h16v12H4z M8 8V4h8v4 M9 13h6',
@@ -103,7 +102,7 @@ export function settingsWorkspace(root,renderOverview,details){
     const resumeFrom=leaving?Number(getComputedStyle(detail).opacity):null;
     if(leaving){leaving=false;surfaceMotion?.cancel();surfaceMotion=null;}
     const previous=departed||active;active=next;
-    const heading=({appearance:'主题与外观',about:'关于','update-log':'更新日志'})[next];
+    const heading=({appearance:'主题与外观',about:'关于','update-log':'更新日志',backup:'备份与恢复'})[next];
     document.dispatchEvent(new Event('settings-update-view'));
     header.classList.toggle('reference-heading',!!heading);
     title.hidden=!heading;title.textContent=heading||'';

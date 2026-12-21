@@ -4,7 +4,7 @@ import {watchSurfaceSize} from './surface-size.mjs';
 import {analysisText, analysisContext} from './analysis-display-copy.mjs';
 import {showJobPanelRead} from './job-panel-read.mjs';
 import {historyButton} from './analysis-history-client.mjs';
-import {showResultToast,confirmAction} from './ui-surfaces.mjs';
+import {appendElement as el,showResultToast,confirmAction} from './ui-surfaces.mjs';
 import {requestJson} from '/request-json.mjs';
 import {waitForTask} from '/task-client.mjs';
 import {emptyState} from './ui-surfaces.mjs';
@@ -13,7 +13,6 @@ import {TASK_ACTIONS} from '/task-actions.mjs';
 import {installAnalysisRunProgress,readAnalysisResponse} from './analysis-run-progress.mjs';
 import {renderAnalysisRisk} from './analysis-risk-view.mjs';
 import {careerPanelSymbol} from './time-route-view.mjs';
-const el=(p,t,text,cls)=>{const n=document.createElement(t);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;p.append(n);return n;};
 const continuedRounds=new Map();
 const sections=pageState('analysis-sections',()=>({questions:[...questionTabs]}));
 const questionTabs=new Set(sections.questions??[]);
@@ -164,7 +163,8 @@ export async function renderManagedAnalysis(panel,row,{prepare,isCurrent=()=>pan
     error.message==='workspace_jd_conflict'?'岗位描述已变化，请重新打开后分析。':
     error.message==='profile_has_no_active_evidence'?(saved?.needsReview?'请先在「我的经历」核实冲突记录，再进行分析。':'请先在我的经历中添加可用于分析的事实。'):
     (stopped?'分析已停止':'分析未完成')+(keepsResult?'，已有结果仍保留。':noResult?'，未生成分析结果。':'，请重试。');
-  showResultToast(next,{error:true,persistent:true});
+  const missing=error.message==='profile_has_no_active_evidence';
+  showResultToast(next,{error:true,persistent:true,...(missing?{retryLabel:'我的经历',retry:()=>location.assign('/profile')}:{})});
  }
  let analysisId=null;
  function paint(model,stale=false,riskReview,activeTask,completedProgress=null,factChanges=null){
@@ -172,7 +172,7 @@ export async function renderManagedAnalysis(panel,row,{prepare,isCurrent=()=>pan
   const previousId=analysisId;
   const restoreRunFocus=panel.contains(document.activeElement)&&document.activeElement.matches('[data-analysis-stop]');
    if(integrated)panel.classList.add('managed-analysis-panel');panel.replaceChildren();const content=integrated?el(panel,'div',undefined,'managed-analysis-content'):panel,head=el(content,'header',undefined,'managed-analysis-heading'),identity=integrated?el(head,'div',undefined,'managed-analysis-identity career-panel-identity'):head;if(integrated)identity.append(careerPanelSymbol('/analysis'));el(identity,'h3',model?(stale?'岗位分析待更新':'岗位分析'):'还没有岗位分析');
-  const actions=integrated?el(head,'div',undefined,'managed-analysis-actions'):head,execution=el(actions,'div',undefined,'analysis-execute-actions'),run=el(execution,'button',model?'重新分析':'开始岗位分析','primary');run.type='button';const progress=installAnalysisRunProgress(run);if(model){
+  const actions=integrated?el(head,'div',undefined,'managed-analysis-actions'):head,execution=el(actions,'div',undefined,'analysis-execute-actions'),run=el(execution,'button',model?'重新分析':'开始岗位分析','primary');run.type='button';run.dataset.reserveLabel=model?'正在提交…':'开始岗位分析';const progress=installAnalysisRunProgress(run);if(model){
     const mark=completedProgress!==null?rememberCompletion(w.id,completedProgress):completedPaints.get(w.id);
     if(mark&&!['pending','running'].includes(activeTask?.status))progress.complete(completedProgress!==null?mark.value:1,Math.max(1,650-(performance.now()-mark.at)));
   }run.disabled=!w.confirmed_job_text?.trim();
@@ -198,11 +198,32 @@ export async function renderManagedAnalysis(panel,row,{prepare,isCurrent=()=>pan
   });
   panel.oninput=event=>{const form=event.target.closest('.analysis-answer-form');if(form)form.dataset.historyEdited='';};
   const state=el(content,'p','','status');state.role='status';
-  const stop=el(execution,'button','停止分析','secondary');stop.type='button';stop.dataset.analysisStop='';stop.hidden=true;if(restoreRunFocus&&!['running','pending'].includes(activeTask?.status))run.focus({preventScroll:true});let taskId=null,stopping=false;
-  stop.onclick=async()=>{if(!taskId||stopping)return;stopping=true;stop.disabled=true;stop.textContent='停止中';try{await api('/api/profile/tasks/cancel',{taskId});}catch{stopping=false;if(isCurrent()){state.textContent='停止未完成，请重试。';stop.disabled=false;stop.textContent='停止分析';}}};
+  const stop=el(execution,'button','停止分析','secondary');stop.type='button';stop.dataset.analysisStop='';stop.hidden=true;if(restoreRunFocus&&!['running','pending'].includes(activeTask?.status))run.focus({preventScroll:true});let stopping=false;
+  let pendingRead;
+  function awaitAnalysis(task){
+   const current=pendingRead={id:task.task_id,...Promise.withResolvers()};
+   const read=waitForTask(task,route=>current===pendingRead?api(route):Promise.reject(Error('task_cancelled')),(_,stage)=>{
+    if(current===pendingRead&&stage&&isCurrent()&&run.isConnected)progress.set(stage);
+   },{waitForAnalysis:true});
+   // Only a server-confirmed cancellation may win over an outstanding poll.
+   return Promise.race([read,current.promise]).finally(()=>{if(pendingRead===current)pendingRead=null;});
+  }
+  stop.onclick=async()=>{
+   const current=pendingRead;
+   if(!current||stopping)return;
+   stopping=true;stop.disabled=true;stop.textContent='停止中';
+   try{
+    const {task}=await api('/api/profile/tasks/cancel',{taskId:current.id});
+    if(pendingRead===current&&task?.task_id===current.id&&task.error==='task_cancelled')
+      current.reject(Error('task_cancelled'));
+   }catch{
+    if(pendingRead!==current||!isCurrent())return;
+    stopping=false;state.textContent='停止未完成，请重试。';stop.disabled=false;stop.textContent='停止分析';
+   }
+  };
   if(activeTask?.task_type==='/api/profile/analyze'&&activeTask.job_workspace_id===w.id&&['pending','running'].includes(activeTask.status)){
-   running=true;taskId=activeTask.task_id;run.disabled=true;progress.set(activeTask.analysisStage??'preparing');stop.hidden=false;
-   void waitForTask(activeTask,route=>api(route),(_,stage)=>{if(stage&&isCurrent()&&run.isConnected)progress.set(stage);},{waitForAnalysis:true}).then(()=>{if(isCurrent()&&run.isConnected)return load(progress.value);}).catch(error=>{if(isCurrent()&&run.isConnected)return paintFailure(error,previousId);}).finally(()=>{running=false;});
+   running=true;run.disabled=true;progress.set(activeTask.analysisStage??'preparing');stop.hidden=false;
+   void awaitAnalysis(activeTask).then(()=>{if(isCurrent()&&run.isConnected)return load(progress.value);}).catch(error=>{if(isCurrent()&&run.isConnected)return paintFailure(error,previousId);}).finally(()=>{running=false;});
   }
   let panels;
   factChangePanel(content,factChanges)?.classList.add('managed-report-card');
@@ -237,12 +258,14 @@ export async function renderManagedAnalysis(panel,row,{prepare,isCurrent=()=>pan
   if(!model||integrated){const source=el(context,'details',undefined,'managed-analysis-source');source.open=!model;el(source,'summary',model?'岗位描述':'用于分析的岗位描述');el(source,'pre',(frozen?.item.jdText??w.confirmed_job_text)||'未提供岗位描述');}
   run.onclick=async()=>{
    if(running||!isCurrent())return;completedPaints.delete(w.id);running=true;run.disabled=true;
+   stopping=false;stop.disabled=false;stop.textContent='停止分析';
+   run.setAttribute('aria-busy','true');run.textContent='正在提交…';
    try{
-    const {task}=await api('/api/profile/tasks',{action:'/api/profile/analyze',input:{jd_text:w.confirmed_job_text}});taskId=task.task_id;
+    const {task}=await api('/api/profile/tasks',{action:'/api/profile/analyze',input:{jd_text:w.confirmed_job_text}});
     if(isCurrent()){progress.set('preparing');stop.hidden=false;if(document.activeElement===document.body)stop.focus({preventScroll:true});showResultToast('已开始分析',{status:'info',renew:true});}
-    await waitForTask(task,route=>api(route),(_,stage)=>{if(stage&&isCurrent()&&run.isConnected)progress.set(stage);},{waitForAnalysis:true});continuedRounds.delete(w.id);questionTabs.delete(w.id);frozen=null;if(isCurrent()&&run.isConnected)await load(progress.value);document.dispatchEvent(new Event('career-data-changed'));
+    await awaitAnalysis(task);continuedRounds.delete(w.id);questionTabs.delete(w.id);frozen=null;if(isCurrent()&&run.isConnected)await load(progress.value);document.dispatchEvent(new Event('career-data-changed'));
    }catch(error){if(isCurrent()&&run.isConnected)await paintFailure(error,previousId);}
-   finally{running=false;if(run.isConnected){progress.reset();run.disabled=false;run.textContent=model?'重新分析':'开始岗位分析';stop.hidden=true;}}
+   finally{running=false;if(run.isConnected){progress.reset();run.removeAttribute('aria-busy');run.disabled=false;run.textContent=model?'重新分析':'开始岗位分析';stop.hidden=true;}}
   };
  }
  try{await load();}

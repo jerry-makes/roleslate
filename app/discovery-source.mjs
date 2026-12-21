@@ -30,7 +30,7 @@ export function detectDiscoverySource(value) {
   return { adapterId, board: parts[0], sourceUrl: `https://${url.hostname}/${parts[0]}` };
 }
 const fields = ['id','name','sourceUrl','adapterId','enabled','createdAt','updatedAt','lastRunAt','lastSuccessAt','lastResultSummary'];
-const optional=['automatic','verification','foundFrom','jobCount','removedAt','migration'];
+const optional=['isNew','automatic','verification','foundFrom','jobCount','removedAt','migration'];
 export function validateDiscoverySources(rows) {
   if (!Array.isArray(rows) || new Set(rows.map(r => r?.id)).size !== rows.length) throw new Error('invalid_discovery_source');
   if(rows.filter(row=>row && !row.removedAt).length > DISCOVERY_LIMITS.sources) throw Error('discovery_source_capacity');
@@ -40,7 +40,7 @@ export function validateDiscoverySources(rows) {
       typeof row.enabled !== 'boolean' || (row.automatic||['beisen_api','moka_public','feishu_public'].includes(row.adapterId)?identifyAutomaticSource(row.sourceUrl):detectDiscoverySource(row.sourceUrl)).adapterId !== row.adapterId ||
       ['createdAt','updatedAt'].some(f => !Number.isFinite(Date.parse(row[f]))) ||
       ['lastRunAt','lastSuccessAt'].some(f => row[f] !== null && !Number.isFinite(Date.parse(row[f])))) throw new Error('invalid_discovery_source');
-    if(row.automatic!==undefined&&typeof row.automatic!=='boolean'||row.jobCount!==undefined&&(!Number.isSafeInteger(row.jobCount)||row.jobCount<0||row.jobCount>10000))throw Error('invalid_discovery_source');
+    if(row.isNew!==undefined&&typeof row.isNew!=='boolean'||row.automatic!==undefined&&typeof row.automatic!=='boolean'||row.jobCount!==undefined&&(!Number.isSafeInteger(row.jobCount)||row.jobCount<0||row.jobCount>10000))throw Error('invalid_discovery_source');
     if(row.removedAt!==undefined&&row.removedAt!==null&&!Number.isFinite(Date.parse(row.removedAt)))throw Error('invalid_discovery_source');
     if(row.migration!==undefined){
       const m=row.migration;

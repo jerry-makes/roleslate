@@ -1,8 +1,7 @@
 import {highlightSearch} from './search-highlight.mjs';
-import {emptyState} from './ui-surfaces.mjs';
-const el=(p,t,text)=>{const n=document.createElement(t);if(text!==undefined)n.textContent=text;p.append(n);return n;};
+import {appendTextElement as el,emptyState} from './ui-surfaces.mjs';
 
-export function referenceBrowser(body,choices,{empty='没有匹配的资料',referenced=[],searchLabel='搜索引用资料',reviewSelection=false,onSelectionChange}={}){
+export function referenceBrowser(body,choices,{empty='没有匹配的资料',referenced=[],searchLabel='搜索引用资料',reviewSelection=false,toggleRow=false,onSelectionChange}={}){
   choices=[...choices,...referenced.map(([title,description='',sourceId])=>({title,description,sourceId,referenced:true}))];
   if(!choices.length)return {refresh(){},show(){}};
   const toolbar=reviewSelection?el(body,'div'):body;
@@ -19,6 +18,7 @@ export function referenceBrowser(body,choices,{empty='没有匹配的资料',ref
   }
   const layout=el(body,'div');layout.className='resume-reference-layout';
   const list=el(layout,'div');list.className='resume-reference-list';
+  if(toggleRow)list.classList.add('resume-toggle-list');
   const detail=el(layout,'section');detail.className='resume-reference-detail';detail.setAttribute('aria-label','资料详情与差异');
   let active=choices[0];
   function show(choice){
@@ -33,7 +33,10 @@ export function referenceBrowser(body,choices,{empty='没有匹配的资料',ref
       }
     }else highlightSearch(el(detail,'p'),description,search.value);
     if(choice.photo){const img=el(detail,'img');img.src=choice.photo;img.alt='来源照片';img.className='resume-reference-avatar';}
-    for(const b of list.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.choice===String(choices.indexOf(choice))));
+    for(const b of list.querySelectorAll('button[data-choice]')){
+      const index=Number(b.dataset.choice),check=choices[index].check;
+      b.setAttribute('aria-pressed',String(toggleRow&&check?check.checked:choices[index]===choice));
+    }
   }
   function draw(){
     list.replaceChildren();
@@ -50,14 +53,22 @@ export function referenceBrowser(body,choices,{empty='没有匹配的资料',ref
         const locked=el(row,'input');locked.type='checkbox';locked.checked=true;locked.disabled=true;
         locked.setAttribute('aria-label','已引用 '+choice.title);row.dataset.sourceId=choice.sourceId;
       }
-      const b=highlightSearch(el(row,'button'),choice.title,q);b.type='button';b.dataset.choice=String(choices.indexOf(choice));b.onclick=()=>show(choice);
+      const b=highlightSearch(el(row,'button'),choice.title,q);b.type='button';b.dataset.choice=String(choices.indexOf(choice));if(toggleRow&&choice.check){
+        // Native checkbox activation owns the checked state and the change event.
+        row.onclick=event=>{
+          if(event.defaultPrevented||event.target.closest('input,select,textarea,a,label,button:not([data-choice]),[role=button],[contenteditable]'))return;
+          choice.check.click();
+        };
+        choice.check.onfocus=()=>show(choice);
+        b.onfocus=()=>show(choice);
+      }else b.onclick=()=>show(choice);
       if(choice.referenced)el(row,'small','已引用');
       else if(choice.replace)el(row,'small','可更新');
       if(choice.check)choice.check.onchange=()=>{
         row.classList.toggle('is-selected',choice.check.checked);show(choice);
         onSelectionChange?.();
         if(onlySelected&&!choice.check.checked){
-          const hadFocus=document.activeElement===choice.check;
+          const hadFocus=row.contains(document.activeElement);
           draw();
           if(hadFocus)(visible[index+1]?.check??visible[index-1]?.check??selectedToggle)?.focus();
         }

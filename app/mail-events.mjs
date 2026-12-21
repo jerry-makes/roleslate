@@ -5,13 +5,13 @@ export function currentMailText(body=''){
 }
 
 const topics={
- interview:/面试|[一二三四初终]面(?:\b|邀|通|安|时间|结果|$|[\s，。：])|\binterviews?\b/i,
+ interview:/面试|复试(?:候场|面谈|时间|邀请|通知|安排|提醒)|[一二三四初终]面(?:\b|邀|通|安|时间|结果|$|[\s，。：])|\binterviews?\b/i,
  written_test:/笔试|机试|\bwritten\s+(?:test|exam(?:ination)?)\b/i,
  assessment:/测评|评测|测验|性格测试|能力测试|\b(?:(?:coding|online|technical|aptitude)\s+tests?|assessments?)\b/i,
 };
 const rejection=/遗憾.{0,16}(?:未|不|没)|未(?:能|获得)?(?:通过|进入|录用|入选)|不予录用|暂不匹配|申请.{0,6}(?:被拒|不成功)|拒信|(?:not|n't|no longer)\s+(?:(?:be|been|to)\s+)?(?:moving|proceeding|move|proceed|selected|successful|progressing|continue)|(?:select(?:ed)?|chose|chosen|moving forward with|proceed with|went with|offer to|offered to) (?:another candidate|other candidates)|unable to (?:offer you|move forward|proceed)|unsuccessful|(?:application|candidate).{0,16}(?:rejected|declined)/i;
 const marketing=/题库|面试(?:技巧|题|攻略|辅导|培训)|真题|课程|模板下载|会员优惠|职位推荐|推广|优惠券|促销|公开课|招聘会|招聘宣讲会|校园宣讲会|校招宣讲会|热招岗位|培训班|模拟面试课程|求职指南|海量岗位|\b(?:newsletter|discount|practice (?:test|interview)|(?:test|interview|assessment) practice|mock (?:interview|exam)|interview (?:tips|prep|guide|questions)|webinar|sale|job alerts?|recommended jobs)\b/i;
-const invitation=/(?:邀请|诚邀|邀您|请(?:您|你)?(?:准时|按时)?(?:参加|出席|完成|进入|登录))|(?:面试|笔试|机试|测评|测验|测试|评测|[初一二三四终]面)(?:邀约|通知|安排|时间|提醒|确认|已安排)|\b(?:invitation|invite(?:d)? you|scheduled|confirmed|confirmation|please (?:take|complete|join|attend)|interview (?:for|with|schedule))\b/i;
+const invitation=/(?:邀请|诚邀|邀您|请(?:您|你)?(?:准时|按时)?(?:参加|出席|完成|进入|登录))|(?:面试|复试候场|笔试|机试|测评|测验|测试|评测|[初一二三四终]面)(?:邀约|通知|安排|时间|提醒|确认|已安排)|\b(?:invitation|invite(?:d)? you|scheduled|confirmed|confirmation|please (?:take|complete|join|attend)|interview (?:for|with|schedule))\b/i;
 const context=/校招|招聘|应聘|求职|岗位|职位|简历|投递|申请结果|面谈|录用|入职|招聘流程|候选人|\b(?:job application|candidate|interview|recruit(?:ment|er|ing)?|hiring|job offer|career opportunity|application (?:received|status|for|update))\b/i;
 const generic=[
  ['applied',/投递成功|申请已收到|收到.{0,12}简历|application\s*received/i],
@@ -43,7 +43,9 @@ function classify(text,subject,mail){
  const body=text.slice(text.indexOf('\n')+1);
  const asserted=assertions(text);
  const found=Object.keys(topics).filter(k=>topics[k].test(asserted)),topic=found.length===1?found[0]:undefined;
- const offer=/录用通知|录用意向|聘用通知|offer\s*(?:letter|通知|of employment)|pleased to offer you/i.test(text);
+ // Boilerplate disclaimers must not become offer evidence in assistant summaries.
+ const offerText=text.replace(/(?:并非|不是|不(?:代表|等于|构成|属于|表示|视为)|非)\s*(?:任何|一份|一封|公司)?(?:正式(?:的)?)?(?:录用通知|录用意向|聘用通知|offer(?:\s*letter)?)|\bnot\s+(?:an?\s+)?(?:formal\s+)?offer\s+(?:letter|of employment)\b/gi,'');
+ const offer=/录用通知|录用意向|聘用通知|offer\s*(?:letter|通知|of employment)|pleased to offer you/i.test(offerText);
  const fromHiring=/招聘|人力资源|校招|人才团队|\b(?:recruit(?:ment|er|ing)|hiring|hr|careers|talent acquisition)\b/i.test(String(mail.sender??'').slice(0,500));
  const incomplete=mail.truncated||['parse_failed','too_large','unsupported','encrypted'].includes(mail.bodyState);
  const related=found.length||offer||context.test(text)||fromHiring&&(incomplete||!body.trim()||/附件|attach|next steps|下一步|安排/i.test(text));
@@ -55,6 +57,7 @@ function classify(text,subject,mail){
  if(Object.hasOwn(eventNames,fix))return result(fix,fix==='review'?'请核对原邮件。':undefined);
  const promo=marketing.test(subject)||/账单|积分提醒|余额|订阅|工具推广|credits?|billing|invoice|promotion|discount/i.test(subject);
  const direct=/请(?:您|你)?(?:准时|按时|务必)?(?:参加|完成|出席)|邀请[您你]参加|诚邀您|please (?:attend|join|complete)/i.test(asserted);
+ if(/复试/.test(subject)&&/硕士研究生|研究生招生|考研|博士招生|招生办|研究生院/.test(text)&&!/招聘|岗位|应聘|求职/.test(subject))return none;
  if(promo||(!direct&&!invitation.test(subject)&&marketing.test(text)))return none;
  if(nonEvent.test(subject)&&!found.length)return none;
  const uncertain=why=>result('review',why);
@@ -66,6 +69,7 @@ function classify(text,subject,mail){
    return uncertain('这是对已有安排的回复，请核对是否有新事项。');
  if(rejection.test(asserted)&&(related||/遗憾|未通过|拒信/.test(subject)))return {...other,type:'rejection'};
  if(found.length){
+  if(/(?:不是|并非|不代表|不构成|尚未发出|并未发出)(?:任何|正式的?)?(?:面试|复试|笔试|测评)(?:通知|邀约|邀请|安排)/.test(asserted))return uncertain('原信未确认邀请，请核对安排。');
   if(/(?:没有|并未|未曾|不会|无需|并不|未)(?:被|予以)?(?:取消|改期|延期)|\bnot (?:been |be )?(?:cancell?ed|rescheduled|postponed)|\bno (?:changes?|cancellation)\b/i.test(asserted))
    return uncertain('请核对原来的安排是否仍然有效。');
   const cancelled=/取消(?:了|本次|原定|通知|安排|面试|笔试|测评|$)|已取消|取消[，。！：\s]|作废|不再举行|\bcancell?ed\b|cancellation|called off|will not take place/im.test(asserted);
@@ -86,6 +90,7 @@ function classify(text,subject,mail){
   if(invitation.test(asserted))return result(topic);
   return uncertain('提到招聘环节，尚未确认具体安排。');
  }
+ if(offerText!==text&&offer)return uncertain('请核对是否正式录用。');
  if(offer)return /(?:如|若|可能|有望|预计|尚未).{0,18}(?:录用|聘用)|\b(?:if|might|may|possible)\b.{0,35}offer/i.test(asserted)
   ?uncertain('请核对是否已正式发出录用通知。'):result('offer');
  for(const [type,re] of generic)if(re.test(text))return {...other,type};

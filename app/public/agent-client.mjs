@@ -1,24 +1,23 @@
+import {afterSurfaceExit} from './surface-motion.mjs';
 import {mountProcessDisclosure,pendingText,reduceMotion,revealAgentContent,sendFlight} from './assistant-turn-motion.mjs';
-import {readProgressResponse} from './analysis-run-progress.mjs';
 import {pageState} from './session-navigation.mjs';
 import {setNotificationView} from './notification-center.mjs';
 import {updateTourInventory} from './product-tour-examples.mjs';
-import {showResultToast} from './ui-surfaces.mjs';
+import {node as element,showResultToast} from './ui-surfaces.mjs';
 import {settlePageRead} from './read-state.mjs';
 import {agentDrafts} from './agent-drafts.mjs';
 import {openAISettings} from './ai-settings-surface.mjs';
 // A single conversation surface shared by normal pages and business dialogs.
 import {AGENT_SCENES,GLOBAL_AGENT_SCENE,agentScope,sessionContext,sessionDisplayNames,compareSessionHistory} from '/agent-scenes.mjs';
-import {renderAgentMarkdown} from '/agent-markdown.mjs';
-import {workbenchAgentRoute} from './agent-navigation.mjs';
+import {renderAgentMarkdown,renderAgentGuide} from '/agent-markdown.mjs';
+import {assistantDestination,workbenchAgentRoute,assistantPolicy,appendManagementLink,guideBody} from './agent-navigation.mjs';
 import {duplicateCleanupIntent} from '/assistant-request-intent.mjs';
-import {assistantDocumentUI,documentIntent} from '/assistant-documents-ui.mjs';
+import {assistantDocumentUI} from '/assistant-documents-ui.mjs';
 import {agentWorkspace,agentConfiguration,conversationViewport} from '/agent-workspace.mjs';
 import {poolAgentSidebar} from '/pool-agent-sidebar.mjs';
 import {closeIcon,confirmAction,protectNavigation} from '/ui-surfaces.mjs';
-import {requireDesktopAI} from '/request-json.mjs';
+import {requireDesktopAI,checkedProfileKey} from '/request-json.mjs';
 const queryLabels={search_jobs:'查询本地岗位',read_job:'读取岗位详情',compare_jobs:'比较岗位',read_profile:'查询经历与技能',query_progress:'查询求职进度',query_calendar:'查询日程'};
-const element=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent?.append(n);return n;};
 export function installJobAgent(){
   const global=location.pathname==='/assistant',pool=location.pathname==='/opportunities',docked=!global&&!!AGENT_SCENES[location.pathname],jobHistory=['/opportunities','/my-jobs','/workspace'].includes(location.pathname),jobRequired=location.pathname==='/my-jobs',scene=global?GLOBAL_AGENT_SCENE:AGENT_SCENES[location.pathname];if(!scene||scene.retired)return;
   if(document.getElementById('job-agent'))return;
@@ -39,18 +38,22 @@ export function installJobAgent(){
   const historyNotice=element('p','',panel);historyNotice.id='agent-history-notice';historyNotice.hidden=true;
   const feed=element('div',undefined,panel);feed.id='agent-feed';feed.className='agent-messages';feed.setAttribute('aria-label','聊天记录');
   const status=element('p','',panel);status.role='status';status.id='agent-status';
-  const notice=element('p','发送后使用当前 AI 服务，问题及工具读取的相关资料会发送给服务商并可能收费。瞬时请求失败最多自动重试2次。',panel);notice.className='agent-privacy';
+  const notice=element('p','助理可以查资料、分析和在聊天里起草内容。使用 AI 时，问题和获准读取的资料会发送给当前服务商，可能收费。请求暂时失败时最多自动重试两次。',panel);notice.className='agent-privacy';
   const form=element('form',undefined,panel);form.id='agent-form';const label=element('label','你的问题',form);label.htmlFor='agent-input';
   const input=element('textarea',undefined,form);input.id='agent-input';input.rows=3;input.required=true;input.disabled=true;
   const actions=element('div',undefined,form);const send=element('button','发送',actions);send.type='submit';
-  let stoppingId=null,lastSession=null,cancelFlight;const conversationStarted=new Set();
+  let lastSession=null,cancelFlight;const conversationStarted=new Set();
   const config=element(global?'button':'a','AI 配置',actions);if(global)config.type='button';else config.href='/api-config';config.className='ui-action-link';
   let centerContext=null,choosingSession=false;
   let liveReply=null;
-  let active=null,data,selected=null,resolved=null,lastCount=-1,working=false,submitting=false,polling=false,opener,contextVersion=0,creating=false,openingFresh=false;
-  const drafts=agentDrafts(localStorage.getItem('career-profile-local-key')??''),sentDrafts=new Map(),historyEnds=new Map();let readGeneration=0;
+  let active=null,data,selected=null,resolved=null,lastCount=-1,polling=false,opener,contextVersion=0,creating=false,openingFresh=false;
+  const profileKey=localStorage.getItem('career-profile-local-key');
+  const recoveredTurns=new Set();
+  const drafts=agentDrafts(profileKey??''),sentDrafts=new Map(),historyEnds=new Map();let readGeneration=0;
   const pendingTurns=new Map(),deletingSessions=new Set();
-  const deletionBlocked=id=>deletingSessions.has(id)||pendingTurns.has(id)||data?.runningSessionId===id;
+  const submitting=new Set(),stopping=new Set();
+  const processing=id=>submitting.has(id)||pendingTurns.has(id)||data?.running?.sessionId===id||!!data?.busySessionIds?.includes(id);
+  const deletionBlocked=id=>deletingSessions.has(id)||processing(id);
   config.onclick=e=>{e.preventDefault();void openAISettings(config);};
   protectNavigation(()=>!drafts.storageSafe&&(!!input.value.trim()||[...drafts.values()].some(value=>!!value.trim())));
   const draftKey=()=>global?(active??'new'):docked?agentScope(resolved)+':'+(active??'new'):agentScope(resolved);
@@ -68,31 +71,37 @@ export function installJobAgent(){
   const example=input.placeholder,sendGlyph=send.innerHTML;
   const stopGlyph='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>';
   function restoreDraft(){if(!global&&!docked)return;input.value=drafts.get(draftKey())??'';workspace?.resize();sidebar?.resize();}
-  const api=async(path='',body,onDispatch,signal)=>{await requireDesktopAI('/api/profile/agent'+path,{method:body===undefined?'GET':'POST'},{
-    confirmLegacySend:settings=>confirmAction('将本次指令和相关求职资料发送给 '+[settings.provider,settings.model].filter(Boolean).join(' / ')+'，可能产生费用。',{title:'允许发送给 AI？',confirmLabel:'确认发送',danger:false,parent:docked?panel:document.body})
-  });signal?.throwIfAborted();onDispatch?.();
-    const documentRequest=path==='/documents/generate';
-    let r=await fetch('/api/profile/agent'+path,{signal,method:body===undefined?'GET':'POST',headers:{'x-profile-key':localStorage.getItem('career-profile-local-key')??'',...(documentRequest?{accept:'application/x-ndjson'}:{}),...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
-    if(documentRequest)r=await readProgressResponse(r,({accepted})=>{
-      if(accepted?.sessionId!==body.sessionId||!accepted.at)return;
-      const session=data?.sessions.find(s=>s.id===accepted.sessionId);
-      if(session&&(!session.lastSubmittedAt||accepted.at>session.lastSubmittedAt)){session.lastSubmittedAt=accepted.at;render();}
-    });
+  const api=async(path='',body,onDispatch,signal)=>{
+    checkedProfileKey(profileKey);
+    const granted=await requireDesktopAI('/api/profile/agent'+path,{signal,method:body===undefined?'GET':'POST'},{
+      verifyLegacyRecipient:true
+  });signal?.throwIfAborted();checkedProfileKey(profileKey);
+    if(path==='/message'){
+      const plan=await api('/history-plan',{sessionId:body.sessionId},undefined,signal);
+      if(granted&&(granted.signature!==plan.signature||granted.generation!==plan.generation)||body.configurationSignature&&body.configurationSignature!==plan.signature)throw Error('模型已切换，请重新发送。');
+      const needsHistory=plan.confirm;
+      if(needsHistory&&!await confirmAction('继续会将本对话所需的历史内容和本次资料发送给新连接。可以取消并新建对话。',{signal,title:'将本次对话继续发送给新连接？',confirmLabel:'继续发送',cancelLabel:'取消',danger:false,parent:docked?panel:document.body}))throw Error('已取消发送。');
+      body={...body,historyTicket:{revision:plan.revision,...(needsHistory?{choice:'carry'}:{})}};
+      signal?.throwIfAborted();checkedProfileKey(profileKey);
+    }
+    onDispatch?.();
+    let r=await fetch('/api/profile/agent'+path,{signal,method:body===undefined?'GET':'POST',headers:{'x-profile-key':profileKey,...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const value=await r.json();if(!r.ok)throw Error(value.error??'读取失败，请重试。');return value;};
-  const documents=assistantDocumentUI({panel,form,config,api,global,feed,refresh,newSession,onQuick:q=>submitText(q,undefined,true),getContext:()=>resolved??context(),selectSource:async id=>{
+  const documents=assistantDocumentUI({panel,form,config,api,global,selectSource:async id=>{
     if(!global||active===id||!data?.sessions.some(s=>s.id===id))return;
     sessions.value=id;await sessions.onchange();
   },getSession:()=>data?.sessions.find(s=>s.id===active)});
-  function context(){
-    if(global)return {...Object.fromEntries(['page','experienceId','jobOpportunityId','workspaceId','resumeId','applicationId'].filter(k=>centerContext?.[k]).map(k=>[k,centerContext[k]])),page:centerContext?.page??'/assistant',timeZone:centerContext?.timeZone??Intl.DateTimeFormat().resolvedOptions().timeZone};
+  function context(bound=sessionContext(data?.sessions.find(s=>s.id===active))){
+    if(global)return {...Object.fromEntries(['page','experienceId','jobOpportunityId','workspaceId','resumeId','applicationId','mailId'].filter(k=>centerContext?.[k]).map(k=>[k,centerContext[k]])),page:centerContext?.page??'/assistant',timeZone:centerContext?.timeZone??Intl.DateTimeFormat().resolvedOptions().timeZone};
     const q=new URLSearchParams(location.search),d=document.querySelector('#opportunity-dialog[open]');
-    const ids=selected??(d?{jobOpportunityId:d.dataset.noteObject}:null)??{};
+    const mailId=location.pathname==='/mailbox'&&document.querySelector('[data-mail-id][aria-pressed=true]')?.dataset.mailId;
+    const ids=mailId?{mailId}:selected??(d?{jobOpportunityId:d.dataset.noteObject}:null)??{};
     const ctx={page:['/resume','/personal-profile'].includes(location.pathname)?'/preparation':location.pathname,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,...ids};
     if(location.pathname==='/resumes'){const id=ctx.resumeId??document.querySelector('.resume-management')?.dataset.resumeId??q.get('selected');if(id){ctx.resumeId=id;ctx.page='/preparation';}}
     if(!ctx.workspaceId&&['/preparation','/workspace'].includes(location.pathname)&&q.get('scope')!=='general')ctx.workspaceId=q.get('job');
-    const desired=Object.fromEntries(Object.entries(ctx).filter(([,v])=>v)),bound=sessionContext(data?.sessions.find(s=>s.id===active));
-    const same=bound&&(desired.resumeId?bound.resumeId===desired.resumeId:desired.experienceId?bound.experienceId===desired.experienceId:desired.applicationId?bound.applicationId===desired.applicationId:[desired.jobOpportunityId,desired.workspaceId].filter(Boolean).some(id=>[bound.jobOpportunityId,bound.workspaceId].includes(id)));
-    if(same)return Object.fromEntries(['page','experienceId','jobOpportunityId','workspaceId','resumeId','applicationId','timeZone'].filter(k=>bound[k]).map(k=>[k,bound[k]]));
+    const desired=Object.fromEntries(Object.entries(ctx).filter(([,v])=>v));
+    const same=bound&&(desired.mailId||bound.mailId?bound.mailId===desired.mailId:desired.resumeId?bound.resumeId===desired.resumeId:desired.experienceId?bound.experienceId===desired.experienceId:desired.applicationId?bound.applicationId===desired.applicationId:[desired.jobOpportunityId,desired.workspaceId].filter(Boolean).some(id=>[bound.jobOpportunityId,bound.workspaceId].includes(id)));
+    if(same)return Object.fromEntries(['page','experienceId','jobOpportunityId','workspaceId','resumeId','applicationId','mailId','timeZone'].filter(k=>bound[k]).map(k=>[k,bound[k]]));
     return desired;
   }
   function describe(c){
@@ -103,9 +112,9 @@ export function installJobAgent(){
     return c.page==='/assistant'?'全局会话（按需查询资料）':(AGENT_SCENES[c.page]?.scope??'旧页面')+(pool?'（未选岗位）':location.pathname==='/roles'?'':jobRequired?'（未选岗位）':'（未选对象）');
   }
   const memoryKey=()=> 'career-agent-session:'+(resolved?.objectKey??agentScope(resolved));
-  function chooseRelated(){const related=data?.sessions.filter(s=>!global&&resolved?.objectKey?sessionContext(s)?.objectKey===resolved.objectKey:agentScope(sessionContext(s))===agentScope(resolved))??[];const saved=localStorage.getItem(memoryKey());active=related.find(s=>s.id===saved)?.id??related.sort((a,b)=>(b.updatedAt??b.createdAt).localeCompare(a.updatedAt??a.createdAt))[0]?.id??null;lastCount=-1;}
-  async function setContext(){
-    const version=++contextVersion,c=context(),previousScope=agentScope(resolved),changedInput=previousScope!==agentScope(c);
+  function chooseRelated(index=data){const related=index?.sessions.filter(s=>!global&&resolved?.objectKey?sessionContext(s)?.objectKey===resolved.objectKey:agentScope(sessionContext(s))===agentScope(resolved))??[];const saved=localStorage.getItem(memoryKey());active=related.find(s=>s.id===saved)?.id??related.sort((a,b)=>(b.updatedAt??b.createdAt).localeCompare(a.updatedAt??a.createdAt))[0]?.id??null;lastCount=-1;}
+  async function setContext(bound){
+    const version=++contextVersion,c=context(bound),previousScope=agentScope(resolved),changedInput=previousScope!==agentScope(c);
     const choosing=choosingSession;choosingSession=false;
     if(jobHistory&&changedInput&&!choosing){
       active=null;
@@ -124,7 +133,10 @@ export function installJobAgent(){
       resolved=next;contextLabel.textContent=describe(next);
       document.dispatchEvent(new CustomEvent('workbench-agent-resolved',{detail:{label:describe(next),hasObject:!!(next.workspaceId||next.jobOpportunityId||next.resumeId||next.applicationId)}}));
       if(changed){if(!editor.closest('dialog[open]'))editor.hidden=true;deleteBox.hidden=true;if(!jobHistory){if(!data?.sessions.some(s=>s.id===active&&agentScope(sessionContext(s))===agentScope(next)))chooseRelated();input.value=drafts.get(global||docked?draftKey():agentScope(next))??'';}}
-      if(jobHistory)await refresh();else if(data&&!(global&&choosing))render();
+      if(global&&choosing&&active&&data?.sessions.some(s=>s.id===active&&agentScope(sessionContext(s))===agentScope(next))){
+        localStorage.setItem(memoryKey(),active);
+      }
+      if(jobHistory)await refresh();else if(data&&!choosing)render();
     }catch(e){if(version!==contextVersion)return;resolved=null;contextLabel.textContent=e.message;document.dispatchEvent(new CustomEvent('workbench-agent-resolved',{detail:{label:e.message}}));send.disabled=true;if(global){if(choosing&&active){await refresh();if(version!==contextVersion)return;}workspace.readError(e.message,async()=>{await setContext();if(resolved)await refresh();});}}
   }
   document.addEventListener('career-job-selected',e=>{selected=e.detail?.jobOpportunityId||e.detail?.workspaceId?e.detail:null;void setContext();});
@@ -149,18 +161,18 @@ export function installJobAgent(){
   panel.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(!e.defaultPrevented&&!global&&a&&new URL(a.href).origin===location.origin)panel.close();});
   entry.onclick=async()=>{if(docked&&panel.open){panel.close();return;}opener=document.activeElement;const keyboardEntry=jobRequired&&opener?.matches(':focus-visible');document.dispatchEvent(new Event('context-rail-close'));panel.showModal();const openingFocus=document.activeElement;void dockConnection?.refresh();await setContext();if(!jobHistory)await refresh();if(panel.open&&!input.disabled&&!keyboardEntry&&document.activeElement===openingFocus)input.focus({preventScroll:true});};
   if(docked)document.addEventListener('pool-agent-toggle',()=>sidebar.toggle(()=>void entry.onclick()));
-  document.addEventListener('workbench-agent-open',async e=>{if(global||typeof e.detail?.prompt!=='string')return;await entry.onclick();if(panel.open&&!working){input.value=e.detail.prompt;input.dispatchEvent(new Event('input'));input.focus({preventScroll:true});}});
+  document.addEventListener('workbench-agent-open',async e=>{if(global||typeof e.detail?.prompt!=='string')return;await entry.onclick();if(panel.open&&!processing(active)){input.value=e.detail.prompt;input.dispatchEvent(new Event('input'));input.focus({preventScroll:true});}});
   const safely=fn=>async()=>{try{await fn();}catch(e){showResultToast(e.message,{error:true,persistent:true});}};
   async function newSession(){
     if(!resolved)throw Error('请重新打开当前对象。');if(jobRequired&&!(resolved.jobOpportunityId||resolved.workspaceId))throw Error('请先选择一个岗位。');if(creating)return;creating=true;fresh.disabled=true;
     const startingSession=active,initial=(global||docked)&&!active?input.value:null,previousKey=draftKey(),creationScope=agentScope(resolved),creationContext=context();
     try{
-      const occupiedIds=[...new Set([...drafts.occupiedIds(),...pendingTurns.keys()])];
+      const occupiedIds=[...new Set([...drafts.occupiedIds(),...pendingTurns.keys(),...[...submitting].filter(Boolean)])];
       const id=(await api('/session',{context:creationContext,reuseEmpty:true,preferredId:startingSession,occupiedIds,...(creationContext.page==='/preparation'&&['/resume','/resumes'].includes(location.pathname)?{originPage:location.pathname}:{})})).sessionId;
       if(initial!==null){drafts.set(global?id:creationScope+':'+id,drafts.get(previousKey)??initial);drafts.delete(previousKey);}
       if(active===startingSession&&agentScope(resolved)===creationScope){active=id;restoreDraft();localStorage.setItem('career-agent-session:'+creationScope,id);}
       lastCount=-1;await refresh();return id;
-    }finally{creating=false;updateSendButton();fresh.disabled=working||!resolved||jobRequired&&!(resolved.jobOpportunityId||resolved.workspaceId);if(docked&&panel.open&&agentScope(resolved)!==creationScope)void refresh();}
+    }finally{creating=false;updateSendButton();fresh.disabled=openingFresh||!resolved||jobRequired&&!(resolved.jobOpportunityId||resolved.workspaceId);if(docked&&panel.open&&agentScope(resolved)!==creationScope)void refresh();}
   }
   fresh.onclick=safely(async()=>{
     if(openingFresh||creating)return;
@@ -184,9 +196,12 @@ export function installJobAgent(){
     const sync=()=>{saveTitle.disabled=renaming||!titleInput.value.trim();cancelTitle.disabled=dismiss.disabled=renaming;titleInput.disabled=renaming;editor.setAttribute('aria-busy',String(renaming));};
     const closeRename=()=>{if(!renaming)dialog.close();};dismiss.onclick=cancelTitle.onclick=closeRename;
     dialog.addEventListener('cancel',e=>{e.preventDefault();closeRename();});
-    dialog.addEventListener('close',()=>{editor.hidden=true;const candidate=rename.uiOpener,row=renameId&&document.querySelector('[data-session="'+CSS.escape(renameId)+'"] summary'),toggle=docked?sidebar.picker:header.querySelector('[aria-controls="agent-sessions"]');const target=[candidate,row,toggle,input].find(n=>n?.isConnected&&n.getClientRects().length&&!n.disabled&&!n.closest('[inert]'));target?.focus({preventScroll:true});});
+    dialog.addEventListener('close',()=>{
+     if(dialog.open)return;
+     afterSurfaceExit(dialog,()=>{if(!dialog.open)editor.hidden=true;});
+     const candidate=rename.uiOpener,row=renameId&&document.querySelector('[data-session="'+CSS.escape(renameId)+'"] summary'),toggle=docked?sidebar.picker:header.querySelector('[aria-controls="agent-sessions"]');const target=[candidate,row,toggle,input].find(n=>n?.isConnected&&n.getClientRects().length&&!n.disabled&&!n.closest('[inert]'));target?.focus({preventScroll:true});});
     titleInput.addEventListener('input',()=>{error.hidden=true;titleInput.removeAttribute('aria-invalid');sync();});
-    rename.onclick=()=>{const target=rename.sessionTarget??active;rename.sessionTarget=null;const session=data.sessions.find(s=>s.id===target);if(!session||working||renaming)return;renameId=session.id;titleInput.value=session.title;error.hidden=true;titleInput.removeAttribute('aria-invalid');editor.hidden=false;deleteBox.hidden=true;sync();dialog.showModal();titleInput.focus({preventScroll:true});titleInput.select();};
+    rename.onclick=()=>{const target=rename.sessionTarget??active;rename.sessionTarget=null;const session=data.sessions.find(s=>s.id===target);if(!session||deletionBlocked(target)||renaming)return;renameId=session.id;titleInput.value=session.title;error.hidden=true;titleInput.removeAttribute('aria-invalid');editor.hidden=false;deleteBox.hidden=true;sync();dialog.showModal();titleInput.focus({preventScroll:true});titleInput.select();};
     editor.onsubmit=async e=>{e.preventDefault();if(renaming||!dialog.open)return;const value=titleInput.value.trim();if(!value){error.textContent='请输入会话名称。';error.hidden=false;titleInput.setAttribute('aria-invalid','true');titleInput.focus();return;}renaming=true;error.hidden=true;sync();try{await api('/session/manage',{sessionId:renameId,action:'rename',title:value,...(jobHistory?{context:context()}:{} )});await refresh();dialog.close();}catch(e){error.textContent=e.message;error.hidden=false;}finally{renaming=false;sync();if(dialog.open)titleInput.focus({preventScroll:true});}};
   }else{
     rename.onclick=()=>{titleInput.value=data.sessions.find(s=>s.id===active)?.title??'';editor.hidden=false;deleteBox.hidden=true;titleInput.focus();};
@@ -195,7 +210,7 @@ export function installJobAgent(){
   async function deleteSession(id,opener){
     const target=data?.sessions.find(s=>s.id===id);
     if(!target||deletingSessions.has(id))return;
-    if(pendingTurns.has(id)||documents.generating(id)||data.running?.sessionId===id){showResultToast('当前会话仍在处理，请先停止或等待完成。',{error:true});return}
+    if(processing(id)){showResultToast('当前会话仍在处理，请先停止或等待完成。',{error:true});return}
     deletingSessions.add(id);
     try{
       editor.hidden=true;
@@ -222,16 +237,16 @@ export function installJobAgent(){
     if(shown?.has(href))return;
     shown?.add(href);
     const link=element('a',value.label??'查看记录',parent);
-    link.className='workbench-text-link';link.dataset.linkKind='internal';link.href=route;
+    link.className='workbench-text-link';link.dataset.linkKind='internal';link.href=assistantDestination(route);
   }
   function updateSendButton(){
-    const local=pendingTurns.get(active),running=data?.running;
+    const local=pendingTurns.get(active),running=data?.running?.sessionId===active?data.running:null;
     const canStop=!!(active&&(local||running?.sessionId===active));
     const action=canStop?'stop':'send';
     if(send.dataset.action!==action){send.dataset.action=action;send.innerHTML=canStop?stopGlyph:sendGlyph;send.setAttribute('aria-label',canStop?'停止响应':'发送')}
-    send.disabled=canStop?!!(local?.stopRequested||running?.id&&stoppingId===running.id):
-      submitting||creating||working||!resolved||input.disabled||!!data?.busyElsewhere||!!((global||docked)&&!input.value.trim())||
-      (!duplicateCleanupIntent(resolved,input.value.trim())&&(dockConnection?.available===false||!!(global&&!workspace.canSend())));
+    send.disabled=canStop?!!(local?.stopRequested||stopping.has(running?.id??local?.runId)):
+      processing(active)||creating||!resolved||input.disabled||!!((global||docked)&&!input.value.trim())||
+      (!assistantPolicy(input.value,resolved?.page,data?.sessions?.find(s=>s.id===active)?.messages).local&&!duplicateCleanupIntent(resolved,input.value.trim())&&(dockConnection?.available===false||!!(global&&!workspace.canSend())));
   }
   function beginTurn(id,text,fromInput,recoveryKey){
     if(active!==id||fromInput&&input.value!==text)throw Error('当前对话或输入已变化。');
@@ -252,32 +267,42 @@ export function installJobAgent(){
   }
   function render(){
     if(global)updateTourInventory('assistant',data?.sessions?.length);
-    const session=data.sessions.find(s=>s.id===active),pending=pendingTurns.get(active);const running=!!data.running;working=running;
+    const session=data.sessions.find(s=>s.id===active),pending=pendingTurns.get(active);const running=!!active&&data.running?.sessionId===active;
     if(lastSession!==active){cancelFlight?.();lastSession=active}
     if(session?.messages.some(m=>m.role==='assistant'||m.role==='user'))conversationStarted.add(active);
     input.placeholder=conversationStarted.has(active)||session?.messageStart>0?'':example;
     const mismatch=!!session&&agentScope(sessionContext(session))!==agentScope(resolved);
-    const missingJob=jobRequired&&!(resolved?.jobOpportunityId||resolved?.workspaceId);input.disabled=openingFresh||mismatch||!resolved||missingJob;fresh.disabled=openingFresh||running||(!global&&!resolved)||missingJob;rename.disabled=remove.disabled=running||!session;
+    const missingJob=jobRequired&&!(resolved?.jobOpportunityId||resolved?.workspaceId);input.disabled=openingFresh||mismatch||!resolved||missingJob;fresh.disabled=openingFresh||creating||(!global&&!resolved)||missingJob;
+    // In the history menus the rename button forwards a different session ID.
+    rename.disabled=!(global||docked)&&(processing(active)||!session);
+    remove.disabled=deletionBlocked(active)||!session;
     historyNotice.hidden=!mismatch;historyNotice.textContent=mismatch?'正在查看其他对象的历史：'+(sessionContext(session)?describe(sessionContext(session)):'旧会话（未记录对象）')+'。继续当前对象请新建会话。':'';
-    if(!global)status.textContent=data.busyElsewhere?'其他对话仍在响应，请等待或返回该对话停止。':'';
+    if(!global)status.textContent='';
     {
       const submitted=sentDrafts.get(active),last=session?.messages.at(-1);
+      // Old grant waits lived only in memory. Recover the unanswered question locally, never submit on startup.
+      if(!processing(active)&&!mismatch&&last&&session.messageEnd===session.messageTotal&&
+        (last.role==='user'||last.role==='event'&&(last.usage||last.tool))&&!recoveredTurns.has(last.id)){
+        const previous=session.messages.findLast(m=>m.role==='user');
+        recoveredTurns.add(last.id);
+        if(previous&&!input.value&&!drafts.get(draftKey())){input.value=previous.text;workspace?.resize();sidebar?.resize();}
+      }
       if(submitted&&data.running?.sessionId!==active){
         const since=session?.messages.slice(Math.max(0,submitted.count-(session.messageStart??0)))??[];
-        if(!since.some(m=>m.role==='assistant')&&!session?.operations.some(p=>p.status==='pending')&&last?.role==='event'&&!input.value){input.value=submitted.text;drafts.set(draftKey(),input.value);workspace?.resize();}
+        if(!since.some(m=>m.role==='assistant')&&last?.role==='event'&&!input.value){input.value=submitted.text;drafts.set(draftKey(),input.value);workspace?.resize();}
         sentDrafts.delete(active);
       }
       updateSendButton();if(global)workspace.update(data,active);
     }
-    documents.update(session,!!pending||running||mismatch||!resolved||missingJob||!!data.busyElsewhere);
+    documents.update(session,!!processing(active)||mismatch||!resolved||missingJob);
     const selection=active;sessions.replaceChildren();if(!docked)sessions.append(new Option('选择历史对话',''));const groups=[['当前对象',s=>agentScope(sessionContext(s))===agentScope(resolved)],['本页其他对话',s=>sessionContext(s)?.page===location.pathname&&agentScope(sessionContext(s))!==agentScope(resolved)],['其他历史',s=>sessionContext(s)?.page!==location.pathname]];
     const names=sessionDisplayNames(data.sessions);
     for(const [name,match]of groups){const rows=data.sessions.filter(match).sort(compareSessionHistory);if(!rows.length)continue;const group=element('optgroup',undefined,sessions);group.label=name;for(const s of rows)group.append(new Option(names.get(s.id),s.id));}sessions.value=selection??'';if(docked)sidebar.update(data,active);
     const failedPrefix='failed:'+draftKey()+':';
     const recoveries=[...drafts].filter(([key])=>key.startsWith(failedPrefix)&&key!==pending?.recoveryKey);
     const messages=session?.messages??[],localMessages=pending&&!messages.slice(Math.max(0,pending.count-(session?.messageStart??0))).some(m=>m.role==='user')?[...messages,pending]:messages;
-    const stage=docked&&data.running?.sessionId===active?data.running.stage:null;
-    const signature=JSON.stringify([pending?.id,recoveries,data.running?.sessionId===active,stage,session?.id,session?.messageStart,session?.messageTotal,session?.messages,session?.operations]);if(signature===lastCount)return;lastCount=signature;
+    const stage=data.running?.sessionId===active?data.running.stage:null;
+    const signature=JSON.stringify([pending?.id,recoveries,data.running?.sessionId===active,stage,data.running?.transfer?.id,session?.id,session?.messageStart,session?.messageTotal,session?.messages]);if(signature===lastCount)return;lastCount=signature;
     const nearBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<=2,viewport=reader?.captureViewport(active);
     const onThisTurn=liveReply?.session===active&&liveReply.start>=(session?.messageStart??0);
     const since=onThisTurn?messages.slice(liveReply.start-(session?.messageStart??0)):[];
@@ -331,7 +356,7 @@ export function installJobAgent(){
       let row=oldMessages.get(m.id)??(outgoing?pending.row:null);
       if(row&&outgoing)row.dataset.message=m.id;
       const arrived=onThisTurn&&reply?.id===m.id&&!row&&!liveReply.presented;
-      const changed=row&&(row.lastText!==m.text||row.lastTitle!==m.documentTitle||row.lastKind!==m.documentKind||row.lastLinks!==JSON.stringify(m.links??[]));
+      const changed=row&&(row.scheduleId!==m.scheduleId||row.lastText!==m.text||row.lastTitle!==m.documentTitle||row.lastKind!==m.documentKind||row.lastLinks!==JSON.stringify(m.links??[]));
       if(!row||changed){
         row??=(arrived?liveReply.node:null)??element('article');row.lastText=m.text;row.lastTitle=m.documentTitle;row.lastKind=m.documentKind;row.lastLinks=JSON.stringify(m.links??[]);row.className='agent-message agent-'+m.role;row.dataset.message=m.id;
         delete row.dataset.pending;row.removeAttribute('aria-busy');
@@ -339,11 +364,41 @@ export function installJobAgent(){
         if(!label)label=element('small',undefined,row);
         label.textContent=m.role==='user'?'你':scene.name;
         const body=row.querySelector('.agent-markdown')??element('div',undefined,row);body.className='agent-markdown';body.replaceChildren();body.removeAttribute('role');body.removeAttribute('aria-label');
-        if(m.role==='assistant')renderAgentMarkdown(body,m.text);else element('p',m.text,body);
+        if(m.role==='assistant'){
+          if(m.scheduleId)body.replaceChildren();
+          else if(m.scheduleReceipt||m.jobList)element('p',m.text,body).style.whiteSpace='pre-line';
+          else if(m.guide)renderAgentGuide(body,guideBody(m));
+          else renderAgentMarkdown(body,m.text);
+        }else element('p',m.text,body).style.whiteSpace='pre-wrap';
+        row.scheduleId=m.scheduleId;
+        if(m.role==='assistant'&&m.scheduleId){
+          if(m.readPrefix)renderAgentGuide(body,m.readPrefix);
+          const card=element('div',undefined,body);card.className='agent-confirm';
+          for(const line of m.text.slice(m.readPrefix?.length??0).split(/\n\n/))element('p',line,card);
+          const controls=element('div',undefined,card);controls.className='actions';
+          const cancel=element('button','取消',controls),save=element('button','添加日程',controls);
+          cancel.className='secondary';save.className='primary';cancel.type=save.type='button';
+          async function decide(accept){
+            if(active!==session.id||cancel.disabled||save.disabled||processing(session.id))return;
+            submitting.add(session.id);updateSendButton();
+            cancel.disabled=save.disabled=true;
+            try{await api('/schedule-decision',{sessionId:session.id,id:m.scheduleId,accept});}
+            catch{if(active===session.id)showResultToast('这条日程未能确认，请核对最新记录。',{error:true});}
+            finally{submitting.delete(session.id);await refresh();}
+          }
+          cancel.onclick=()=>decide(false);save.onclick=()=>decide(true);
+        }
         if(m.role==='assistant'&&m.documentId)documents.attach(body,m);
         for(const a of row.querySelectorAll(':scope > a'))a.remove();
         const shownLinks=new Set([...body.querySelectorAll('a[href]')].map(a=>a.href));
-        for(const v of m.links??[])link(row,v,shownLinks);
+        if(m.role==='assistant'&&m.guide){
+          if(m.guide.kind==='file')for(const v of m.links??[]){
+            if(v.href?.startsWith('/opportunities#opportunity='))link(body,v,shownLinks);
+          }
+          const navigation=element('p',undefined,body);
+          if(!appendManagementLink(navigation,m.guide))navigation.remove();
+        }
+        else for(const v of m.links??[])link(row,v,shownLinks);
         if(arrived)liveReply.presented=true;
         if(arrived&&docked)revealAgentContent([...body.children,...row.querySelectorAll(':scope > a')],{stagger:42,duration:270});
         else if(arrived&&!reduceMotion())body.animate([{opacity:.15,transform:'translateY(15px)'},{opacity:1,transform:'translateY(0)'}],{duration:230,easing:'cubic-bezier(.2,.75,.25,1)'});
@@ -360,8 +415,7 @@ export function installJobAgent(){
         const body=element('div',undefined,row);body.className='agent-markdown';pendingText(body,stage??'正在处理');
         if(docked)revealAgentContent([body]);
       }else{
-        const body=row.querySelector('.agent-markdown'),label=body?.querySelector('.agent-pending-stage');
-        if(stage&&label&&stage!==label.textContent){label.textContent=stage;body.setAttribute('aria-label',stage);revealAgentContent([label],{duration:180});}
+        if(stage)pendingText(row.querySelector('.agent-markdown'),stage);
       }
       element('span',undefined,content).messageRow=row;
     }
@@ -370,23 +424,6 @@ export function installJobAgent(){
       element('p',text,row);
       const retry=element('button','重试',row);retry.className='secondary';retry.type='button';
       retry.onclick=()=>void submitText(text,key);
-    }
-    for(const op of session?.operations??[]){
-      if(!['pending','executing'].includes(op.status))continue;
-      const box=element('section',undefined,content);box.className='agent-proposal';element('h3',op.status==='pending'?'待你确认':'正在保存或结果待核对',box);
-      if(op.status==='pending')element('small','方案有效至 '+new Date(op.expiresAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}),box);
-      const names={language:'语言',zh:'中文',en:'英文',basics:'基本信息',targetRole:'求职方向',experiences:'经历',title:'名称',kind:'类别',resumeDetails:'经历资料',bullets:'经历内容',skills:'技能',name:'名称',text:'内容',certificates:'证书',start:'开始',end:'结束',institution:'单位或学校',role:'角色',major:'专业',degree:'学历',location:'地点',courses:'课程'};
-      const pretty=v=>Array.isArray(v)?v.map(pretty):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>k!=='id').map(([k,x])=>[names[k]??k,pretty(x)])):typeof v==='string'?(names[v]??v):v;
-      const experienceAction=op.tool==='merge_experiences'||op.tool==='remove_duplicate_experience';
-      const readableProposal=global||experienceAction;
-      const shown=experienceAction?op.preview:pretty(op.preview);
-      if(readableProposal){const readable=(parent,value)=>{if(Array.isArray(value)){const list=element('ul',undefined,parent);for(const item of value)readable(element('li',undefined,list),item);}else if(value&&typeof value==='object'){const fields=element('dl',undefined,parent);for(const [key,item]of Object.entries(value)){element('dt',key,fields);readable(element('dd',undefined,fields),item);}}else element('span',value===null?'未设置':String(value),parent);};readable(box,shown);}
-      const raw=readableProposal?element('details',undefined,box):box;if(readableProposal)element('summary','查看完整操作内容',raw);
-      const preview=element('pre',JSON.stringify(shown,null,2),raw);preview.tabIndex=0;
-      if(op.status==='executing'){element('p','若应用在保存时中断，请先查看业务记录，避免重复操作。',box);continue;}
-      const deletingExperience=op.tool==='remove_duplicate_experience';
-      const yes=element('button',deletingExperience?'确认删除':op.tool==='merge_experiences'?'确认合并':'确认保存',box),no=element('button','取消',box);yes.type=no.type='button';no.className='secondary';if(deletingExperience)yes.className='danger';yes.disabled=mismatch||!resolved;
-      for(const [button,approve]of [[yes,true],[no,false]])button.onclick=safely(async()=>{yes.disabled=no.disabled=true;try{const result=await api('/decision',{sessionId:session.id,operationId:op.id,approve,context:context()});if(result.error||!global)status.textContent=result.error??(result.saved?'已保存。':'已取消。');document.dispatchEvent(new Event('career-data-changed'));lastCount=-1;await refresh();}catch(e){await refresh();throw e;}finally{yes.disabled=no.disabled=false;}});
     }
     // Reconcile in place so a reply keeps its article, focus and scroll anchor across polling.
     function reconcile(parent,children){
@@ -426,64 +463,89 @@ export function installJobAgent(){
     try{
       const scopeQuery=global?'':'&context='+encodeURIComponent(JSON.stringify(context()));const path='?index'+scopeQuery;
       const next=await api(path);if(generation!==readGeneration||version!==contextVersion)return;
-      data=next;data.runningSessionId=next.running?.sessionId; // The center indexes original sessions; companion lists keep the original object scope.
-      if(!global)data.sessions=data.sessions.filter(s=>sessionContext(s)?.page!=='/assistant');
-      if(!data.sessions.some(s=>s.id===active)){chooseRelated();restoreDraft();}
-      if(docked&&active&&agentScope(sessionContext(data.sessions.find(s=>s.id===active)))!==agentScope(resolved)&&sessionContext(data.sessions.find(s=>s.id===active))?.page!==resolved?.page&&sessionContext(data.sessions.find(s=>s.id===active))?.objectKey===resolved?.objectKey){choosingSession=true;await setContext();return;}
-      if(active){const id=active,end=historyEnds.get(id);const detail=await api('?session='+encodeURIComponent(id)+scopeQuery+(end==null?'':'&before='+end));if(id!==active||generation!==readGeneration||version!==contextVersion)return;const original=detail.sessions.find(s=>s.id===active);if(original)data.sessions=data.sessions.map(s=>s.id===active?original:s);data.busyElsewhere=detail.busyElsewhere;data.running=detail.running;}
+      // Publish a complete selection atomically. A background response cannot
+      // replace this thread with an index-only row while its detail is pending.
+      if(!global)next.sessions=next.sessions.filter(s=>sessionContext(s)?.page!=='/assistant');
+      if(!next.sessions.some(s=>s.id===active)){chooseRelated(next);restoreDraft();}
+      const current=sessionContext(next.sessions.find(s=>s.id===active));
+      if(docked&&active&&agentScope(current)!==agentScope(resolved)&&current?.page!==resolved?.page&&current?.objectKey===resolved?.objectKey){
+        choosingSession=true;await setContext(current);return;
+      }
+      const busyIds=new Set(next.busySessionIds??(next.running?[next.running.sessionId]:[]));
+      next.running=null;
+      if(active){
+        const id=active,end=historyEnds.get(id);
+        const detail=await api('?session='+encodeURIComponent(id)+scopeQuery+(end==null?'':'&before='+end));
+        if(id!==active||generation!==readGeneration||version!==contextVersion)return;
+        const original=detail.sessions.find(s=>s.id===id);
+        if(original)next.sessions=next.sessions.map(s=>s.id===id?original:s);
+        next.running=detail.running?.sessionId===id?detail.running:null;
+        if(next.running||detail.busySessionIds?.includes(id))busyIds.add(id);
+        else busyIds.delete(id);
+      }
+      next.busySessionIds=[...busyIds];
+      data=next;
+      if(data.running?.transfer&&!stopping.has(data.running.id)){
+        const previous=data.sessions.find(s=>s.id===active)?.messages.findLast(m=>m.role==='user');
+        if(previous)sentDrafts.set(active,{text:previous.text,count:data.sessions.find(s=>s.id===active).messageTotal});
+        await stopRun(active,data.running.id);return;
+      }
       render();
-      if(docked&&panel.open&&!active&&!working&&!creating&&resolved&&(!jobRequired||resolved.jobOpportunityId||resolved.workspaceId))await newSession();
-      if((data.running||data.busyElsewhere)&&!polling){polling=true;setTimeout(async()=>{polling=false;await refresh();},500);}
+      if(docked&&panel.open&&!active&&!creating&&resolved&&(!jobRequired||resolved.jobOpportunityId||resolved.workspaceId))await newSession();
+      if(data.busySessionIds.length&&!polling){polling=true;setTimeout(async()=>{polling=false;await refresh();},500);}
     }catch(e){if(generation===readGeneration&&version===contextVersion){if(global)workspace.readError(e.message,async()=>{await setContext();if(resolved)await refresh();});else status.textContent=e.message;}}
   }
   form.onsubmit=e=>{e.preventDefault();if(!send.disabled&&send.dataset.action!=='stop')void submitText(input.value);};
-  async function submitText(text,recoveryKey,quick=false){
-    if(working||creating||submitting||!resolved||input.disabled||data?.busyElsewhere||!text.trim())return;
+  async function submitText(text,recoveryKey){
+    if(processing(active)||creating||!resolved||input.disabled||!text.trim())return;
     const version=contextVersion,ctx=context();
-    let id=active,turn;
-    submitting=true;updateSendButton();
+    let id=active,slot=active,turn;
+    submitting.add(slot);updateSendButton();
     try{
-      const localReview=!quick&&duplicateCleanupIntent(ctx,text.trim());
-      const isDocument=quick||!localReview&&documentIntent(text.trim(),documents.hasDocument());
-      if(isDocument){
-        const result=await documents.generate(text.trim(),sessionId=>{
-          if(contextVersion!==version)throw Error('当前对话已变化。');
-          id=sessionId;turn=beginTurn(id,text,!quick&&!recoveryKey,recoveryKey);
-        },quick);
-        if(!result)restoreTurn(turn);
-        else if(recoveryKey)drafts.delete(recoveryKey);
-        return;
-      }
+      const guide=assistantPolicy(text,ctx.page,data?.sessions?.find(s=>s.id===active)?.messages).local;
+      const localReview=duplicateCleanupIntent(ctx,text.trim());
       id=active??await newSession();
       if(!id||version!==contextVersion||active!==id)return;
+      if(slot!==id){
+        if(processing(id))return;
+        submitting.delete(slot);slot=id;submitting.add(slot);
+      }
       localStorage.setItem(memoryKey(),id);
-      const accepted=await api(localReview?'/experience-review':'/message',{sessionId:id,text,context:ctx},()=>{
+      const accepted=await api(guide?'/guide':localReview?'/experience-review':'/message',{sessionId:id,text,context:ctx},()=>{
         if(contextVersion!==version)throw Error('当前对话已变化。');
         turn=beginTurn(id,text,!recoveryKey,recoveryKey);
       });
       turn.runId=accepted.runId;
-      if(turn.stopRequested&&turn.runId)await stopRun(id,turn.runId);
       if(recoveryKey)drafts.delete(recoveryKey);
-      sentDrafts.set(id,{text,count:turn.count});await refresh();
+      sentDrafts.set(id,{text,count:turn.count});
+      if(turn.stopRequested&&turn.runId)await stopRun(id,turn.runId);
+      else await refresh();
     }catch(e){
-      restoreTurn(turn);showResultToast(e.message,{error:true,persistent:true});
+      if(!turn?.runId)restoreTurn(turn);
+      if(active===id)showResultToast(e.message,{error:true,persistent:true});
     }finally{
       if(turn&&pendingTurns.get(id)===turn)pendingTurns.delete(id);
-      submitting=false;if(data&&resolved)render();else updateSendButton();
+      submitting.delete(slot);if(data&&resolved)render();else updateSendButton();
     }
   }
   async function stopRun(sessionId,runId){
-    if(!runId||stoppingId===runId)return;
-    stoppingId=runId;updateSendButton();
-    try{await api('/stop',{sessionId,runId});await refresh()}catch(error){stoppingId=null;const turn=pendingTurns.get(sessionId);if(turn)turn.stopRequested=false;updateSendButton();throw error}
+    if(!runId||stopping.has(runId))return;
+    stopping.add(runId);updateSendButton();
+    try{await api('/stop',{sessionId,runId});await refresh();}
+    catch(error){
+      const turn=pendingTurns.get(sessionId);
+      if(turn&&turn.runId===runId)turn.stopRequested=false;
+      if(active===sessionId)throw error;
+    }finally{stopping.delete(runId);updateSendButton();}
   }
   send.onclick=e=>{
     if(send.dataset.action!=='stop')return;
     e.preventDefault();
     const turn=pendingTurns.get(active);if(turn)turn.stopRequested=true;
-    if(documents.generating(active)){documents.stop(active);updateSendButton();return}
-    const id=data?.running?.sessionId===active?data.running.id:turn?.runId;
-    updateSendButton();if(id)void safely(()=>stopRun(active,id))();
+    // A pending POST owns its own eventual run ID. A poll can still
+    // describe an older run from this session while that POST is in flight.
+    const owner=active,id=turn?turn.runId:data?.running?.sessionId===owner?data.running.id:null;
+    updateSendButton();if(id)void safely(()=>stopRun(owner,id))();
   };
   placeEntry();
   if(docked&&panel.open)void (async()=>{void dockConnection.refresh();await setContext();if(!jobHistory)await refresh();})();

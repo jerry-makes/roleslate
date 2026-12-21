@@ -191,7 +191,7 @@ async function displayStep(topic, index, opener, direction = 1, automatic = fals
   endTour(false, resume);
   let steps = resume?.steps ?? jobSteps ?? topics[topic].steps;
   let step = steps[index];
-  if(topic==='assistant'&&!step.target.includes('agent-history-toggle')&&!step.target.includes('agent-sessions'))document.dispatchEvent(new Event('tour-leave-history'));
+  if(topic==='assistant'&&!step.target.includes('agent-history-toggle')&&!step.target.includes('agent-sessions')&&step.target!=='#agent-new')document.dispatchEvent(new Event('tour-leave-history'));
   if (location.pathname !== step.page) {
     try { goToTourStep(topic, index); }
     catch { finishTourVisit(); restoreFocus(opener); showResultToast('无法打开下一页教程。',{error:true}); }

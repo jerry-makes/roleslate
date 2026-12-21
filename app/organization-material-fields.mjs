@@ -91,6 +91,11 @@ function prune(profile,owner,metadata){
  for(const {fact_id,fields} of metadata){
   const f=profile.evidence.find(f=>f.id===fact_id&&f.experienceId===e.id);
   if(!f||f.category!=='background'||f.organizationNeedsConfirmation||!fields.length||!f.organizationSpan)continue;
+  // A title or role repeating a field is redundant, but a dated role
+  // still carries information if the structured months were not supplied.
+  const years=Array.from(f.text.matchAll(/(?<!\d)((?:19|20)\d{2})\s*年/gu),m=>m[1]);
+  if(years.some(y=>f.organizationQuote.includes(y)&&
+     !periods.some(k=>e.resumeDetails[k]?.startsWith(y+'-'))))continue;
   if(!fields.every(k=>{
    const proof=e.resumeDetailSources[k];return e.resumeDetails[k]&&proof?.quote&&
     (f.organizationQuote.includes(proof.quote)||proof.quote.includes(f.organizationQuote))&&
@@ -133,7 +138,7 @@ export async function completeMaterialFields(profile,owners,execute,ctx){
   prompt:followPrompt,schema:reviewSchema,prepareResult:prepareReview,maxAttempts:1});
  if(!result.ok){
   if(ctx.isCurrent?.()===false||result.governanceStop&&result.error!=='invalid_structure'||
-     ['ai_extraction_limit','ai_extraction_empty','ai_extraction_incomplete','ai_configuration_changed','ai_authorization_required','ai_unauthorized','ai_consent_required','ai_aborted','ai_cancelled'].includes(result.error))return result;
+     ['ai_extraction_limit','ai_extraction_empty','ai_extraction_incomplete','ai_configuration_changed','ai_unauthorized','ai_consent_required','ai_aborted','ai_cancelled'].includes(result.error))return result;
   return;
  }
  for(const {owner,request} of pending){

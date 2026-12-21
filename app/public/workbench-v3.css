@@ -289,7 +289,6 @@ body.v3-workbench.time-route{overflow:hidden}
 @media(max-width:760px){.v3-workbench .resume-editor-header{flex-wrap:wrap}.v3-workbench .page.resume-editor-page>.resume-editor-header>.actions{margin-left:auto}.v3-workbench .resume-editor-header #resume-job{max-width:200px}}
 
 .v3-workbench .time-search{padding:0}.v3-workbench .time-search input:focus{outline-offset:-2px;outline:2px solid var(--ui-accent);border-color:var(--ui-accent)}
-.v3-workbench .time-status{font-size:13px}
 .v3-workbench .pool-table-heading{display:none}
 .v3-workbench .v3-review-proposal pre{font:12px/1.8 'Microsoft YaHei UI',monospace}
 

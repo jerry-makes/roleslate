@@ -14,4 +14,15 @@
 
 ## 访问范围
 
-发布前后核对仓库可见性。将版本资料放进私有仓库不会改变客户端的更新来源，也不会向外部用户发放访问权限。
+发布前后核对仓库可见性。1.0.0 的更新器使用 GitHub 最新稳定版的固定入口。访问权限跟随仓库，客户端不携带 GitHub 凭据。旧版客户端继续使用原渠道。
+
+## GitHub 稳定版
+
+在 Windows x64 上使用锁定依赖运行 npm ci 和 npm run desktop:package。只使用已审查的干净目录。打包会将 desktop/github-updates.json 复制为安装目录内的更新配置，其中只含稳定地址、验签公钥与缓存目录。
+
+1. 核对源码版本、应用内更新日志、安装包文件名和标签。使用受保护的本机签名流程调用 scripts/prepare-update-release.mjs，将清单和安装器放入独立暂存目录。1.0.0 首发使用空目录，此后的版本需先放入前一版有效签名清单。
+2. 验证 latest.json 中的 Ed25519 签名，将其中的 SHA-256 和大小与完整安装包比较。签名清单已封装签名，无需独立私钥文件或额外签名附件。
+3. 创建 v主版本.次版本.修订号 标签，将 latest.json、workbench-版本号-win-x64.exe、源码 ZIP 和 SHA256SUMS.txt 放进同一 Release。核对后选择最新稳定版，勿保留草稿或勾选预发布。
+4. 从 GitHub 回读所有附件，核对标签指向、文件名、摘要与签名。工作台从 https://github.com/jerry-makes/job-search-workbench/releases/latest/download/latest.json 检查版本。仓库私有时，匿名访问不可用。仓库公开后仍需验证实际下载、校验及升级。
+
+[GitHub 稳定附件链接规则](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) · [最新发布定义](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)

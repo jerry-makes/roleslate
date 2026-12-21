@@ -99,7 +99,7 @@ function render(result){run=result;$('screen-settings').hidden=false;$('search-p
 }
 const list=id=>$(id).value.split(/[,，]/).map(s=>s.trim()).filter(Boolean);
 $('search-form').onsubmit=e=>{e.preventDefault();if(consentPlan)return;action('正在搜索岗位…',async()=>{await invalidateConsent();selected.clear();render(await api('search','POST',{keywords:list('search-keywords'),locations:list('search-locations'),employmentTypes:$('search-type').value?[$('search-type').value]:[],publishedWithin:$('search-period').value}));status.textContent='搜索完成，尚未执行 AI 初筛。';});};
-async function follow(task){while(['pending','running'].includes(task.status)){await new Promise(done=>setTimeout(done,300));task=(await request('tasks')).task;render(await api('runs/'+run.runId));}
+async function follow(task){while(['pending','running'].includes(task.status)){await new Promise(done=>setTimeout(done,300));task=(await request('tasks?id='+encodeURIComponent(task.task_id))).task;render(await api('runs/'+run.runId));}
   if(task.status!=='completed')throw new Error('task_failed');render(await api('runs/'+task.result.runId));status.textContent=run.reason??'初筛已完成；所有岗位仍可查看。';}
 $('screen-form').onsubmit=e=>{e.preventDefault();action('正在初筛岗位…',async()=>{
   if(!run||!$('screen-consent').checked)return;if(localMode){$('local-consent-status').textContent='请先勾选数据说明、查看请求计划，再通过原生确认开始。';return;}
@@ -117,7 +117,7 @@ $('screen-consent').addEventListener('change',syncConsentControls);
 $('search-group').onchange=()=>run&&render(run);
 $('search-import').onclick=()=>action('正在确认导入…',async()=>{const result=await api('runs/'+run.runId+'/import','POST',{jobIds:[...selected]});status.textContent=`导入 ${result.imported.length} 个；已有 ${result.existing.length} 个，未重复创建。`;});
 async function start(){const auth=await fetch('/api/beta-status');$('search-auth').hidden=auth.ok;$('search-app').hidden=!auth.ok;
-  if(auth.ok){const state=await request('tasks');if(state.task?.task_type==='/api/profile/job-search/screen'){
+  if(auth.ok){const state=await request('tasks?scope=profile');if(state.task?.task_type==='/api/profile/job-search/screen'){
     try{run=await api('runs/'+state.task.input.runId);render(run);if(['pending','running'].includes(state.task.status))await action('正在恢复初筛进度…',()=>follow(state.task));}
     catch{status.textContent='上次临时预览已失效，请重新搜索；有效缓存可复用，不会自动调用模型。';}}
     const config=await api('config');$('screen-routing').textContent=config.available?`当前 Provider：${config.provider} · 模型：${config.model}。跟随 MAIN 不一定省费用，失败不会升级模型。`:'LIGHTWEIGHT 未配置或已禁用，不会执行初筛。';

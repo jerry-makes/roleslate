@@ -1,6 +1,8 @@
 /* The outer company table uses the pool result frame and table styling. */
 .pool-view-skeleton{box-sizing:border-box;inline-size:100%;min-block-size:var(--pool-loading-height,120px);padding:12px;display:grid;grid-auto-rows:minmax(0,1fr);gap:10px;position:relative}
 .pool-view-skeleton-row{min-height:0;border-radius:8px}
+#opportunity-list:has(>.pool-view-skeleton[data-retained]){position:relative}
+#opportunity-list>.pool-view-skeleton[data-retained]{position:absolute;inset:0;z-index:1;overflow:clip;pointer-events:none;min-block-size:var(--pool-loading-height,0px);grid-auto-rows:46px;align-content:start}
 body[data-route="/opportunities"] #opportunity-list[data-view-read=error]{display:grid;place-items:center;min-height:120px}
 body[data-route="/opportunities"] #opportunity-list[data-view-read=error] .ui-empty{border:0;box-shadow:none;background:transparent}
 .pool-company-table-surface{min-width:0}

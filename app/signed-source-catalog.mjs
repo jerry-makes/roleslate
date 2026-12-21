@@ -40,7 +40,7 @@ export function verifySourceCatalog(envelope,publicKey){
  return {version:data.version,sources,envelope};
 }
 
-async function localFile(path,max){
+export async function readCatalogFile(path,max){
  const file=await open(path,'r');
  try{
   const stat=await file.stat();if(!stat.isFile()||stat.size<1||stat.size>max)throw invalid();
@@ -59,14 +59,14 @@ export function createSignedSourceCatalog({updateFile,publicKeyFile,stateFile}={
   const pathKey=path=>process.platform==='win32'?resolve(path).toLowerCase():resolve(path);
   if(pathKey(updateFile)===pathKey(stateFile))return result('invalid_config');
   if(!initialized){
-   try{publicKey=createPublicKey(await localFile(publicKeyFile,4096));if(publicKey.asymmetricKeyType!=='ed25519')throw invalid();}
+   try{publicKey=createPublicKey(await readCatalogFile(publicKeyFile,4096));if(publicKey.asymmetricKeyType!=='ed25519')throw invalid();}
    catch{return result('invalid_key');}
-   try{current=verifySourceCatalog(JSON.parse(await localFile(stateFile,maxBytes)),publicKey);}
+   try{current=verifySourceCatalog(JSON.parse(await readCatalogFile(stateFile,maxBytes)),publicKey);}
    catch(error){if(error.code!=='ENOENT')return result('cache_invalid');}
    initialized=true;
   }
   let next;
-  try{next=verifySourceCatalog(JSON.parse(await localFile(updateFile,maxBytes)),publicKey);}
+  try{next=verifySourceCatalog(JSON.parse(await readCatalogFile(updateFile,maxBytes)),publicKey);}
   catch(error){return result(error.code==='ENOENT'?'offline':'rejected');}
   if(current&&next.version<=current.version)return result(next.envelope.payload===current.envelope.payload?'current':'rollback');
   try{

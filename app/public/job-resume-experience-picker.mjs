@@ -2,9 +2,8 @@ import {jobResumeMaterialGroups} from './job-resume-experience-selection.mjs';
 import {RESUME_SECTION_LIMITS} from './resume-experience-source.mjs';
 import {formatPeriod} from './profile-content.mjs';
 import {referenceBrowser} from './resume-reference-browser.mjs';
-import {emptyState} from './ui-surfaces.mjs';
+import {appendTextElement as node,emptyState} from './ui-surfaces.mjs';
 
-const node=(p,t,text)=>{const n=document.createElement(t);if(text!==undefined)n.textContent=text;p.append(n);return n;};
 function description({details={},evidence=[]}){
   const {start,end,institution,role,major,degree,expectedGraduation,courses,location}=details;
   const metadata=[institution,role,major,degree,location,start||end?formatPeriod(start,end):'',expectedGraduation&&'预计毕业：'+expectedGraduation].filter(Boolean).join(' · ');
@@ -25,7 +24,7 @@ export function jobResumeExperiencePicker(body,footer,profile,available,{onChang
   function render(){
     if(rendered)return;
     rendered=true;
-    if(entries.length)referenceBrowser(content,entries,{searchLabel:'搜索经历或技能',reviewSelection:true,onSelectionChange:onChange});
+    if(entries.length)referenceBrowser(content,entries,{searchLabel:'搜索经历或技能',reviewSelection:true,toggleRow:true,onSelectionChange:onChange});
     else emptyState(content,{title:'暂无可带入的经历或技能',heading:'h3',compact:true,primary:{label:'直接填写',onClick:openBlank}});
   }
   return {

@@ -18,31 +18,31 @@ export const chapters = {
     step('从旧简历导入多段经历', '.book-organizer-page .book-import-upload, .book-organizer-page .book-import-paste', '点“导入资料”，上传 PDF、DOCX、TXT 或粘贴文字。删去无关隐私，再点“开始整理”让 AI 拆分经历。逐段核对，只保存要采用的内容。', {prepare:'import'})
   ]},
   roles: {name:'探索方向', path:'/roles', steps:[
-    demo('让 AI 推荐求职方向', '#roles-conditions-dialog[open]', '先保存经历或技能，再点“新的探索”。写下偏好或想试的岗位，点“核对探索范围”，确认发给 AI 的资料后开始探索。', '#roles-new-exploration'),
-    step('拿招聘要求验证方向', '#roles-document', '在探索笔记里看已有基础和待验证的问题。点“找相关岗位”看真实要求，或用“拿岗位验证”填入一份职位描述。')
+    demo('让 AI 推荐求职方向', '#roles-conditions-dialog[open]', '先保存经历或技能，再点“新的探索”。写下偏好或想试的岗位，点“开始探索”。', '#roles-new-exploration'),
+    step('拿招聘要求验证方向', '#roles-document', '在探索笔记里看已有基础和待验证的问题。点“去岗位池找”看真实要求，或用“粘贴岗位验证”填入一份职位描述。')
   ]},
   assistant: {name:'求职助理', path:'/assistant', branch:'ai', steps:[
-    step('让 AI 帮你比较岗位', '.agent-chat', '在求职助理里问“对比我收藏的两个岗位，哪段经历最有用？”也能查简历、进度、日程和已同步的招聘邮件。发送前先核对授权范围，调用可能计费。'),
-    step('核对助理提出的操作', '.agent-composer form', '请助理找出重复经历并提议删除，起草岗位简历，新建或更新投递记录，或把邮件和随心贴转为待办。先核对操作卡，再确认或取消。', {preferred:'.agent-proposal'}),
-    step('把对话总结为文档', '.document-actions [data-document-quick]', '对话后点“总结为文档”，也能请 AI 生成面试问答。要改某一段，在原会话写明章节名和要求。有本周行动时，还可点“把本周行动改成表格”。'),
-    step('找回对话和生成的文件', '#agent-sessions', '从“会话记录”继续追问，切到“生成文件”打开文档。核对内容后点“保存到电脑”，可选 Word 或 HTML。', {prepare:'history'})
+    step('让 AI 帮你比较岗位', '.agent-chat', '在求职助理里问“对比我收藏的两个岗位，哪段经历最有用？”也能查简历、进度、日程和已同步的招聘邮件。只发送需要处理的资料，调用可能计费。'),
+    step('核对资料', '.agent-composer form', '请助理检查重复经历或分析投递进度。修改资料请到对应页面。请助理添加日程时，先核对事项和时间，再点“添加日程”或“取消”。', {preferred:'#agent-feed .agent-confirm:has(button.primary:enabled)'}),
+    step('在聊天里起草', '#agent-input', '说明要用哪段经历，请助理在对话中起草回复或总结。核对后自行复制。'),
+    step('找回对话和已有文件', '#agent-sessions', '从“会话记录”继续追问，切到“已有文件”查看以前的文档。', {prepare:'history'})
   ]},
   ai: {name:'AI 配置', path:'/api-config', steps:[
     step('找到密钥','.ai-setup .ai-config-current-top > button','先打开「配置教程」，选择服务商，按指引到官方控制台获取 API Key。'),
-    step('添加连接','.ai-setup .ai-config-service-list .ai-config-section-head','点「添加连接」，在浮窗中选择服务商、填写 API Key。可直接保存连接，也可同时选好模型并启用。'),
-    step('选择已有连接','.ai-setup .ai-config-service-list','点列表中的连接查看详情。要更新密钥，点「编辑连接」并填写新密钥。'),
-    step('选择模型与强度','.ai-setup .ai-config-current','选择当前连接的模型和可用强度，点「保存」启用。保存不运行测试。手动测试可能计费，使用个人资料须另行授权。')
+    step('添加连接','.ai-setup .ai-config-service-list .ai-config-section-head, .ai-setup .ai-config-service-empty .ai-setup-add','点「添加连接」，在浮窗中选择服务商、填写 API Key。可直接保存连接，也可同时选好模型并启用。'),
+    step('选择已有连接','.ai-setup .ai-config-service-list, .ai-setup .ai-config-service-empty','添加后，点列表中的连接查看详情。要更新密钥，点「编辑连接」并填写新密钥。'),
+    step('选择模型与强度','.ai-setup .ai-config-current','在「当前模型」按服务商选型号和可用强度，点「保存」启用。保存不运行测试。手动测试可能计费。')
   ]},
   pool: {name:'岗位池', path:'/opportunities', branch:'sources', steps:[
     step('找一份值得跟进的岗位', '.pool-update-card, .pool-search', '在“找机会”里点“获取岗位”，按岗位名、公司或城市筛选。没有合适的来源，可去“来源管理”添加。已有招聘信息可以自己添加。'),
     step('自己新增岗位', '#pool-add, .pool-narrow-toggle', '点“新增岗位”，窄窗先展开“筛选与操作”。选“手动填写岗位”或“读取公开链接”，核对名称、职责和要求后再保存。'),
     demo('加入跟进，或先做 AI 岗位分析', '#opportunity-dialog[open]', '核对要求后点“加入我的岗位”，就能准备简历。还在考虑时，点“AI 岗位分析”，可选直接做单次分析，或加入我的岗位并分析。', '#opportunity-list .pool-card-title, #opportunity-list .pool-table-title', {preferFooter:true,spot:'.pool-vacancy-card, .pool-table-row, tr',ready:'#opportunity-detail:not([hidden])',fallback:{target:'#opportunity-list .ui-empty, #opportunity-list',description:'先新增或获取一个岗位。打开详情点“加入我的岗位”即可跟进。点“AI 岗位分析”也能直接做单次分析，或加入我的岗位并分析。'}}),
     demo('控制一次获取多少岗位', '#pool-discovery-panel:popover-open', '从“更多”打开采集设置，查看本次获取上限。要按时更新已有来源，可以去“工具”建自动化任务。', '.pool-collection-settings', {popover:true,before:'.pool-update-more > button',links:['pool-auto']}),
-    demo('用 AI 智能匹配筛选在库岗位', '#pool-match-dialog[open]', '先保存经历并选好模型。在“新建匹配”选范围和条件，核对数量后开始匹配。回岗位池按匹配度筛选，或到“历史匹配”继续未完成的一轮。', '#pool-ai-match', {node:'matching'})
+    demo('用 AI 智能匹配筛选在库岗位', '#pool-match-dialog[open]', '先保存经历并选好模型。在“新建匹配”选好范围和条件，点“开始匹配”。回岗位池按匹配度筛选，或到“历史匹配”继续未完成的一轮。', '#pool-ai-match', {node:'matching'})
   ]},
   sources: {name:'来源管理', path:'/crawler', steps:[
     step('先看已有的招聘来源', '.source-ledger-stats, .mixed-source-categories, .source-tools', '检查来源是否启用。已知官网时，在“添加来源”选“填写官网地址”，测试读取后添加。没有网址可以用 AI 搜索。'),
-    demo('用 AI 搜索来源和公开岗位', '#source-add-dialog[open]', '选用支持联网搜索的模型。可填公司、城市或岗位，也可留空直接点“搜索”。在“搜索设置”核对上限，确认授权后再查。', '#source-add-open'),
+    demo('用 AI 搜索来源和公开岗位', '#source-add-dialog[open]', '选用支持联网搜索的模型。可填公司、城市或岗位，也可留空直接点“搜索”。在“搜索设置”核对上限后开始搜索。', '#source-add-open'),
     step('分清官网和检索到的岗位', '.mixed-source-categories, .source-ledger-stats', '普通招聘来源通过核验后可添加并启用。AI 检索到的公开岗位核对原文后自动入池，到“AI 检索来源”查看更新，遇到待核实项再查原文。')
   ]},
   follow: {name:'我的岗位', path:'/my-jobs', branch:'single', steps:[
@@ -78,16 +78,16 @@ export const chapters = {
   ]},
   mail: {name:'招聘邮箱', path:'/mailbox', steps:[
     step('把招聘通知放在一起', '.mail-workspace-heading, .mail-workspace-filters', '在“管理邮箱”连接并授权邮箱后同步邮件。也可以点“粘贴邮件”单独导入。同步和筛选都不需要 AI。'),
-    step('把邮件和岗位对上', '.mail-reading-layout', '打开通知，关联已有申请或新建岗位，点“安排日程”记下时间。到“我的岗位 → 邮件”回看。也可请助理同步、关联或解除关联、标记已处理。')
+    step('把邮件和岗位对上', '.mail-reading-layout', '打开通知，关联已有申请或新建岗位，点“安排日程”记下时间。到“我的岗位 → 邮件”回看。也可请助理查询已同步的邮件。')
   ]},
   calendar: {name:'日程', path:'/organizer', branch:'auto', steps:[
     step('看本周还有哪些安排', '.calendar-a-heading, .calendar-a-toolbar, .calendar-a-filter-bar', '按笔试、面试或待办筛选。日期还没定的通知在“时间未定”里找。想定期汇总新增岗位，可去“自动化任务”用 AI 汇总。'),
-    demo('把下一步写进日程', '#schedule-edit-dialog[open]', '填好事项、时间和关联岗位，保存后在日历核对。也可以请助理检查遗漏的跟进事项，帮你新建、改期或取消提醒。', '.calendar-a-new')
+    demo('把下一步写进日程', '#schedule-edit-dialog[open]', '填好事项、时间和关联岗位，保存后在日历核对。请助理检查遗漏的跟进事项，或对助理说“明天提醒我准备简历”，确认后添加一条日程。改期或取消请在日程里操作。', '.calendar-a-new')
   ]},
   auto: {name:'自动化任务', path:'/automations', steps:[
     demo('定时汇总新增岗位', '#automation-edit-dialog[open]', '点“新建任务”，执行内容选“新增岗位筛选与汇总”。设好条件和时间，汇总方式可选本地汇总，或用当前模型做 AI 汇总。', '.automation-view-head > button'),
-    step('单独授权 AI 任务', '.automation-view-head, #automation-current-view', '保存后，在任务详情点“授权此任务”，核对范围和费用，再启用或运行一次。也可以让求职助理拟定任务，授权仍要自己完成。'),
-    step('查运行结果和失败原因', '.automation-view-head, #automation-current-view', '在“运行记录”看汇总结果。也可请助理查询、启停、运行或删除任务，确认前核对操作卡。更新岗位池、同步邮箱和检查日程本身不用 AI。', {prepare:'runs'})
+    step('使用当前模型汇总', '.automation-view-head, #automation-current-view', 'AI 汇总使用当前模型。模型不可用时，展开任务，点“前往 AI 配置”检查模型和能力。'),
+    step('查运行结果和失败原因', '.automation-view-head, #automation-current-view', '在“运行记录”看汇总结果，也可请助理查询。启停、运行或删除任务请到“任务”页签操作。更新岗位池、同步邮箱和检查日程本身不用 AI。', {prepare:'runs'})
   ]},
   end: {name:'结束', path:'/organizer', steps:[
     step('从一份真实岗位开始', '', '先到“备材料”保存经历，再到“找机会”新增或挑选岗位。想重看时，打开对应页面，点右上角的问号。', {final:true})

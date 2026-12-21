@@ -17,7 +17,7 @@ export function installPoolUpdateCard({root,progressRow,settingsPanel,onRetryFai
   deltas.set(button.dataset.poolMetric,create('small','',button,'pool-update-delta'));
  }
  const panel=createPoolSyncPanel({progressRow,feedback:document.getElementById('discovery-feedback'),
-  stop:document.getElementById('discovery-stop'),onRestart,onRetry:scope=>scope==='failed'?onRetryFailed():document.getElementById('discovery-refresh').click()});
+  stop:document.getElementById('discovery-stop'),onRestart,onRetry:(scope,id)=>scope==='failed'?onRetryFailed(id):document.getElementById('discovery-refresh').click()});
  const details=create('button','更新详情',actions,'secondary small');details.id='pool-update-details';details.type='button';details.disabled=true;details.onclick=()=>panel.open(true);
  const fetchActions=create('div','',actions,'pool-fetch-actions');
  const fetchButton=document.getElementById('discovery-refresh');fetchActions.append(fetchButton);

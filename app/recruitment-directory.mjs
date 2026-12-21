@@ -1,3 +1,4 @@
+import {retiredPlatform,allowCollection} from './recruitment-search-policy.mjs';
 // Public indexes discover entry candidates, never job facts. All candidates require an ATS probe.
 import {setTimeout as delay} from 'node:timers/promises';
 import {sourceURL,plainText} from './job-source.mjs';
@@ -9,7 +10,7 @@ import {inflateSync} from 'node:zlib';
 
 export const DIRECTORY_LIMITS=Object.freeze({articles:20,verify:12,runMs:110000,intervalMs:800,sourcesPerRun:18});
 const stamp=now=>new Date(now()).toISOString();
-const acceptable=value=>{try{const info=identifyAutomaticSource(value);return info.adapterId==='public_feed'?null:info;}catch{return null;}};
+const acceptable=value=>{try{allowCollection(value);const info=identifyAutomaticSource(value);return info.adapterId==='public_feed'?null:info;}catch{return null;}};
 // Only public attribution parameters may be removed; tenant/job scope and auth parameters are never stripped.
 export function directoryEntry(value){const url=sourceURL(value);if(url.hash&&!(url.hostname==='app.mokahr.com'&&url.hash==='#/jobs'))return null;
  if(url.search){if(!/^[-a-z\d]+\.zhiye\.com$/i.test(url.hostname)||!/^\/(?:campus|social|intern)(?:\/jobs)?\/?$/.test(url.pathname)||
@@ -69,12 +70,12 @@ export function createRecruitmentDirectory({store,registry,fetcher,now=Date.now,
     const existing=rows.find(r=>{try{return identity(r)===id;}catch{return false;}});
     if(existing){existing.automatic=true;existing.adapterId=info.adapterId;existing.sourceUrl=info.sourceUrl;
      existing.verification??={status:'pending',checkedAt:null,reason:null,sampleJobs:0};known.add(id);continue;}
-    rows.push({...newDiscoverySource(info.sourceUrl,entry.name?.trim()||info.board,stamp(now),true),foundFrom:entry.foundFrom});known.add(id);added++;
+    rows.push({...newDiscoverySource(info.sourceUrl,entry.name?.trim()||info.board,stamp(now),true),isNew:true,foundFrom:entry.foundFrom});known.add(id);added++;
    }return rows;
   });return added;
  }
  return {register,
-  async runtimeSources(key,rows){return (rows??await store.readDiscoverySources(key,{includeRemoved:true})).filter(row=>row.automatic&&row.verification?.status==='verified').map(row=>{
+  async runtimeSources(key,rows){return (rows??await store.readDiscoverySources(key,{includeRemoved:true})).filter(row=>!retiredPlatform(row.sourceUrl)&&row.automatic&&row.verification?.status==='verified').map(row=>{
    const adapter=registry.discovery(row.adapterId);return {id:row.migration?.originalId??identity(row),...(row.migration?{migration:row.migration}:{}),registrationId:row.id,adapterId:row.adapterId,name:row.name,sourceUrl:row.sourceUrl,sourceType:adapter.sourceType,
     category:'企业官方招聘',enabled:row.enabled,removed:!!row.removedAt,limits:adapter.limits,verification:row.verification,jobCount:row.jobCount??0,coverage:'未读完的岗位将在下次更新时续采。'};
   });},
@@ -122,7 +123,7 @@ export function createRecruitmentDirectory({store,registry,fetcher,now=Date.now,
       }catch(error){if(outer?.aborted)throw error;result.failures.push({source:directory.url,reason:/^(source_|discovery_)/.test(error.message)?error.message:'source_fetch_failed'});}
      }
     }
-    const candidates=(await store.readDiscoverySources(key)).filter(row=>row.automatic&&row.enabled&&state.sourceRemoved?.[identity(row)]!==true&&row.verification?.status!=='verified'&&
+    const candidates=(await store.readDiscoverySources(key)).filter(row=>!retiredPlatform(row.sourceUrl)&&row.automatic&&row.enabled&&state.sourceRemoved?.[identity(row)]!==true&&row.verification?.status!=='verified'&&
       (!row.verification?.checkedAt||now()-Date.parse(row.verification.checkedAt)>=(force?60000:86400000)))
       .sort((a,b)=>Number(a.verification?.status==='failed')-Number(b.verification?.status==='failed')).slice(0,limits.verify);
     for(const row of candidates){signal.throwIfAborted();let verification,name=row.name;

@@ -21,6 +21,7 @@ function historyRecord(state,scope){
 export function scopeSummary(r,scope){
  const old=scope.startsWith('legacy:');
  return {id:r.id,key:scope,name:old?r.name||'历史初筛':title(r),status:r.status,error:r.error,reviewed:r.rows.length,eligible:r.eligible??r.candidates?.length??r.rows.length,
+   ...(r.status==='running'&&r.stage?{stage:r.stage}:{}),
    roundReviewed:r.roundReviewed??r.rows.length,roundSize:r.roundSize??r.candidates?.length??r.rows.length,canContinue:!old&&r.status!=='running'&&(r.eligible!=null?r.eligible>0:['global-fit-v1','global-fit-v2-profile'].includes(r.ruleVersion)&&r.candidates.length>0)};
 }
 function archivedItems(record){

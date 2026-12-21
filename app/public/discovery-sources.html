@@ -6,7 +6,6 @@
 <p id="discovery-status" role="status" aria-live="polite"></p><div id="discovery-app" hidden>
 <p>停用或删除来源不会删除已有岗位。</p><div class="source-tools"><input id="source-search" type="search" aria-label="搜索来源" placeholder="搜索来源名称或网址"></div>
 <section id="source-add-content">
-<p id="source-alternative-note" hidden>测试通过后可将新入口单独添加。</p>
 <form id="discovery-inspect" hidden><label for="discovery-url">招聘官网地址</label><input id="discovery-url" type="url" maxlength="2000" placeholder="粘贴企业招聘官网网址" aria-describedby="source-add-purpose" required></form>
 <section id="source-ai-search" class="source-ai-search">
 <h3>AI 搜索来源</h3>
@@ -32,6 +31,7 @@
 </form>
 <section id="source-sample-detail" hidden><h3 tabindex="-1"></h3><dl></dl><a class="workbench-text-link" target="_blank" rel="noopener noreferrer" hidden>打开原岗位</a></section>
 </section>
+<p id="source-alternative-note" hidden></p>
 </section>
 <section class="source-ledger-surface"><div id="source-ledger-scroll" tabindex="0" role="region" aria-label="招聘来源台账"><table id="source-ledger-table"><colgroup><col style="width:38%"><col style="width:16%"><col style="width:17%"><col style="width:29%"></colgroup><thead class="visually-hidden"><tr><th scope="col">来源与官网</th><th scope="col">状态</th><th scope="col">最近同步</th><th scope="col">操作</th></tr></thead><tbody id="discovery-list"></tbody></table></div></section>
 <section id="discovery-preview" class="workspace-section" hidden><h2>发现结果预览</h2><p id="discovery-summary"></p><p>仅完整的新岗位可导入；预览 30 分钟后失效。</p>

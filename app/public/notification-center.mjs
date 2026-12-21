@@ -4,7 +4,7 @@ import {reducedSurfaceMotion} from './surface-motion.mjs';
 import {anchoredPopover,confirmAction,showResultToast} from './ui-surfaces.mjs';
 import {confirmNotificationBadge,notificationProfile as profile,notificationProfileKey,readNotificationBadge,restoreNotificationBadge} from './notification-badge-state.mjs';
 const kinds={source:['招聘来源','/crawler','M3 7h18M7 3v8m10-8v8M4 14h16v6H4z'],pool:['岗位池','/opportunities','M3 7h18v13H3zM8 7V4h8v3m-13 6h18'],automation:['自动化任务','/automations','M12 5v7l4 2m5-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z'],mail:['招聘邮箱','/mailbox','M3 5h18v14H3zM3 6l9 7 9-7'],calendar:['日程提醒','/organizer','M4 6h16v14H4zM4 10h16M8 3v5m8-5v5'],assistant:['求职助理回复','/assistant','M4 5h16v11H9l-5 4V5zM8 9h8m-8 3h5']};
-const phases={mail_review:'待确认',mail_event:'查看邮件',mail_done:'已处理',reminder:'提醒',replied:'已回复',starting:'正在准备',pending:'排队中',running:'进行中',stopping:'正在停止',completed:'已完成',partial:'部分完成',failed:'未完成',stopped:'已停止',cancelled:'已停止',interrupted:'已中断',missed:'已错过',unsupported:'暂不支持',disabled:'没有可用来源',no_retryable_failures:'没有可重试来源',deduplicated:'已跳过',waiting_authorization:'待授权',scheduled:'待运行'};
+const phases={mail_review:'待确认',mail_event:'查看邮件',mail_done:'已处理',reminder:'提醒',replied:'已回复',starting:'正在准备',pending:'排队中',running:'进行中',stopping:'正在停止',completed:'已完成',partial:'部分完成',failed:'未完成',stopped:'已停止',cancelled:'已停止',interrupted:'已中断',missed:'已错过',unsupported:'暂不支持',disabled:'没有可用来源',no_retryable_failures:'没有可重试来源',deduplicated:'已跳过',waiting_authorization:'未执行',scheduled:'待运行'};
 const running=new Set(['starting','pending','running','stopping']),attention=new Set(['mail_review','partial','failed','interrupted','missed','waiting_authorization']);
 const sourceKey=()=> 'career-notifications-source-v1:'+profile();
 const legacyReadKey=key=>'career-notifications-seen-v1:'+key;
@@ -72,7 +72,7 @@ export function notificationRows({pool,runs=[],accounts=[],mailEvents=[],syncs=[
  const flights=new Map(syncs.map(s=>[s.accountId,s]));
  for(const a of accounts){const flight=flights.get(a.id),last=flight??a.lastSync;if(!last)continue;if(!flight&&last.status==='running')continue;
   const status=flight?(flight.stopping?'stopping':'running'):last.status;rows.push(row('mail','mail:'+a.id+':'+(last.startedAt??last.finishedAt),a.email?'同步 '+a.email:'同步招聘邮箱',status,last.finishedAt??last.startedAt,line(last.added===0&&!flight&&status==='completed'?'没有新邮件':metric('新增',last.added,'封'),last.recruitment>0?metric('招聘通知',last.recruitment,'封'):null),{eventTime:flight?null:last.finishedAt,done:last.processed??0,total:flight&&last.total>0?last.total:null,view:'mail:'+a.id+':'+(last.startedAt??last.finishedAt)}));}
- for(const r of runs){const detail=r.result??{};rows.push(row('automation','run:'+r.id,r.title||'自动化任务',r.status,r.finishedAt??r.startedAt, line(metric('新增',detail.added,r.type==='sync_mail'?'封':'条'),metric('更新',detail.updated,'条')),{eventTime:r.finishedAt,view:'automation:'+r.id}));}
+ for(const r of runs){const detail=r.result??{};rows.push(row('automation','run:'+r.id,r.title||'自动化任务',r.status,r.finishedAt??r.startedAt, line(metric('新增',detail.added,r.type==='sync_mail'?'封':'条'),metric('更新',detail.updated,'条')),{eventTime:r.finishedAt,view:'automation:'+r.id,runId:typeof r.id==='string'?r.id:''}));}
  for(const entry of calendar)rows.push(row('calendar','calendar:'+entry.id+':'+entry.dueAt,entry.title,'reminder',entry.time,entry.allDay?'今天 · 全天':'安排时间：'+timestamp(entry.dueAt),{calendarId:entry.id,eventTime:entry.time,view:'calendar:'+entry.id}));
  for(const entry of replies)rows.push(row('assistant','reply:'+entry.id,entry.title||'求职助理有新回复','replied',entry.time,'',{sessionId:entry.sessionId,eventTime:entry.time,view:entry.sessionId?'assistant:'+entry.sessionId:null}));
  const visible=rows.filter(r=>settings[r.type]!==false&&!viewed?.has(r.id));
@@ -258,6 +258,14 @@ export function installNotifications(){
   if(entry.status!=='scheduled'&&!running.has(entry.status)&&!notificationRead(entry.id)){
    if(!await updateDisposition('read',[entry.id],more)||!panel.open)return;
   }
+  if(entry.type==='automation'&&entry.status!=='scheduled'){
+   const id=entry.runId??'';
+   if(location.pathname===target){
+    panel.close();
+    if(!document.dispatchEvent(new CustomEvent('workbench-open-run',{cancelable:true,detail:{id}})))return;
+   }
+   location.assign(target+'?run='+encodeURIComponent(id));return;
+  }
   if(entry.mailId){location.assign('/mailbox?mail='+encodeURIComponent(entry.mailId));return;}
   if(entry.calendarId){location.assign('/organizer?calendar='+encodeURIComponent(entry.calendarId));return;}
   if(entry.sessionId){location.assign('/assistant?session='+encodeURIComponent(entry.sessionId));return;}
@@ -343,6 +351,11 @@ export function installNotifications(){
   if(showingUpcoming){
    const back=button(feed,'返回通知','notification-upcoming-back secondary');back.onclick=returnToNotifications;
    section('接下来',upcoming);
+   const heading=feed.querySelector('.notification-group h3');
+   if(heading){
+    const row=document.createElement('div');row.className='return-title-row';
+    heading.before(row);row.append(back,heading);
+   }
   }else{
    if(!unreadOnly)section('正在进行',active);
    section(unreadOnly?'未读通知':'最近动态',visible,chosen.length);

@@ -1,10 +1,9 @@
 import {showReadPlaceholder} from './read-state.mjs';
-import {removeSurface} from './surface-motion.mjs';
+import {removeSurface,reducedSurfaceMotion} from './surface-motion.mjs';
 import {journeyPlan,journeyLabels,journeyCurrent,journeyPrevious,journeyRemovalSteps,journeyFlow,journeyRecords,journeyBlocked,journeyStatus,journeyResultToUndo} from './job-journey.mjs';
 import {minutePicker} from './minute-picker.mjs';
 import {stageTime} from './stage-time.mjs';
-import {closeIcon,confirmAction} from './ui-surfaces.mjs';
-const node=(parent,tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;parent?.append(n);return n;};
+import {makeElement as node,closeIcon,confirmAction} from './ui-surfaces.mjs';
 const button=(parent,text,run)=>{const b=node(parent,'button',text,'secondary');b.type='button';b.onclick=run;return b;};
 const canonical=value=>JSON.stringify(value);
 export function createJourneyEditor(form,row,data,{onChange,onOpenTask,onSave,readResources,renderResumeAction,embedded=false},previous){
@@ -34,22 +33,155 @@ export function createJourneyEditor(form,row,data,{onChange,onOpenTask,onSave,re
   }
   return{...original.application,status:closed?'closed':candidate.stages.find(n=>n.id===current)?.type??original.application?.status??'following',closed_reason:closed?closedReason:null,closed_at:closed?original.application?.closed_at??null:null,stage_plan:candidate.stages,current_stage_id:current,events};
  }
+ // Gate the visible change on the saved stage ID, including jumps across
+ // rounds of the same type. Merely browsing another step is independent.
+ let pendingStage=null;
+ function waitForStage(from,to,{decision,rounds}){
+   if(!embedded||!to||from===to)return false;
+   const keyboard=question.contains(document.activeElement)&&document.activeElement.matches(':focus-visible');
+   pendingStage={from,to,decision,keyboard,rounds};
+   flow.inert=question.inert=true;
+   if(rounds)rounds.tools.inert=rounds.rows.inert=true;
+   return true;
+ }
+ function releaseStage(){
+   const change=pendingStage;
+   if(!change)return;
+   pendingStage=null;
+   flow.inert=question.inert=false;
+   if(change.rounds)change.rounds.tools.inert=change.rounds.rows.inert=false;
+   return change;
+ }
+ // Scope snapshots to the stage panel. The real flow and editor stay live;
+ // rapid navigation can supersede a capture before its update callback runs.
+ let swap,paintingSwap=false;
+ function stopSwap(){
+   if(!swap)return;
+   const previous=swap;
+   swap=null;
+   delete question.dataset.stageDirection;
+   previous.transition.skipTransition();
+   previous.resize?.cancel();
+   if(!pendingStage)question.inert=false;
+ }
+ function swapPanel(target,backward,render){
+   stopSwap();
+   if(!question.startViewTransition||!form.isConnected||reducedSurfaceMotion()){
+     render(false);
+     return;
+   }
+   const before=body.getBoundingClientRect().height;
+   const step={target};
+   question.dataset.stageDirection=backward?'back':'forward';
+   swap=step;
+   question.inert=true;
+   step.transition=question.startViewTransition(()=>{
+     if(swap!==step)return;
+     question.inert=false;
+     paintingSwap=true;
+     try{render(true);}finally{paintingSwap=false;}
+   });
+   // During the snapshot callback Chromium still reports the outgoing size.
+   // Read the new box when ready so the following sections move with it.
+   step.transition.ready.then(()=>{
+     if(swap!==step)return;
+     const after=question.getBoundingClientRect().height;
+     if(Math.abs(after-before)>.5)step.resize=body.animate(
+       [{height:before+'px',overflow:'clip'},{height:after+'px',overflow:'clip'}],
+       {duration:300,easing:'cubic-bezier(.34,0,.26,1)',id:'journey-panel-size'});
+   },()=>{}); // Superseded captures reject ready but still call the guarded update.
+   const done=()=>{
+     if(swap!==step)return;
+     swap=null;
+     delete question.dataset.stageDirection;
+   };
+   step.transition.finished.then(done,done);
+   return step.transition.updateCallbackDone;
+ }
+ function visitStage(id){
+   if(pendingStage||swap?.target===id)return;
+   const position=key=>state.stages.findIndex(s=>s.id===key);
+   const distance=position(id)-position(selected);
+   const visit=()=>{selected=id;response='';paint(true);};
+   if(embedded&&selected!==id&&(Math.abs(distance)>1||id===journeyCurrent(preview())))swapPanel(id,distance<0,visit);
+   else visit();
+ }
+ function paintStage({keyboard,from,to,rounds},scoped=false){
+   const animate=form.isConnected&&!reducedSurfaceMotion();
+   const oldHeight=animate?question.offsetHeight:0;
+   const buttonFor=id=>flow.querySelector('[data-stage="'+CSS.escape(id)+'"]');
+   const oldSteps=animate?[from,to].filter(Boolean).map(id=>{
+     const step=buttonFor(id);
+     return {id,background:step&&getComputedStyle(step).backgroundColor};
+   }):[];
+   paint(keyboard&&document.activeElement===document.body);
+   if(!animate||!oldHeight||!question.offsetHeight)return;
+   // A removal can commit while the round editor still covers the content.
+   // Update the data immediately and show the movement once it is visible.
+   const reveal=()=>{
+     if(!form.isConnected||reducedSurfaceMotion()||pendingStage||selected!==to||journeyCurrent(app)!==to)return;
+     animateStage(oldSteps,oldHeight,buttonFor,scoped);
+   };
+   if(rounds?.dialog.open)rounds.dialog.addEventListener('close',reveal,{once:true});
+   else reveal();
+ }
+ function animateStage(oldSteps,oldHeight,buttonFor,scoped){
+   const timing={duration:300,easing:'cubic-bezier(.22,.68,.26,1)',id:'journey-advance'};
+   if(!scoped&&oldHeight!==question.offsetHeight)question.animate(
+     [{height:oldHeight+'px',overflow:'clip'},{height:question.offsetHeight+'px',overflow:'clip'}],timing);
+   for(const part of question.children)part.animate(
+     [scoped?{opacity:.64,translate:'0 4px'}:{opacity:.26,translate:'14px 0'},{opacity:1,translate:'0 0'}],timing);
+   // Theme rules protect the actual button colours. Fade just the prior
+   // surface behind the real label, leaving focus and hit testing intact.
+   for(const {id,background} of oldSteps){
+     const step=buttonFor(id);
+     if(!step||!background)continue;
+     const surface=document.createElement('span');
+     surface.setAttribute('aria-hidden','true');
+     Object.assign(surface.style,{position:'absolute',inset:'0',borderRadius:'inherit',
+       background,pointerEvents:'none',zIndex:'-1'});
+     step.style.isolation='isolate';
+     step.append(surface);
+     const clear=()=>{surface.remove();step.style.removeProperty('isolation');};
+     const fade=surface.animate([{opacity:1},{opacity:0}],timing);
+     fade.finished.then(clear,clear);
+     step.querySelector('.journey-stage-copy')?.animate(
+       [{opacity:.58,translate:'-4px 0'},{opacity:1,translate:'0 0'}],timing);
+   }
+ }
  const changed=()=>{form.dispatchEvent(new CustomEvent('journey-change',{bubbles:true}));onChange(isDirty());};
- function decide(action,targetId){if(committing)return;if(['advance','advance_to'].includes(action)&&journeyBlocked(preview()))return;const current=journeyCurrent(preview());if(action==='not_entered'){const cancel=state.decisions.findLast(d=>d.stageId===current&&d.action==='cancel_not_entered'&&d.targetId===targetId);if(cancel){undoDecision(cancel);return;}}if(['advance','advance_to'].includes(action)){const target=targetId??state.stages[state.stages.findIndex(n=>n.id===current)+1]?.id;state.decisions=state.decisions.filter(d=>!(d.action==='not_entered'&&d.stageId===current&&d.targetId===target));}const id=action==='identify'?selected:current;if(!id)return;state.decisions.push({stageId:id,action,...(targetId?{targetId}:{})});const shown=preview();selected=journeyCurrent(shown)??selected;response='';paint(true);changed();}
- function retreat(){if(committing)return;const previousId=journeyPrevious(preview()),last=state.decisions.at(-1);if(!previousId)return;if(last&&['advance','advance_to'].includes(last.action)&&last.stageId===previousId){state.decisions.pop();selected=journeyCurrent(preview());paint(true);changed();}else decide('retreat');}
+ function decide(action,targetId){if(committing||pendingStage)return;stopSwap();if(['advance','advance_to'].includes(action)&&journeyBlocked(preview()))return;const current=journeyCurrent(preview());if(action==='not_entered'){const cancel=state.decisions.findLast(d=>d.stageId===current&&d.action==='cancel_not_entered'&&d.targetId===targetId);if(cancel){undoDecision(cancel);return;}}if(['advance','advance_to'].includes(action)){const target=targetId??state.stages[state.stages.findIndex(n=>n.id===current)+1]?.id;state.decisions=state.decisions.filter(d=>!(d.action==='not_entered'&&d.stageId===current&&d.targetId===target));}const id=action==='identify'?selected:current;if(!id)return;state.decisions.push({stageId:id,action,...(targetId?{targetId}:{})});const shown=preview();selected=journeyCurrent(shown)??selected;response='';
+   if(!waitForStage(current,journeyCurrent(shown),{decision:state.decisions.at(-1)}))paint(true);
+   changed();
+ }
+ function retreat(){if(committing||pendingStage)return;const previousId=journeyPrevious(preview()),last=state.decisions.at(-1);if(!previousId)return;if(last&&['advance','advance_to'].includes(last.action)&&last.stageId===previousId){state.decisions.pop();selected=journeyCurrent(preview());paint(true);changed();}else decide('retreat');}
  function undoDecision(decision){if(committing)return;const index=state.decisions.lastIndexOf(decision);if(index<0)return;state.decisions.splice(index,1);selected=journeyCurrent(preview())??selected;paint(true);changed();}
  function adjustRounds(opener){
   const candidate=structuredClone(state),draft=candidate.stages,dialog=node(form,'dialog',undefined,'journey-round-dialog');dialog.setAttribute('aria-label','调整笔试与面试轮次');
-  const header=node(dialog,'header');node(header,'h3','调整笔试与面试轮次');const cancel=async()=>{if(embedded&&form.automatic?.dirty()&&!await form.automatic.flush())return;dialog.close();removeSurface(dialog);(opener.isConnected?opener:configuration.querySelector('button'))?.focus({preventScroll:true});};const close=button(header,'×',cancel);closeIcon(close,'关闭轮次调整');
+  const header=node(dialog,'header');node(header,'h3','调整笔试与面试轮次');
+  // Embedded edits already belong to the parent form, including its retry state.
+  const cancel=()=>{dialog.close();removeSurface(dialog);(opener.isConnected?opener:configuration.querySelector('button')??flow.querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});};const close=button(header,'×',cancel);closeIcon(close,'关闭轮次调整');
   const content=node(dialog,'div',undefined,'journey-round-body');const problem=node(content,'p','','journey-round-error');problem.setAttribute('role','alert');const tools=node(content,'div',undefined,'actions'),rows=node(content,'div');
-  const commitRounds=()=>{if(!embedded)return;state.stages=structuredClone(draft);state.decisions=structuredClone(candidate.decisions);selected=draft.some(n=>n.id===selected)?selected:journeyCurrent(preview())??selected;paint();changed();};
+  const commitRounds=()=>{
+   if(!embedded)return;
+   const from=journeyCurrent(preview());
+   state.stages=structuredClone(draft);
+   state.decisions=structuredClone(candidate.decisions);
+   const to=journeyCurrent(preview());
+   if(waitForStage(from,to,{rounds:{dialog,tools,rows}}))selected=to;
+   else{
+     if(!draft.some(n=>n.id===selected))selected=to??selected;
+     paint();
+   }
+   changed();
+  };
   for(const [type,label]of [['assessment','添加笔试'],['interview','添加面试']])button(tools,label,()=>{draft.splice(draft.length-1,0,{id:crypto.randomUUID(),type});paintRows();commitRounds();});
   function paintRows(){rows.replaceChildren();const current=journeyCurrent(preview(candidate));for(const stage of journeyLabels(draft).slice(3,-1)){const line=node(rows,'div',undefined,'journey-config-row');line.dataset.stageId=stage.id;node(line,'span',stage.label);for(const [offset,word]of [[-1,'上移'],[1,'下移']]){const b=button(line,word,()=>{const i=draft.findIndex(n=>n.id===stage.id);[draft[i],draft[i+offset]]=[draft[i+offset],draft[i]];paintRows();commitRounds();rows.querySelector('[data-stage-id="'+stage.id+'"] button[aria-label^="'+word+'"]')?.focus();});b.setAttribute('aria-label',word+stage.label);const i=draft.findIndex(n=>n.id===stage.id);b.disabled=i+offset<3||i+offset>=draft.length-1;}
-   const remove=button(line,'删除',async()=>{if(stage.id!==current&&app?.events?.some(e=>e.metadata?.stage_id===stage.id||e.metadata?.to_stage_id===stage.id||e.type==='status'&&e.metadata?.to===stage.type)&&!await confirmAction('删除'+stage.label+'的流程节点？已有历史记录仍会保留。',{copyId:"P032",copyValues:{context:[['轮次',stage.label]]},parent:dialog,confirmLabel:'删除轮次'}))return;
+   const remove=button(line,'删除',async()=>{if((stage.id===current?embedded:app?.events?.some(e=>e.metadata?.stage_id===stage.id||e.metadata?.to_stage_id===stage.id||e.type==='status'&&e.metadata?.to===stage.type))&&!await confirmAction('删除'+stage.label+'的流程节点？已有历史记录仍会保留。',{copyId:"P032",copyValues:{context:[['轮次',stage.label]]},parent:dialog,confirmLabel:'删除轮次'}))return;
     const backup=structuredClone(candidate);if(stage.id===current){candidate.decisions=candidate.decisions.filter(d=>d.stageId!==current);const last=candidate.decisions.at(-1);if(last&&(last.action==='advance'&&draft[draft.findIndex(n=>n.id===last.stageId)+1]?.id===current||last.action==='advance_to'&&last.targetId===current))candidate.decisions.pop();}
-    candidate.decisions=candidate.decisions.filter(d=>d.targetId!==stage.id);draft.splice(draft.findIndex(n=>n.id===stage.id),1);try{preview(candidate);}catch{draft.splice(0,draft.length,...backup.stages);candidate.decisions=backup.decisions;problem.textContent='尚无可确认的上一阶段，暂不能删除当前轮次。';return;}problem.textContent='';paintRows();commitRounds();tools.querySelector('button').focus();});
+    candidate.decisions=candidate.decisions.filter(d=>d.targetId!==stage.id);draft.splice(draft.findIndex(n=>n.id===stage.id),1);try{preview(candidate);}catch{draft.splice(0,draft.length,...backup.stages);candidate.decisions=backup.decisions;problem.textContent='尚无可确认的上一阶段，暂不能删除当前轮次。';return;}problem.textContent='';paintRows();commitRounds();(tools.inert?close:tools.querySelector('button')).focus();});
    remove.setAttribute('aria-label','删除'+stage.label);remove.classList.add('journey-round-delete');remove.disabled=stage.id!==current&&candidate.decisions.some(d=>d.stageId===stage.id);if(remove.disabled)remove.title='先保存或撤销修改';}}
-  const footer=node(dialog,'footer');button(footer,embedded?'关闭':'取消',cancel);if(embedded){const retry=button(footer,'重试',()=>void form.automatic?.flush());retry.hidden=true;retry.dataset.roundRetry='';}else button(footer,'应用调整',()=>{state.stages=structuredClone(draft);state.decisions=structuredClone(candidate.decisions);selected=journeyCurrent(preview())??selected;dialog.close();removeSurface(dialog);paint();changed();(configuration.querySelector('button')??flow.querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});});
+  const footer=node(dialog,'footer');button(footer,embedded?'关闭':'取消',cancel);if(embedded){const retry=button(footer,'重试',()=>void form.automatic?.retrySave());retry.hidden=true;retry.dataset.roundRetry='';}else button(footer,'应用调整',()=>{state.stages=structuredClone(draft);state.decisions=structuredClone(candidate.decisions);selected=journeyCurrent(preview())??selected;dialog.close();removeSurface(dialog);paint();changed();(configuration.querySelector('button')??flow.querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});});
   dialog.addEventListener('cancel',e=>{e.preventDefault();cancel();});paintRows();dialog.showModal();close.focus();
  }
  function feature(parent,title,description,task,stage,url){
@@ -72,6 +204,7 @@ export function createJourneyEditor(form,row,data,{onChange,onOpenTask,onSave,re
   const actionRow=()=>actions??=node(root,'div',undefined,'actions journey-answer');
   const utilityRow=()=>utilities??=node(root,'div',undefined,'journey-retreat');
   const summary=(label,value,outcome='current',prompt=false)=>{root.dataset.outcome=outcome;const box=node(root,'div',undefined,'journey-action-summary');node(box,'small',label,'journey-action-label');const text=node(box,'p',value,prompt?'journey-prompt':'journey-result-value');if(outcome==='not_entered')text.classList.add('journey-blocked-summary');};
+  root.toggleAttribute('data-stage-summary',!current||!here||!!blocked&&shown.status!=='closed'&&view.state!=='failed');
   if(!current){summary('阶段状态','当前轮次尚未确认','unknown');if(view.type===shown.status)button(actionRow(),'确认当前轮次',()=>decide('identify'));return;}
   if(!here){
    summary('阶段状态',({failed:view.label+'未通过',not_entered:'未进入'+view.label,skipped:'已跳过',declined:'未接受 Offer',passed:'已完成',visited:'已记录',unrecorded:'未记录'})[view.state]??'未记录',view.state);
@@ -93,10 +226,10 @@ export function createJourneyEditor(form,row,data,{onChange,onOpenTask,onSave,re
   const previousId=journeyPrevious(shown),previous=stages.find(n=>n.id===previousId);if(previous)button(utilityRow(),'退回'+previous.label,retreat);
   const feedback=node(root,'p',response,'journey-response');feedback.dataset.answerResponse='';feedback.role='status';
  }
- function paint(focus=false){const resumeFocused=resumeEntry&&document.activeElement===resumeEntry;resumeEntry=null;for(const picker of pickers.splice(0))picker.close();const recordScroll=history.querySelector('.journey-record-scroll')?.scrollTop??0,flowScroll=flow.scrollLeft;const shown=preview(),stages=journeyFlow(shown),current=journeyCurrent(shown),view=stages.find(n=>n.id===selected)??stages[0],actualCurrent=stages.find(n=>n.id===current);flow.replaceChildren();question.replaceChildren();history.replaceChildren();
-  for(const [index,stage]of stages.entries()){const b=button(flow,'',()=>{selected=stage.id;response='';paint(true);});b.className='secondary job-stage-node';b.dataset.stage=stage.id;b.dataset.state=stage.state;b.setAttribute('aria-pressed',String(stage.id===view.id));if(stage.current)b.setAttribute('aria-current','step');if(embedded){const mark=node(b,'span',!stage.current&&['visited','passed'].includes(stage.state)?'✓':stage.state==='skipped'?'–':stage.state==='failed'?'!':String(index+1),'journey-step-mark');mark.setAttribute('aria-hidden','true');}const copy=embedded?node(b,'span',undefined,'journey-stage-copy'):b;node(copy,'strong',stage.label);node(copy,'small',({current:'当前阶段',visited:embedded?'已记录':'已记录经过',failed:'未通过',passed:'已完成',declined:'未接受 Offer',unrecorded:'未记录',skipped:'已跳过',not_entered:'未进入'})[stage.state]);}
+ function paint(focus=false){if(!paintingSwap)stopSwap();const resumeFocused=resumeEntry&&document.activeElement===resumeEntry;resumeEntry=null;for(const picker of pickers.splice(0))picker.close();const recordScroll=history.querySelector('.journey-record-scroll')?.scrollTop??0,flowScroll=flow.scrollLeft;const shown=preview(),stages=journeyFlow(shown),current=journeyCurrent(shown),view=stages.find(n=>n.id===selected)??stages[0],actualCurrent=stages.find(n=>n.id===current);flow.replaceChildren();question.replaceChildren();history.replaceChildren();
+  for(const [index,stage]of stages.entries()){const b=button(flow,'',()=>visitStage(stage.id));b.className='secondary job-stage-node';b.dataset.stage=stage.id;b.dataset.state=stage.state;b.setAttribute('aria-pressed',String(stage.id===view.id));if(stage.current)b.setAttribute('aria-current','step');if(embedded){const mark=node(b,'span',!stage.current&&['visited','passed'].includes(stage.state)?'✓':stage.state==='skipped'?'–':stage.state==='failed'?'!':String(index+1),'journey-step-mark');mark.setAttribute('aria-hidden','true');}const copy=embedded?node(b,'span',undefined,'journey-stage-copy'):b;node(copy,'strong',stage.label);node(copy,'small',({current:'当前阶段',visited:embedded?'已记录':'已记录经过',failed:'未通过',passed:'已完成',declined:'未接受 Offer',unrecorded:'未记录',skipped:'已跳过',not_entered:'未进入'})[stage.state]);}
   question.dataset.stageType=view.type;const header=node(question,'header',undefined,'journey-stage-heading'),identity=embedded?node(header,'div',undefined,'journey-stage-identity'):header;if(embedded)node(identity,'span',view.id===current&&shown.status!=='closed'?'当前阶段':'查看阶段','journey-stage-eyebrow');const titleLine=embedded?node(identity,'div',undefined,'journey-stage-title'):identity;node(titleLine,'h3',view.label);const tools=embedded?node(header,'div',undefined,'journey-stage-tools'):header;configuration=node(embedded?titleLine:tools,'div',undefined,'journey-configuration');if(embedded){const status=journeyStatus(shown),context=node(tools,'div',undefined,'journey-current-status');context.dataset.outcome=status.state;node(context,'small','当前进度');if(actualCurrent&&view.id!==current){
-   const back=button(context,status.label,()=>{selected=current;response='';paint(true);});
+   const back=button(context,status.label,()=>visitStage(current));
    back.className='journey-return-current workbench-text-link';back.setAttribute('aria-label','返回当前阶段：'+actualCurrent.label);
   }else node(context,'strong',status.label);}const stageFields=embedded?node(question,'div',undefined,'journey-stage-fields'):question,helpers=node(stageFields,'div',undefined,'journey-context-actions journey-feature-grid');
   if(view.type==='following'){feature(helpers,'岗位信息',[row.company,row.location].filter(Boolean).join(' · ')||'查看岗位资料','岗位信息');feature(helpers,'岗位分析',row.workspace?.job?'已有岗位分析':'尚未进行岗位分析','岗位判断');}
@@ -145,7 +278,10 @@ export function createJourneyEditor(form,row,data,{onChange,onOpenTask,onSave,re
  }
  const captureView=()=>({recordScroll:history.querySelector('.journey-record-scroll')?.scrollTop??0,flowScroll:flow.scrollLeft,questionScroll:question.scrollTop,pane:body.dataset.pane});const restoreView=()=>{if(!restoredView)return;flow.scrollLeft=restoredView.flowScroll??0;question.scrollTop=restoredView.questionScroll??0;const records=history.querySelector('.journey-record-scroll');if(records){const target=restoredView.recordScroll??0;records.scrollTop=target;let expected=records.scrollTop;const restoreAfterLayout=()=>{if(records.isConnected&&records.scrollTop===expected){records.scrollTop=target;expected=records.scrollTop;}};requestAnimationFrame(()=>{restoreAfterLayout();requestAnimationFrame(restoreAfterLayout);});}body.dataset.pane=restoredView.pane??'stage';for(const b of compactTabs.children)b.setAttribute('aria-pressed',String(b.dataset.pane===body.dataset.pane));};
  const onlyTimeChanges=()=>canonical(state.stages)===canonical(initial.stages)&&!state.decisions.length&&state.channel===initial.channel&&state.resumeChoice===initial.resumeChoice&&state.appliedAt===initial.appliedAt;
- const api={dispose(){resizeFlow.disconnect();for(const picker of pickers.splice(0))picker.close();},captureView,restoreView,original,initial,state,onlyTimeChanges,preview,setSaving(value,blocked=value){committing=blocked;form.setAttribute('aria-busy',String(value));for(const b of form.querySelectorAll('.journey-answer button,.journey-retreat button,.journey-configuration button'))b.disabled=blocked;},get selected(){return selected;},isDirty,reset(){Object.assign(state,structuredClone(initial));paint();changed();},
+ const api={get awaitingStage(){return !!pendingStage;},dispose(){stopSwap();releaseStage();resizeFlow.disconnect();for(const picker of pickers.splice(0))picker.close();},captureView,restoreView,original,initial,state,onlyTimeChanges,preview,setSaving(value,blocked=value){
+   // A rejected field must remain correctable without exposing the pending stage.
+   if(pendingStage)question.inert=value||!blocked;
+   committing=blocked;form.setAttribute('aria-busy',String(value));for(const b of form.querySelectorAll('.journey-answer button,.journey-retreat button,.journey-configuration button'))b.disabled=blocked;},get selected(){return selected;},isDirty,reset(){releaseStage();Object.assign(state,structuredClone(initial));paint();changed();},
   acknowledge(submitted,fresh){
    app=fresh.application;original.application=app;original.workspace=fresh.workspace;
    const clean=structuredClone(submitted);clean.decisions=[];clean.channel=app?.application_channel??clean.channel;clean.appliedAt=app?.applied_at??clean.appliedAt;
@@ -154,7 +290,25 @@ export function createJourneyEditor(form,row,data,{onChange,onOpenTask,onSave,re
    // Timing versions are concurrency tokens, not user edits. Preserve a newer
    // value typed while this request was pending, but advance its saved token.
    for(const [id,t]of Object.entries(clean.times)){if(state.times[id])Object.assign(state.times[id],{todoId:t.todoId,expectedVersion:t.expectedVersion});}
-   Object.assign(initial,structuredClone(clean));paint();return structuredClone(clean);
+   Object.assign(initial,structuredClone(clean));
+   if(pendingStage){
+     // A response for an earlier edit cannot release a newer decision or removal.
+     const {decision,from,to}=pendingStage;
+     const older=decision?state.decisions.includes(decision):submitted.stages.some(n=>n.id===from);
+     if(older)return structuredClone(clean);
+     if(decision?.action==='advance_to'&&journeyCurrent(app)===to&&selected===to){
+       // Keep the original step through the write. Only an accepted jump
+       // gets a snapshot; await the DOM update, never the 300 ms animation.
+       const painted=swapPanel(to,false,scoped=>paintStage(releaseStage(),scoped));
+       return painted?painted.then(()=>structuredClone(clean)):structuredClone(clean);
+     }
+     const change=releaseStage();
+     if(journeyCurrent(app)===to&&selected===to){
+       paintStage(change);
+       return structuredClone(clean);
+     }
+   }
+   paint();return structuredClone(clean);
   },payload(){const times=state.stages.flatMap(n=>{const t=state.times[n.id];return t&&canonical(t)!==canonical(initial.times[n.id])&&(t.value!==null||t.todoId)?[{stageId:n.id,...t}]:[];});return{...(times.length?{stage_times:times}:{}),...(state.appliedAt!==initial.appliedAt||state.decisions.some(d=>d.stageId==='preparing'&&d.action==='advance')?{applied_at:state.appliedAt}:{}),stages:structuredClone(state.stages),decisions:structuredClone(state.decisions),...(state.channel!==initial.channel?{channel:state.channel}:{}),...(state.resumeChoice!==initial.resumeChoice?{resume_choice:state.resumeChoice.startsWith('saved:')?'saved':state.resumeChoice,...(state.resumeChoice.startsWith('saved:')?{saved_resume_id:state.resumeChoice.slice(6)}:{})}:{})};},markSaved(){Object.assign(initial,structuredClone(state));},paint};
  form.onsubmit=e=>{e.preventDefault();if(isDirty())onSave(api);};paint();return api;
 }

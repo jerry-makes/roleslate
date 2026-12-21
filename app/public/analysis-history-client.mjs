@@ -1,8 +1,10 @@
 import {analysisText, analysisQuestion} from './analysis-display-copy.mjs';
 import {showReadPlaceholder} from './read-state.mjs';
 import {createDrawer} from './workbench-drawer.mjs';
-import {confirmAction,emptyState,installHistoryScroll} from './ui-surfaces.mjs';
+import {confirmAction,emptyState} from './ui-surfaces.mjs';
 import {requestJson} from './request-json.mjs';
+import {revealPanelContent} from './panel-motion.mjs';
+import {reducedSurfaceMotion} from './surface-motion.mjs';
 
 function add(parent, tag, text, className) {
   const element = document.createElement(tag);
@@ -87,11 +89,80 @@ export function renderReport(article, item) {
   }
 }
 
+// The final heading may be closer to the bottom than the available viewport.
+// Keep the chosen label while travelling and at the clamped destination.
+function connectChapters(body, choice, headings, signal) {
+  let frame = null, jumpTop = null, resize = null;
+  const cancel = () => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    resize?.disconnect();
+    frame = resize = null;
+  };
+  signal.addEventListener('abort', cancel, {once:true});
+  const options = {passive:true, signal};
+  for (const type of ['wheel','touchstart','pointerdown','keydown']) {
+    body.addEventListener(type, cancel, options);
+  }
+  choice.addEventListener('change', () => {
+    const heading = headings[choice.selectedIndex];
+    if (!heading) return;
+    cancel();
+    const from = body.scrollTop;
+    // A jump can start while the drawer is still sizing to the report.
+    const destination = () => {
+      const rect = body.getBoundingClientRect();
+      const scale = rect.height / body.offsetHeight || 1;
+      const top = body.scrollTop + (heading.getBoundingClientRect().top - rect.top) / scale - 12;
+      return Math.max(0, Math.min(top, body.scrollHeight - body.clientHeight));
+    };
+    let to = destination();
+    const start = performance.now();
+    const step = now => {
+      const progress = Math.min(1, Math.max(0, (now - start) / 220));
+      if (progress < 1 && !reducedSurfaceMotion() && Math.abs(to - from) > 1) {
+        body.scrollTop = to + (from - to) * (1 - progress) ** 3;
+        frame = requestAnimationFrame(step);
+      } else {
+        // The final resize notification can follow this frame. Follow the
+        // live end of the drawer until its own size transition has settled.
+        body.scrollTop = destination();
+        jumpTop = body.scrollTop;
+        if (body.hasAttribute('data-surface-resizing') && !reducedSurfaceMotion()) {
+          frame = requestAnimationFrame(step);
+        } else {
+          cancel();
+        }
+      }
+    };
+    step(start);
+    if (frame !== null) {
+      resize = new ResizeObserver(() => { to = destination(); });
+      resize.observe(body);
+      resize.observe(heading.closest('article'));
+    }
+    queueMicrotask(() => {
+      if (!signal.aborted && heading.isConnected && headings[choice.selectedIndex] === heading) {
+        heading.focus({preventScroll:true});
+      }
+    });
+  }, {signal});
+  body.addEventListener('scroll', () => {
+    if (frame !== null || body.scrollTop === jumpTop) return;
+    jumpTop = null;
+    const top = body.getBoundingClientRect().top + 16;
+    const index = Math.max(0, headings.findLastIndex(h => h.getBoundingClientRect().top <= top));
+    if (choice.selectedIndex !== index) {
+      choice.selectedIndex = index;
+      choice.dispatchEvent(new Event('input'));
+    }
+  }, options);
+}
+
 function readReport(drawer, get, row, onBack, scope, canContinue, handleContinue, onRemoved) {
   const {dialog, header, body} = drawer;
   const heading = header.querySelector('h2');
   const listTitle = heading.textContent;
-  const listBodyScroll = body.scrollTop;
+  const listBodyScroll = dialog.scrollTop;
   const back = add(header, 'button', '返回', 'secondary analysis-report-back');
   back.type = 'button';
   header.prepend(back);
@@ -113,11 +184,11 @@ function readReport(drawer, get, row, onBack, scope, canContinue, handleContinue
     back.remove();
     dialog.classList.remove('analysis-report-dialog');
     heading.textContent = listTitle;
-    body.scrollTop = listBodyScroll;
+    dialog.scrollTop = listBodyScroll;
     onBack(missing||refresh===true);
   }
   back.onclick = leave;
-  body.scrollTop = 0;
+  dialog.scrollTop = 0;
   back.focus({preventScroll:true});
   let reading=false,retry=null;
   async function loadReport(){
@@ -141,20 +212,7 @@ function readReport(drawer, get, row, onBack, scope, canContinue, handleContinue
           h.tabIndex=-1;
           return h;
         });
-        let jumpTop=null;
-        choice.onchange=()=>{
-          const h=headings[choice.selectedIndex];if(!h)return;
-          body.scrollTop+=h.getBoundingClientRect().top-body.getBoundingClientRect().top-12;
-          jumpTop=body.scrollTop;
-          queueMicrotask(()=>{if(article.isConnected&&!controller.signal.aborted)h.focus({preventScroll:true});});
-        };
-        body.addEventListener('scroll',()=>{
-          if(body.scrollTop===jumpTop)return;
-          jumpTop=null;
-          const top=body.getBoundingClientRect().top+16;
-          const index=Math.max(0,headings.findLastIndex(h=>h.getBoundingClientRect().top<=top));
-          if(choice.selectedIndex!==index){choice.selectedIndex=index;choice.dispatchEvent(new Event('input'));}
-        },{passive:true,signal:controller.signal});
+        connectChapters(dialog, choice, headings, controller.signal);
       }
       const link = add(article.firstElementChild, 'a', '继续补充', 'ui-action-link secondary');
       const params = new URLSearchParams({historyId:item.id, historyScope:scope});
@@ -163,6 +221,8 @@ function readReport(drawer, get, row, onBack, scope, canContinue, handleContinue
       link.dataset.continueReport='';
       const remove=add(article.firstElementChild,'button','删除记录','danger');
       remove.type='button';remove.dataset.removeReport='';
+      revealPanelContent(article);
+      if (chapterNav) revealPanelContent(chapterNav);
       function showNotice(text,limit=false){
         let note=link.parentElement.querySelector('[data-history-dependency]');
         if(!note){note=add(link.parentElement,'p');note.dataset.historyDependency='';note.role='status';}
@@ -275,7 +335,7 @@ export function historyButton(parent, scope, canContinue=()=>true, handleContinu
     function position(listElement,selected){
       const buttons=[...listElement.querySelectorAll('article button')];
       return {index:Math.max(0,buttons.indexOf(selected)),selectedId:selected?.dataset.historyId,
-        scroll:listElement.scrollTop,bodyScroll:drawer.body.scrollTop};
+        scroll:drawer.dialog.scrollTop};
     }
     if(channel)channel.onmessage=({data:id})=>{
       if(typeof id!=='string'||!drawer.dialog.open)return;
@@ -312,7 +372,6 @@ export function historyButton(parent, scope, canContinue=()=>true, handleContinu
           drawer.header.querySelector('h2').textContent = scope==='standalone' ? '单次分析历史' : items[0].title+'的最新分析';
         }
         const listElement = add(body,'div',null,'resume-history-list');
-        installHistoryScroll(listElement);
         function appendRow(row) {
           const button = historyRecordRow(listElement,{id:row.id,title:row.title,secondary:affiliation(row),time:timeOf(row)});
           button.onclick = () => {
@@ -325,7 +384,8 @@ export function historyButton(parent, scope, canContinue=()=>true, handleContinu
               if (!drawer.dialog.open) return;
               if(missing||refreshOnBack){refreshOnBack=false;void list(restore);return;}
               button.focus({preventScroll:true});
-              listElement.scrollTop = restore.scroll;
+              drawer.dialog.scrollTop = restore.scroll;
+              revealPanelContent(body);
             }, scope, canContinue, handleContinue, id=>channel?.postMessage(id));
           };
         }
@@ -340,7 +400,7 @@ export function historyButton(parent, scope, canContinue=()=>true, handleContinu
           const buttons=[...listElement.querySelectorAll('article button')];
           const target=buttons.find(b=>b.dataset.historyId===restore.selectedId)??buttons[Math.min(restore.index,buttons.length-1)];
           target?.focus({preventScroll:true});
-          listElement.scrollTop=restore.scroll;drawer.body.scrollTop=restore.bodyScroll;
+          drawer.dialog.scrollTop=restore.scroll;
         }
       } catch {
         if (!drawer.dialog.open||turn!==listTurn) return;

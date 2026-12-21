@@ -10,6 +10,9 @@ const editor = () => panel(`${bar('medium')}<div class="skeleton-field">${bar('s
 
 const layouts = {
  home: () => `${toolbar()}<div class="skeleton-stats">${Array.from({length:3},()=>panel(`${bar('short')}${bar('medium')}`)).join('')}</div><div class="skeleton-columns">${panel(`${bar('medium')}${rows(4)}`)}${panel(`${bar('medium')}${rows(4)}`)}</div>`,
+ pool: () => toolbar()+panel('<div class="skeleton-filters">'+bar('long','skeleton-control')+bar('short','skeleton-control')+'</div>')+
+   '<div class="skeleton-pool-cards">'+Array.from({length:6},()=>panel(bar('long')+bar('medium')+bar('short'))).join('')+'</div>',
+ library: () => toolbar()+'<div class="skeleton-filters">'+bar('short')+bar('short')+bar('short')+'</div>'+panel(rows(5)),
  list: () => `${toolbar()}<div class="skeleton-filters">${bar('short')}${bar('short')}${bar('short')}</div>${panel(rows(6))}`,
  mail: () => `${toolbar()}<div class="skeleton-mail-columns">${panel(rows(6))}${panel(`${bar('long')}${bar('medium')}<div class="skeleton-paragraph">${Array.from({length:6},(_,i)=>bar(i%3===2?'medium':'full')).join('')}</div>`)}</div>`,
  settings: () => `<div class="skeleton-settings-columns"><div class="skeleton-index">${Array.from({length:4},()=>bar('long','skeleton-control')).join('')}</div>${panel(`${bar('medium')}${field()}${field()}${field()}${toolbar()}`)}</div>`,
@@ -21,6 +24,7 @@ const layouts = {
 const routeLayouts = {
  '/':'home', '/mailbox':'mail', '/settings':'settings', '/profile':'settings',
  '/analysis':'editor', '/workspace':'editor', '/roles':'editor',
+ '/opportunities':'pool','/resumes':'library',
  '/resume':'document', '/preparation':'document', '/organizer':'calendar', '/assistant':'chat',
 };
 

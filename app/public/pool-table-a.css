@@ -66,6 +66,7 @@ body[data-route='/opportunities'] #main-scroll:has(.pool-a-page[data-pool-view=t
  .pool-a-page[data-pool-view] .pool-table-controls{scrollbar-gutter:auto}
  .pool-a-page[data-pool-view] #pool-results{margin-inline-end:var(--pool-controls-gutter,0px)}
 }
+#opportunity-app .pool-search[data-surface-resizing]{overflow:clip;align-content:start}
 @media(min-width:761px){#opportunity-app #pool-query>.pool-narrow-toggle{display:none!important}}
 @media(max-width:760px){
  #opportunity-app[data-header-layout=a] #pool-query{grid-template-columns:minmax(0,1fr) auto;column-gap:8px}

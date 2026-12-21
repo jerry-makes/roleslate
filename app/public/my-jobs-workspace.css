@@ -60,7 +60,6 @@ body[data-route='/my-jobs'] .my-jobs-a .mj-panel .job-stage-node[aria-current=st
 .my-jobs-a .job-stage-node small{display:block;font-size:12px;font-weight:400;min-height:16px;line-height:1.5;margin-top:3px}
 .my-jobs-a .journey-step-mark{display:grid;place-items:center;box-sizing:border-box;width:22px;height:22px;border:1px solid var(--line);border-radius:50%;font-family:inherit;font-size:12px;font-weight:600;font-style:normal;font-variant-numeric:lining-nums tabular-nums;letter-spacing:0;line-height:1;text-indent:0;flex:none}
 .my-jobs-a .job-stage-node:is([data-state=visited],[data-state=passed]) .journey-step-mark{background:var(--selection-bg);color:var(--accent)}
-.my-jobs-a .job-stage-node[data-state=failed] .journey-step-mark{color:var(--danger);border-color:var(--danger)}
 body[data-route='/my-jobs'] .my-jobs-a .mj-panel .job-stage-node[aria-current=step]{background:var(--selection-bg);color:var(--accent)}
 .my-jobs-a .job-stage-node[aria-current=step] .journey-step-mark{background:var(--action-primary-bg);color:var(--action-primary-text);border-color:var(--action-primary-border)}
 body[data-route='/my-jobs'] .my-jobs-a .mj-panel .job-stage-node[data-state=failed]{background:var(--danger-bg);color:var(--danger)}
@@ -167,6 +166,10 @@ body[data-route='/my-jobs'] .local-autosave button{min-height:32px;padding:5px 1
 .my-jobs-a .mj-panel .managed-analysis-heading{display:block;margin:0;padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--subtle)}
 .my-jobs-a .managed-analysis-identity h3{margin:0;font-size:16px;line-height:1.6}
 .my-jobs-a .managed-analysis-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.my-jobs-a .mj-panel[data-analysis-state="empty"] .managed-analysis-actions,
+.my-jobs-a .mj-panel .managed-resume-summary.is-unlinked .resume-main-actions{
+  margin-top:12px;padding-top:0;border-top:0;
+}
 .my-jobs-a .managed-analysis-actions :is(a,button){min-height:34px;padding:6px 11px;font-size:var(--action-font-size)}
 .my-jobs-a .managed-analysis-result{min-width:0;padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .my-jobs-a .managed-analysis-result>h3{margin:0;font-size:15px;line-height:1.6}
@@ -376,10 +379,10 @@ body[data-route='/my-jobs'] .my-jobs-a .density-detail{container:my-jobs-detail 
  }
 }
 
-/* A lone “unrecorded” summary occupies the existing left grid column, not the whole stage. */
+/* Use the same left column for every reviewed stage without its own fields. */
 @media(min-width:761px){
  @container my-jobs-detail (min-width:461px){
-  body[data-route='/my-jobs'] .my-jobs-a .mj-panel .journey-question:has(>.journey-stage-fields[hidden]):has(>.journey-progression[data-outcome=unrecorded]>.journey-action-summary:only-child){
+  body[data-route='/my-jobs'] .my-jobs-a .mj-panel .journey-question:has(>.journey-stage-fields[hidden]):has(>.journey-progression[data-stage-summary]){
    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:'heading heading' 'action .'
   }
  }
@@ -388,3 +391,20 @@ body[data-route='/my-jobs'] .my-jobs-a .density-detail{container:my-jobs-detail 
  .journey-mail-item{grid-template-columns:minmax(0,1fr);grid-template-areas:'info' 'action' 'content';row-gap:7px}
  .journey-mail-content{margin-top:0}
 }
+
+/* Scoped snapshots keep the two stages separate, with no second live form.
+   Pointer hits on the moving surface must not fall through to a new action. */
+.my-jobs-a .journey-question[data-stage-direction]{
+  --stage-travel:calc(100% + 8px);
+  &[data-stage-direction=back]{--stage-travel:calc(-100% - 8px)}
+  &::view-transition{pointer-events:auto}
+  &::view-transition-group(root){overflow:clip;border-radius:10px}
+  &::view-transition-old(root){animation-name:journey-stage-out}
+  &::view-transition-new(root){animation-name:journey-stage-in}
+  &::view-transition-group(root),&::view-transition-old(root),&::view-transition-new(root){
+    animation-duration:300ms;animation-timing-function:cubic-bezier(.34,0,.26,1);
+    animation-fill-mode:both;object-fit:none;object-position:top left;
+  }
+}
+@keyframes journey-stage-out{to{translate:calc(-1 * var(--stage-travel)) 0}}
+@keyframes journey-stage-in{from{translate:var(--stage-travel) 0}}

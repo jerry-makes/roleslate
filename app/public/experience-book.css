@@ -16,12 +16,14 @@ body[data-route="/profile"] .main-scroll{overflow:hidden;padding:0;min-height:0}
 .experience-book .book-list-controls{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px;min-width:0}.experience-book .book-search{flex:1;min-width:210px;display:flex;margin:0}.experience-book input,.experience-book textarea,.book-organizer input:not([type=radio]):not([type=checkbox]),.book-organizer textarea{width:100%;box-sizing:border-box;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:10px 12px;font-size:14px;color:var(--ink);line-height:1.6;min-height:40px;box-shadow:none}
 .experience-book :focus-visible,.book-organizer :focus-visible{outline:2px solid var(--focus-line);outline-offset:2px}.experience-book .book-choices{display:flex;gap:7px;flex-wrap:wrap;min-width:0}.experience-book .book-choices button{font-size:12px;min-height:33px;padding:6px 10px}
 .experience-book .book-document-list{background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:0 18px;min-width:0}
-.experience-book button.book-document-row{display:flex;width:100%;gap:22px;min-height:104px;padding:18px 12px;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;justify-content:flex-start}
+/* During a rail resize, skip layout of offscreen document contents. */
+.experience-book button.book-document-row{content-visibility:auto;contain-intrinsic-block-size:auto 104px;display:flex;width:100%;gap:22px;min-height:104px;padding:18px 12px;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;justify-content:flex-start}
 .experience-book .book-document-row:last-child{border-bottom:0}.experience-book .book-document-row time{font-size:12px;width:175px;flex:none;color:var(--muted);font-variant-numeric:tabular-nums}
 .experience-book .book-document-identity{flex:1;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px 10px}.experience-book .book-tag{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:2px 7px;align-self:start;justify-self:start}
 .experience-book .book-document-identity strong{white-space:normal;font-size:15px;font-weight:600;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.experience-book .book-document-identity>span:last-child{grid-column:2;font-size:12px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .experience-book .book-document-row>svg{color:var(--muted)}.experience-book .book-empty{min-height:280px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;color:var(--muted);padding:24px}.experience-book .book-empty>svg{width:36px;height:36px;color:var(--muted)}.experience-book .book-empty h3{font-size:16px;color:var(--ink);margin:0}.experience-book .book-empty p{font-size:13px;margin:0}
-.experience-book .book-sheet,.experience-book .book-editor{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:none;padding:30px 34px;min-width:0}.experience-book .book-sheet h3{font-size:19px;margin:0 0 22px;overflow-wrap:anywhere;line-height:1.6}
+.experience-book .book-sheet,.experience-book .book-editor{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:none;padding:30px 34px;min-width:0}.experience-book .book-prose>.book-empty>h3{margin:0;font-size:16px}
+.experience-book .book-sheet h3{font-size:19px;margin:0 0 22px;overflow-wrap:anywhere;line-height:1.6}
 .experience-book .book-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0 0 25px;padding-bottom:20px;border-bottom:1px solid var(--line)}.experience-book .book-meta div{min-width:0}.experience-book dt{color:var(--muted);font-size:12px;margin-bottom:6px}.experience-book dd{margin:0;color:var(--ink);font-size:14px;overflow-wrap:anywhere}
 .experience-book .book-prose{padding:10px 0 25px}.experience-book .book-points{margin:0;padding-left:21px;font-size:14px;line-height:1.95;color:var(--ink);overflow-wrap:anywhere}.experience-book .book-points li{padding:0 0 8px 2px}.experience-book .book-source{padding:16px 0;overflow-wrap:anywhere}.experience-book .book-source+.book-source,.experience-book .book-history{border-top:1px solid var(--line)}.experience-book blockquote{margin:10px 0;padding:14px 18px;background:var(--subtle);border-left:2px solid var(--line-strong);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;font-size:14px}
 .experience-book .book-history{padding:18px 0;display:grid;gap:8px}.experience-book .book-history time{color:var(--muted);font-size:12px}.experience-book .book-review,.book-organizer .book-review{display:inline-block;background:var(--warn-bg);color:var(--warn);border:1px solid var(--line-strong);border-radius:5px;padding:4px 8px;font-size:12px;margin-bottom:8px}
@@ -103,9 +105,6 @@ body[data-route="/profile"] .experience-book>[data-book-suspended]{display:none!
 .book-support-item h3{font-size:14px;margin:0 0 4px}
 .book-support-item p{font-size:13px;line-height:1.6;margin:4px 0 8px}
 .book-support-item p:empty{display:none}
-.book-support-item .book-row-actions{padding-top:8px;gap:10px}
-.book-support-item .book-row-actions button{min-height:32px;padding:4px 10px;font-size:12px}
-.book-support-dialog .book-empty{min-height:150px}
 .personal-details-form .personal-avatar-area{padding:14px 16px;gap:18px}
 .personal-details-form .personal-avatar-preview{position:relative;width:84px;height:108px;border-radius:8px;background:var(--surface)}
 .profile-a-dialog .personal-avatar-preview .personal-photo{position:absolute;inset:0;display:block;width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;margin:0;object-fit:contain;object-position:center}
@@ -184,7 +183,6 @@ dialog.book-organizer[data-surface-resizing]>.book-organizer-surface{height:100%
 .book-source-description .book-caption{margin:5px 0 0;line-height:1.7}
 
 .profile-a-dialog.book-recycle-dialog:has(.book-empty){width:min(480px,calc(100vw - 24px));height:fit-content}.book-recycle-dialog .book-empty{min-height:120px}
-.book-support-dialog .book-empty{min-height:120px}
 @media(max-width:760px){
  .experience-book .book-body,.experience-book>.book-organizer-page .dialog-body{scrollbar-gutter:stable both-edges;padding-inline:0}
 }
@@ -302,7 +300,29 @@ html[data-reduce-motion=true] .book-organizer[data-question-layout="sheet"] .she
 .experience-book .book-record-sources .book-source+.book-source{padding-top:12px}
 .experience-book .book-record-sources .book-full-sources{display:grid;gap:10px}
 .experience-book .book-record-sources .book-full-sources:empty{display:none}
-.experience-book .book-full-sources .book-source{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.experience-book .book-record-sources>.book-choices{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.experience-book .book-full-sources .book-source,.experience-book .book-version-head{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.experience-book .book-source-meta{flex:1 1 170px;min-width:0}
+.experience-book :is(.book-full-sources .book-source,.book-version-head)>button{flex:none;margin-inline-start:auto;width:auto}
+.experience-book .book-version-head time{font-variant-numeric:tabular-nums}
+.experience-book>.book-organizer-page .return-title-row{position:relative;min-block-size:36px}
+.experience-book>.book-organizer-page .return-title-row .book-back{
+ position:absolute;inset-inline-end:calc(100% + var(--return-title-gap));margin:0;padding:3px;min-width:32px;justify-content:center;
+}
+.experience-book>.book-organizer-page .return-title-row h2{margin:0}
+@container (width < 1380px){
+ .experience-book>.book-organizer-page .return-title-row .book-back span{display:none}
+}
+@media(max-width:760px){
+ .experience-book>.book-organizer-page .return-title-row .book-back{min-width:24px;width:24px;inset-inline-end:calc(100% + 4px)}
+}
+/* The workspace scrolls the complete reader. Import and edit keep their own scrollport. */
+#main-scroll:has(>.experience-book:is([data-screen=home],[data-screen=archive],[data-screen=basics],[data-screen=record])):not(:has(.book-organizer-page)){
+ overflow-y:auto;overscroll-behavior:contain;
+ & >.experience-book{height:auto;min-height:100%}
+ & >.experience-book>.book-body{flex:1 0 auto;overflow:visible;scrollbar-gutter:auto}
+ & .book-support-panel{position:static}
+}
 .experience-book .book-source-meta{display:flex;gap:4px 12px;align-items:baseline;flex-wrap:wrap}
 .experience-book .book-record-sources blockquote{white-space:pre-wrap;overflow-wrap:anywhere}
 
@@ -376,3 +396,21 @@ html[data-reduce-motion=true] .book-organizer[data-question-layout="sheet"] .she
 .book-import-file-actions{grid-row:2;grid-column:1/-1;min-width:0}
 .book-import-file button{margin:0}
 .book-import-file-clear{grid-column:2;grid-row:1;align-self:start;white-space:nowrap}
+body.v3-native dialog.profile-a-dialog.book-recycle-dialog[open]{
+  display:flex;flex-direction:column;overflow:hidden;max-height:calc(100dvh - 32px);padding:0;min-height:0
+}
+body.v3-native dialog.book-recycle-dialog>.dialog-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none;padding:12px 20px
+}
+body.v3-native dialog.book-recycle-dialog>.dialog-head h2{margin:0}
+body.v3-native dialog.book-recycle-dialog>.dialog-body{
+  min-height:0;display:flex;flex-direction:column;padding:4px 10px 16px;overflow:hidden;flex:0 1 auto
+}
+.book-recycle-dialog .book-recycle-list{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 10px;scroll-padding:8px}
+.book-recycle-dialog .book-archived-identity{min-width:0;overflow-wrap:anywhere}
+.book-recycle-dialog .book-row-actions{flex:none}
+.book-recycle-dialog .form-error:empty{display:none}
+@media(max-width:560px){
+ .book-recycle-dialog .book-archive-row{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+ .book-recycle-dialog .book-archive-row .book-row-actions{max-width:100%;display:flex;flex-wrap:wrap}
+}

@@ -98,10 +98,20 @@ export function createDrawer(title, onClose = () => {}, feedback = null, options
     return dialog.open&&(options.canClose?.()===false||isDirty());
   });
   dialog.addEventListener('cancel', event => { event.preventDefault(); requestClose(); });
+  // A drag from inside to the backdrop can deliver a click to the dialog itself.
+  const onBackdrop=event=>{
+    if(event.target!==dialog)return false;
+    const r=dialog.getBoundingClientRect();
+    return event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom;
+  };
   let backdropPress=false;
-  if(options.settingsFeedback)dialog.addEventListener('pointercancel',()=>{backdropPress=false;});
-  if(options.settingsFeedback)dialog.addEventListener('pointerdown',event=>{const r=dialog.getBoundingClientRect();backdropPress=event.target===dialog&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom);});
-  dialog.addEventListener('click', event => { if (event.target !== dialog || (options.settingsFeedback&&!backdropPress)) return; const rect = dialog.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) requestClose(); });
+  dialog.addEventListener('pointercancel',()=>{backdropPress=false;});
+  dialog.addEventListener('pointerdown',event=>{backdropPress=onBackdrop(event);},true);
+  dialog.addEventListener('click',event=>{
+    const close=backdropPress&&onBackdrop(event);
+    backdropPress=false;
+    if(close)requestClose();
+  });
   function restore() { if (panel&&options.restoreVisibility!==false) panel.hidden = originalHidden; if (anchor?.isConnected && panel) anchor.replaceWith(panel); if (feedbackAnchor?.isConnected) feedbackAnchor.replaceWith(feedback); feedbackAnchor = null; anchor = null; panel = null; }
   dialog.addEventListener('close', () => { if (dialog.open) return; document.body.style.overflow = originalOverflow ?? ''; const generation=opening;
     if(originalHidden&&panel)afterSurfaceExit(dialog,()=>{if(generation===opening&&!dialog.open)restore();});else restore();

@@ -1,8 +1,7 @@
 import {organizationButton} from './profile-organization.mjs';
-import {confirmAction,unsavedChanges,emptyState,fieldStack} from './ui-surfaces.mjs';
+import {makeElement as n,confirmAction,unsavedChanges,emptyState,fieldStack} from './ui-surfaces.mjs';
 import {createDrawer,drawerFormAction} from './workbench-drawer.mjs';
 const $=id=>document.getElementById(id);
-const n=(parent,tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;parent?.append(e);return e;};
 const button=(parent,text,run,cls='secondary')=>{const b=n(parent,'button',text,cls.includes('secondary')?cls:cls+' secondary');b.type='button';b.onclick=run;return b;};
 const link=(parent,text,href)=>{const a=n(parent,'a',text,'suite-link workbench-text-link');a.href=href;return a;};
 

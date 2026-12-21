@@ -1,3 +1,5 @@
+import {verifiedMatch} from './verified-search-filters.mjs';
+import {retiredPlatform,allowCollection} from './recruitment-search-policy.mjs';
 import {jobScopeReason} from './ai-job-search-scope.mjs';
 import {randomUUID} from 'node:crypto';
 import {ncssPublicJobId} from './ncss-jobs-adapter.mjs';
@@ -61,7 +63,7 @@ export function createAIJobSources({store,inspector,now=Date.now}){
   busy.add(key);try{return await fn();}finally{busy.delete(key);}
  }
  const readPage=(key,row,signal)=>withSourceSearchSignal(signal,()=>inspector.inspectAIPage(key,row.sourceUrl,{signal,evidence:row.evidence,checkActive:row.scope?.activeOnly===true,officialPublication:row.officialPublication}));
- async function inspect(key,row,days,signal,{registered=false,page,writeBudget=Infinity}={}){
+ async function inspect(key,row,days,signal,{registered=false,page,writeBudget=Infinity,filters}={}){
   const counts=blank(),changes=[];
   signal.throwIfAborted();
   const result=page??await readPage(key,row,signal);
@@ -81,7 +83,8 @@ export function createAIJobSources({store,inspector,now=Date.now}){
   const reject=reason=>excluded.set(reason,(excluded.get(reason)??0)+1);
   if(notice&&row.scope?.omitNotices)reject('noticeExcluded');
   if(notice&&!row.scope?.omitNotices&&days&&!recent(date(notice.publishedAt))){if(Number.isFinite(date(notice.publishedAt)))outsideWindow=true;else undated=true;}
-  if(notice&&!row.scope?.omitNotices&&(!days||recent(date(notice.publishedAt)))){await store.saveVerifiedAINotice(key,notice);announcement=notice;}
+  if(notice&&!verifiedMatch(filters,notice,now()))reject('filtered');
+  if(notice&&!row.scope?.omitNotices&&verifiedMatch(filters,notice,now())&&(!days||recent(date(notice.publishedAt)))){await store.saveVerifiedAINotice(key,notice);announcement=notice;}
   const confirmed=Boolean(notice||previews.some(verified));
   for(const item of previews){
    if(!verified(item)||row.match&&!row.match(item))continue;
@@ -96,7 +99,9 @@ export function createAIJobSources({store,inspector,now=Date.now}){
     if(!Number.isFinite(published)&&!Number.isFinite(pageDate)){undated=true;counts.pending++;changes.push({kind:'pending',title:item.title,url:publicReference(item.sourceUrl)});}else outsideWindow=true;
     continue;
    }
+   if(!verifiedMatch(filters,{...item,publishedAt:item.publishedAt??(result.preview?result.publishedAt:undefined)},now())){reject('filtered');continue;}
    if(!item.saveable||item.parser!=='JSON-LD'&&!item.noticeRow&&!item.verifiedAIText){counts.pending++;changes.push({kind:'pending',title:item.title,url:publicReference(item.sourceUrl)});continue;}
+   if(row.scope?.omitNotices&&row.scope?.city&&eligible.length>=writeBudget){limited++;continue;}
    eligible.push(item.previewToken);
   }
   if(notice&&!row.scope?.omitNotices&&days&&!Number.isFinite(date(notice.publishedAt))&&!counts.pending&&!eligible.length){counts.pending++;changes.push({kind:'pending',title:notice.title,url:notice.sourceUrl});}
@@ -114,12 +119,13 @@ export function createAIJobSources({store,inspector,now=Date.now}){
   return {counts,changes,pageRead,confirmed,announcement,active,unconfirmed,limited,reason:undated?'missingDate':outsideWindow?'outsideWindow':rejected??(limited?'jobLimit':'noEvidence')};
  }
  function present(row){const {changes,evidence,scope,...rest}=row;return {...rest,kind:'ai'};}
- return {read:async key=>{const state=await read(key);return {sources:state.sources.map(present),summary:state.latestUpdate?.counts??state.summary,hasLatestUpdate:!!state.latestUpdate};},
+ return {read:async key=>{const state=await read(key);return {sources:state.sources.filter(r=>!retiredPlatform(r.sourceUrl)).map(present),summary:state.latestUpdate?.counts??state.summary,hasLatestUpdate:!!state.latestUpdate};},
   async latestUpdate(key){return {latestUpdate:(await read(key)).latestUpdate??null};},
-  async search(key,{result,ordinary,days,limit,scope,signal,resolveTarget,probeSample,recordSummary=true,processedUrls=new Set(),remainingWrites=Infinity,onProgress=()=>{}}){
+  async search(key,{result,ordinary,days,limit,scope,filters,verifiedJobsOnly=false,signal,resolveTarget,probeSample,recordSummary=true,processedUrls=new Set(),remainingWrites=Infinity,onProgress=()=>{}}){
    return locked(key,async()=>{
     expire();
     const counts=blank(),results=[],duplicates=[],known=[],announcements=new Map(),state=await read(key),existing=new Map(state.sources.map(r=>[r.id,r]));
+    const jobs=new Map();
     const checkedEntrances=new Set(),skipped={},failures=[];
     let checkedCount=0,passed=0,knownDuplicates=0;
     const jobWrites={added:0,updated:0,active:0,unconfirmed:0,limit:limit||0};
@@ -137,7 +143,7 @@ export function createAIJobSources({store,inspector,now=Date.now}){
      const sorted=results.slice().sort((a,b)=>(rank.get(a.url)??-1)-(rank.get(b.url)??-1));
      const rows=[...sorted,...duplicates,...announcements.values()];
      rows.push(...(limit?known.slice(0,Math.max(0,limit-rows.length)):known));
-     return {results:rows,counts:{...counts},announcementCount:announcements.size,failures,verification:{candidates:candidates.size,...totals(),skipped:{...skipped}}};
+     return {results:rows,...(verifiedJobsOnly?{verifiedJobs:[...jobs.values()]}:{}),counts:{...counts},announcementCount:announcements.size,failures,verification:{candidates:candidates.size,...totals(),skipped:{...skipped}}};
     };
     const seen=new Set();
     const recent=value=>{const d=date(value);return Number.isFinite(d)&&d<=now()&&now()-d<=days*86400000;};
@@ -145,13 +151,14 @@ export function createAIJobSources({store,inspector,now=Date.now}){
     for(const standard of (scope?.omitNotices?[]:ordinary)){
      signal.throwIfAborted();if(limit&&results.length>=limit)break;
      const identity=publicReference(standard.url);
-     if(!identity||seen.has(identity)||processedUrls.has(identity))continue;
+     if(!identity||retiredPlatform(identity)||seen.has(identity)||processedUrls.has(identity))continue;
      seen.add(identity);checkedEntrances.add(identity);processedUrls.add(identity);
-     if(standard.status==='duplicate'){known.push(standard);knownDuplicates++;continue;}
+     if(standard.status==='duplicate'&&!filters&&!days){known.push(standard);knownDuplicates++;continue;}
      let probe;
      try{probe=await withSourceSearchSignal(signal,()=>probeSample(key,standard.url,signal));}catch(error){signal.throwIfAborted();if(error.message==='discovery_source_busy')throw error;skip(verificationReason(error.message,error.httpStatus),identity,standard.name,'source');continue;}
      signal.throwIfAborted();
      if(probe?.status!=='readable'||!probe.sampleJobs){skip(probe?.error?verificationReason(probe.error,probe.httpStatus):'noEvidence',identity,standard.name,'source');continue;}
+     if(filters&&!probe.samples?.some(sample=>!jobScopeReason(scope,sample)&&verifiedMatch(filters,sample,now()))){skip('filtered',identity,standard.name,'source');continue;}
      if(scope?.city&&!probe.samples?.some(sample=>!jobScopeReason(scope,sample))){skip('outsideCity',identity,standard.name,'source');continue;}
      if(days&&!probe.samples?.some(sample=>recent(sample.publishedAt)&&!jobScopeReason(scope,sample))){
       if(scope?.city){skip('missingDate',identity,standard.name,'source');continue;}
@@ -167,7 +174,7 @@ export function createAIJobSources({store,inspector,now=Date.now}){
     const queue=[...candidates].filter(([url])=>!checkedEntrances.has(url)&&!processedUrls.has(url));
     for(let i=queue.length-1;i>=0;i--){
      const [url,name]=queue[i];
-     if(nonEvidenceLink(url)){queue.splice(i,1);processedUrls.add(url);skip('notRecruitmentEvidence',url,name,'link');}
+     if(retiredPlatform(url)||nonEvidenceLink(url)){queue.splice(i,1);processedUrls.add(url);skip('notRecruitmentEvidence',url,name,'link');}
     }
     queue.sort(([a],[b])=>candidateRank(a,excerpts)-candidateRank(b,excerpts)||Number(cited.has(b))-Number(cited.has(a)));
     queue.forEach(([url],index)=>rank.set(url,index));
@@ -175,7 +182,7 @@ export function createAIJobSources({store,inspector,now=Date.now}){
     const active=new Map(),slowHosts=new Set();
     // Refill free workers without waiting for slower hosts. Writes stay serial and final display keeps ranked order.
     const launch=()=>{
-     while(active.size<VERIFY_CONCURRENCY&&(!limit||results.length+active.size<limit)){
+     while(active.size<VERIFY_CONCURRENCY&&(!limit||(verifiedJobsOnly?jobs.size:results.length)+active.size<limit)){
       signal.throwIfAborted();
       let index=pending.findIndex(({host})=>!active.has(host)&&!slowHosts.has(host));
       if(index<0)index=pending.findIndex(({host})=>!active.has(host));if(index<0)break;
@@ -202,8 +209,9 @@ export function createAIJobSources({store,inspector,now=Date.now}){
       if(outcome.value.reason){if(outcome.value.reason==='timeout')slowHosts.add(outcome.host);skip(outcome.value.reason,sourceUrl,name,kind);continue;}
       const {row,page}=outcome.value;
       const match=catalogueChecks.get(sourceUrl)?.match;
-      const writeBudget=Math.max(0,Math.min(remainingWrites,limit||Infinity)-jobWrites.added-jobWrites.updated);
-      const observed=await inspect(key,match?{...row,match}:row,days,signal,{page,writeBudget});
+      if(verifiedJobsOnly&&limit&&jobs.size>=limit)continue;
+      const writeBudget=verifiedJobsOnly?limit-jobs.size:Math.max(0,Math.min(remainingWrites,limit||Infinity)-jobWrites.added-jobWrites.updated);
+      const observed=await inspect(key,match?{...row,match}:row,days,signal,{page,writeBudget,filters});
       jobWrites.added+=observed.counts.new;jobWrites.updated+=observed.counts.updated;
       jobWrites.active+=observed.active??0;jobWrites.unconfirmed+=observed.unconfirmed??0;
       if(observed.reason==='rateLimited'){
@@ -217,6 +225,14 @@ export function createAIJobSources({store,inspector,now=Date.now}){
       if(!verified){
        if(observed.announcement){const {sourceUrl,title}=observed.announcement;const noticeRow={url:sourceUrl,name:title,kind:'ai',status:'announcement'};announcements.set(sourceUrl,noticeRow);progress('notices',{row:noticeRow});}else skip(observed.counts.failed?'jobNotSaved':observed.reason,sourceUrl,name,kind);
        continue;
+      }
+      if(verifiedJobsOnly){
+       for(const change of observed.changes){
+        const id=change.opportunityId;
+        if(typeof id!=='string'||jobs.has(id)||limit&&jobs.size>=limit)continue;
+        jobs.set(id,{id,title:change.title||name,location:scope.city,href:'/opportunities#opportunity='+encodeURIComponent(id)});
+       }
+       progress('jobs');continue;
       }
       const alreadyRegistered=existing.has(row.id);
       const jobId=observed.changes.find(change=>typeof change.opportunityId==='string')?.opportunityId;
@@ -233,10 +249,10 @@ export function createAIJobSources({store,inspector,now=Date.now}){
    return locked(key,async()=>{
     expire();const proof=proposals.get(input?.token);
     if(!proof||proof.key!==key||Object.keys(input).join()!=='token')throw Error('invalid_discovery_source');
-    const {row,observed}=proof;
+    const {row,observed}=proof;allowCollection(row.sourceUrl);
     const sources=await store.editAIJobSources(key,s=>{
      if(s.sources.some(r=>r.id===row.id))throw Error('discovery_source_exists');
-     return {...s,sources:[...s.sources,{...row,lastRunAt:stamp(),lastResultSummary:observed.counts,changes:observed.changes,status:observed.counts.pending?'partial':'completed'}]};
+     return {...s,sources:[...s.sources,{...row,isNew:true,createdAt:stamp(),lastRunAt:stamp(),lastResultSummary:observed.counts,changes:observed.changes,status:observed.counts.pending?'partial':'completed'}]};
     });
     proposals.delete(input.token);return {source:present(sources.sources.find(r=>r.id===row.id))};
    });
@@ -255,7 +271,7 @@ export function createAIJobSources({store,inspector,now=Date.now}){
    return locked(key,async()=>{
     if(!input||Object.keys(input).join()!=='ids'||!Array.isArray(input.ids)||!input.ids.length||new Set(input.ids).size!==input.ids.length||input.ids.some(id=>!/^ai-source-[a-f0-9]{32}$/.test(id)))throw Error('invalid_discovery_source');
     const state=await read(key),byId=new Map(state.sources.map(row=>[row.id,row]));
-    const rows=input.ids.map(id=>byId.get(id));if(rows.some(row=>!row?.enabled||row.removedAt))throw Error('invalid_discovery_source');
+    const rows=input.ids.map(id=>byId.get(id));if(rows.some(row=>!row?.enabled||row.removedAt||retiredPlatform(row.sourceUrl)))throw Error('invalid_discovery_source');
     const counts=blank(),changes=[];
     for(const row of rows){
      signal.throwIfAborted();

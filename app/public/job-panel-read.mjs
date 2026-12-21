@@ -4,7 +4,7 @@ import {reducedSurfaceMotion} from './surface-motion.mjs';
 // Animate the new live panel, not a snapshot of a previous job. Pending reads
 // leave the tab strip and workspace available and never wait on the animation.
 export function revealJobPanel(panel){
- if(!panel?.isConnected||!panel.hasAttribute('data-job-tab-enter')||panel.hasAttribute('aria-busy'))return;
+ if(!panel?.isConnected||panel.closest('[hidden]')||!panel.hasAttribute('data-job-tab-enter')||panel.hasAttribute('aria-busy'))return;
  panel.removeAttribute('data-job-tab-enter');
  if(reducedSurfaceMotion())return;
  panel.classList.add('mj-tab-entering');

@@ -1,7 +1,6 @@
 import {join} from 'node:path';
 import {atomicJson,readJson} from './settings.mjs';
 
-const positions=new Set(['system','center','top-left','top-right','bottom-left','bottom-right','last','custom']);
 const coordinate=n=>Number.isInteger(n)&&Math.abs(n)<=100000;
 const point=p=>p&&coordinate(p.x)&&coordinate(p.y);
 function sizeOf(value){
@@ -14,27 +13,19 @@ function savedBounds(bounds){
   const size=sizeOf(bounds);
   return {x:bounds.x,y:bounds.y,...size,...(size&&bounds.maximized===true?{maximized:true}:{})};
 }
-function preference(value){
-  if(!value||!positions.has(value.mode)||(value.mode==='custom'&&!point(value)))throw Error('invalid_window_placement');
-  return value.mode==='custom'?{mode:value.mode,x:value.x,y:value.y}:{mode:value.mode};
-}
 export async function windowPlacementStore(dir){
   const file=join(dir,'window-placement-v1.json');
   const stored=await readJson(file,{}).catch(()=>({}));
-  let pref={mode:'system'},last=savedBounds(stored?.last),queue=Promise.resolve();
-  try{pref=preference(stored?.preference);}catch{}
-  function update(build){
+  // Older profiles can contain a manual startup preference. Only restore frame state.
+  let last=savedBounds(stored?.last),queue=Promise.resolve();
+  return {last:()=>last,record(bounds){
+    const next=savedBounds(bounds);
+    if(!next)return queue;
     const work=queue.then(async()=>{
-      const state=build();await atomicJson(file,state);pref=state.preference;last=state.last;
-      return {...pref};
+      await atomicJson(file,{preference:{mode:'system'},last:next});
+      last=next;
     });
     queue=work.catch(()=>{});return work;
-  }
-  return {get:()=>({...pref}),last:()=>last,save(value){
-    const next=preference(value);return update(()=>({preference:next,last}));
-  },record(bounds){
-    if(!point(bounds))return queue;
-    return update(()=>({preference:pref,last:savedBounds(bounds)}));
   }};
 }
 // Electron's workArea and window bounds are both in device-independent pixels.
@@ -48,26 +39,22 @@ export function windowMinimum(area){
           minHeight:limit(area.height,normalMinimum.minHeight,600,24)};
 }
 
-export function startupBounds(pref={mode:'system'},last,displays,primary,frame){
+export function startupBounds(last,displays,primary,frame){
   const areas=(displays??[]).map(d=>d.workArea).filter(a=>point(a)&&sizeOf(a));
   if(!areas.length)return {};
-  const system=!pref||pref.mode==='system';
-  const target=system?frame:pref.mode==='last'?last:pref.mode==='custom'?pref:null;
   // Older placement files contain coordinates only and used the 1280 × 900 default.
   const size=sizeOf(frame)??sizeOf(last)??(point(last)?{width:1280,height:900}:{width:1480,height:960});
-  const containing=point(target)&&areas.find(a=>target.x>=a.x&&target.x<a.x+a.width&&target.y>=a.y&&target.y<a.y+a.height);
+  const containing=point(frame)&&areas.find(a=>frame.x>=a.x&&frame.x<a.x+a.width&&frame.y>=a.y&&frame.y<a.y+a.height);
   const area=containing||areas.find(a=>a.x===primary?.workArea?.x&&a.y===primary?.workArea?.y)||areas[0];
   const {minWidth,minHeight}=windowMinimum(area);
   const width=Math.min(Math.max(minWidth,size.width),area.width);
   const height=Math.min(Math.max(minHeight,size.height),area.height);
   const dimensions={width,height,minWidth,minHeight};
-  if(system&&!frame)return dimensions; // Let Windows choose the starting monitor and position.
+  if(!frame)return dimensions; // Let Windows choose the starting monitor and position.
   const dx=area.width-width,dy=area.height-height;
   let x=area.x+Math.round(dx/2),y=area.y+Math.round(dy/2);
   if(containing){
-    x=Math.min(area.x+dx,target.x);y=Math.min(area.y+dy,target.y);
-  }else if(!system&&pref.mode.includes('-')){
-    x=area.x+(pref.mode.endsWith('right')?dx:0);y=area.y+(pref.mode.startsWith('bottom')?dy:0);
+    x=Math.min(area.x+dx,frame.x);y=Math.min(area.y+dy,frame.y);
   }
   return {x,y,...dimensions};
 }
@@ -78,7 +65,7 @@ export function followWorkArea(win,screen){
   function fit(moved=false){
     if(win.isDestroyed()||win.isMinimized())return;
     const bounds=win.getBounds(),display=screen.getDisplayMatching(bounds);
-    const target=startupBounds({mode:'system'},null,[display],display,bounds);
+    const target=startupBounds(null,[display],display,bounds);
     if(!target.width)return;
     const area=display.workArea;
     // A resize can itself raise a moved event. On the same screen let Windows

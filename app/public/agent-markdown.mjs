@@ -1,5 +1,5 @@
 // Deliberately render a small Markdown subset with DOM nodes, never model HTML.
-import {agentNavigationIntent,routeForNavigationIntent,workbenchAgentRoute} from './agent-navigation.mjs';
+import {assistantDestination,agentNavigationIntent,routeForNavigationIntent,workbenchAgentRoute,reservedManagementLabel} from './agent-navigation.mjs';
 
 const node=(tag,parent,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent.append(n);return n;};
 export function safeAgentLink(value){
@@ -15,7 +15,7 @@ export function safeAgentLink(value){
 const internalJobRoute=/^\/(?:opportunities#opportunity=|my-jobs\?job=)/i;
 function anchor(parent,href){
  const a=node('a',parent),internal=new URL(href,location.origin).origin===location.origin;
- a.className='workbench-text-link';a.dataset.linkKind=internal?'internal':'external';a.href=href;
+ a.className='workbench-text-link';a.dataset.linkKind=internal?'internal':'external';a.href=assistantDestination(href);
  if(!internal){a.target='_blank';a.rel='noopener noreferrer';}
  return a;
 }
@@ -70,7 +70,7 @@ function inline(parent,text,depth=0,allowLinks=true){
     return;
    }
    plain(parent,text.slice(end,match.index),allowLinks);
-   const href=allowLinks?safeAgentLink(destination.url):null;
+   const href=allowLinks&&!reservedManagementLabel(match.groups.label)?safeAgentLink(destination.url):null;
    inline(href?anchor(parent,href):parent,match.groups.label,depth+1,false);
    end=pattern.lastIndex=destination.end;
    continue;
@@ -89,6 +89,17 @@ function inline(parent,text,depth=0,allowLinks=true){
 }
 const cells=line=>line.trim().replace(/^\||\|$/g,'').split('|').map(v=>v.trim());
 const separator=line=>/^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+// Guided replies have one trusted destination, supplied separately by the UI.
+export function renderAgentGuide(parent,text){
+ for(const block of String(text).replace(/\r/g,'').split(/\n(?:[ \t]*\n)+/)){
+   if(!block.trim())continue;
+   const p=node('p',parent);
+   for(const line of block.trim().split('\n')){
+     if(p.hasChildNodes())node('br',p);
+     inline(p,line,0,false);
+   }
+ }
+}
 export function renderAgentMarkdown(parent,text){
   const lines=String(text).replace(/\r/g,'').split('\n');
   for(let i=0;i<lines.length;){

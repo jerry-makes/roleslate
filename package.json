@@ -1,7 +1,7 @@
 {
   "name": "ai-job-assistant-prototypes",
   "private": true,
-  "version": "0.4.5",
+  "version": "1.0.0",
   "main": "desktop/main.mjs",
   "description": "本机求职工作台 — 非商业 Beta",
   "author": "Career Workbench",
@@ -12,18 +12,10 @@
     "dev:web": "node --env-file-if-exists=.env scripts/dev-web.mjs",
     "dev:desktop": "npm run desktop:dev",
     "desktop:dev": "electron .",
-    "desktop:package": "electron-builder --win nsis --x64",
-    "test:desktop": "node --test desktop/*.test.mjs",
+    "desktop:package": "electron-builder --win nsis --x64 --publish never",
     "check:desktop": "node scripts/check-desktop.mjs",
-    "test:desktop-browser": "node desktop/browser-smoke.mjs",
     "app": "node --env-file-if-exists=.env app/server.mjs",
-    "test:app": "node --test app/*.test.mjs",
-    "check:app": "node scripts/check-app.mjs",
-    "prototype:ux": "node scripts/serve-prototype.mjs",
-    "prototype:model": "node --env-file-if-exists=.env prototypes/model-feasibility/start.mjs",
-    "eval:phase2b-provider": "node --env-file-if-exists=.env app/resume-variant-live-probe.mjs --run-provider",
-    "eval:roles-local": "node app/role-exploration-live-probe.mjs",
-    "eval:roles-provider": "node --env-file-if-exists=.env app/role-exploration-live-probe.mjs --run-provider"
+    "check:app": "node scripts/check-app.mjs"
   },
   "dependencies": {
     "better-sqlite3": "13.0.3",
@@ -49,9 +41,12 @@
     "files": [
       "desktop/**/*.mjs",
       "desktop/preload.cjs",
+      "desktop/sidebar-preload.cjs",
+      "desktop/sidebar-pane.html",
       "scripts/web-dev-isolation.mjs",
       "desktop/assets/**",
       "app/**",
+      "!app/public/window-placement-settings.mjs",
       "package.json",
       "THIRD_PARTY_NOTICES.md",
       "!**/*.test.mjs",
@@ -86,6 +81,13 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "deleteAppDataOnUninstall": false
-    }
+    },
+    "extraResources": [
+      {
+        "from": "desktop/github-updates.json",
+        "to": "workbench-update.json"
+      }
+    ],
+    "artifactName": "workbench-${version}-win-x64.exe"
   }
 }

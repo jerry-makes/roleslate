@@ -1,7 +1,7 @@
-import {confirmAction,anchoredPopover} from './ui-surfaces.mjs';
+import {makeElement as n,confirmAction,anchoredPopover} from './ui-surfaces.mjs';
 import {createDrawer} from './workbench-drawer.mjs';
 import {resumeBlocks,hasResumeContent} from './resume-layout.mjs';
-const $=id=>document.getElementById(id),n=(parent,tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;parent?.append(e);return e;};
+const $=id=>document.getElementById(id);
 const form=$('analysis-form'),main=document.querySelector('main'),legacy=main.querySelector(':scope>header');legacy.hidden=true;
 const head=n(null,'div',undefined,'page-head');n(head,'p','快速查看一份具体 JD 的要求与信息缺口。');const tools=n(head,'div',undefined,'page-tools'),clear=$('clear');tools.append(clear);clear.textContent='清除本次输入';legacy.after(head);
 const layout=n(null,'div',undefined,'analysis-layout settings-layout workspace-fill');form.before(layout);layout.append(form);form.classList.add('panel','form-surface','analysis-materials');

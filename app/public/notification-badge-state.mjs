@@ -24,6 +24,10 @@ function display(button,count){
 export function restoreNotificationBadge(button=document.getElementById('notification-toggle')){
  if(!button)return;
  const snapshot=readNotificationBadge();
+ // Initial markup already represents zero unread. pagereveal also runs on
+ // a new document: avoid two synchronous layouts for the same badge.
+ const badge=button.querySelector('.notification-count'),count=snapshot?.count;
+ if(badge.hidden===!count&&button.getAttribute('aria-label')===(count?'通知中心，'+count+' 条未读':'通知中心'))return;
  button.classList.add('notification-badge-restoring');
  display(button,snapshot?.count);
  // Settle the restored geometry before re-enabling transitions for real count changes.

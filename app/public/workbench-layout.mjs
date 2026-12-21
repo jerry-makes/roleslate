@@ -1,4 +1,5 @@
 import './session-navigation.mjs';
+import {installSidebarModes} from './sidebar-modes.mjs';
 import {openAISettings} from './ai-settings-surface.mjs';
 // Canonical V3 layout. Existing domain controllers retain ownership of state and requests.
 const $=id=>document.getElementById(id),route=document.body.dataset.route;
@@ -12,13 +13,21 @@ const navigation=(open,{focus=true}={})=>{
 };
 function placeNavigation(){
  if(compactNav.matches){$('workspace-topbar').after(sidebar);sidebar.classList.add('narrow-navigation-panel');}
- else{if(sidebar.classList.contains('mobile-open'))navigation(false,{focus:false});backdrop.before(sidebar);sidebar.classList.remove('narrow-navigation-panel');}
+ else{if(sidebar.classList.contains('mobile-open'))navigation(false,{focus:false});if(backdrop.previousElementSibling!==sidebar)backdrop.before(sidebar);sidebar.classList.remove('narrow-navigation-panel');}
 }
-placeNavigation();compactNav.addEventListener('change',placeNavigation);
+placeNavigation();installSidebarModes(sidebar,compactNav);compactNav.addEventListener('change',placeNavigation);
 menu.onclick=()=>navigation(!sidebar.classList.contains('mobile-open'));
 $('shell-toggle').onclick=()=>navigation(false);
-sidebar.addEventListener('click',event=>{if(event.target.closest('a[href]')&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey&&!event.button)navigation(false,{focus:false});});
+sidebar.addEventListener('click',event=>{if(sidebar.classList.contains('mobile-open')&&event.target.closest('a[href]')&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey&&!event.button)navigation(false,{focus:false});});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector('dialog[open],:popover-open')&&sidebar.classList.contains('mobile-open'))navigation(false);});
+// A page may veto a navigation before Electron's native leave dialog.
+// A successor navigation owns the highlight if it supersedes that request.
+let restoreFrame;
+window.navigation?.addEventListener('navigate',()=>cancelAnimationFrame(restoreFrame));
+window.navigation?.addEventListener('navigateerror',()=>{
+  cancelAnimationFrame(restoreFrame);
+  restoreFrame=requestAnimationFrame(()=>window.dispatchEvent(new Event('rail-navigation-cancelled')));
+});
 const respectMotionPreference=event=>{
   if(document.documentElement.dataset.reduceMotion==='true'||matchMedia('(prefers-reduced-motion: reduce)').matches)event.viewTransition?.skipTransition();
  };

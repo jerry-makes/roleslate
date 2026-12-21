@@ -1,4 +1,5 @@
 import {settingsButton,settingsRow,settingsSwitchRow} from './settings-layout.mjs';
+import {revealPanelContent} from './panel-motion.mjs';
 import {publishedReleaseNotes} from './release-notes.mjs';
 
 const activePhases = new Set(['checking','downloading','installing']);
@@ -64,6 +65,14 @@ function changesFor(item){
   if(parsed.length&&parsed.every(Boolean))return parsed.map(([,type,text])=>({type,text}));
 }
 
+// Only summarize published versions. Keep the full log and provider-supplied update notes intact.
+const recentHighlights={
+  '0.4.5':[
+    {type:'新增',text:'招聘邮箱能识别面试、笔试和测评邀请，首次同步也会提醒仍可跟进的事项。'},
+    {type:'改进',text:'求职助理支持查重和合并经历。AI 配置可先保存连接，再选模型、测能力。'},
+    {type:'修复',text:'切换页面更顺畅，修改投递安排和恢复旧备份更可靠。'},
+  ],
+};
 function renderChanges(container,item,summary=false){
   const changes=changesFor(item);
   if(!changes){
@@ -71,7 +80,9 @@ function renderChanges(container,item,summary=false){
     return;
   }
   const ul=add(container,'ul',null,'release-changes');
-  const entries=summary?changes.filter((entry,i)=>i===changes.findIndex(other=>other.type===entry.type)).slice(0,3):changes;
+  const highlights=summary&&item.current&&!item.simulated&&
+    publishedReleaseNotes.some(entry=>entry.version===item.version&&entry.changes===item.changes)&&recentHighlights[item.version];
+  const entries=highlights||(summary?changes.filter((entry,i)=>i===changes.findIndex(other=>other.type===entry.type)).slice(0,3):changes);
   for(const {type,text} of entries){
     const row=add(ul,'li');
     const tag=add(row,'span',type,'change-type');
@@ -145,6 +156,7 @@ export function renderReleaseHistory(panel,{state,currentVersion}){
       tabs[target].scrollIntoView({block:'nearest'});
     };
   }
+  let currentIndex;
   function select(index){
     const item=items[index];
     if(!item)return;
@@ -163,7 +175,12 @@ export function renderReleaseHistory(panel,{state,currentVersion}){
     if(status)add(head,'span',status,'release-status');
     dateLabel(head,item);
     renderChanges(body,item);
-    body.scrollTop=0;
+    if(currentIndex!==undefined&&index!==currentIndex){
+      const scroller=panel.closest('#main-scroll');
+      if(scroller)scroller.scrollTop=0;
+      revealPanelContent(body);
+    }
+    currentIndex=index;
   }
   select(0);
 }

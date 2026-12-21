@@ -1,12 +1,12 @@
 import {highlightSearch} from './search-highlight.mjs';
 import {pageState,returningToPage} from './session-navigation.mjs';
 import {overflowTitle} from './text-overflow-title.mjs';
-import {journeyStatus} from './job-journey.mjs';
+import {journeyStatus,journeyProgressRecords} from './job-journey.mjs';
 import {dayKey} from './calendar-client.mjs';
-import {emptyState} from './ui-surfaces.mjs';
+import {makeElement as make,emptyState} from './ui-surfaces.mjs';
+import {holdPanel,revealPanelContent} from './panel-motion.mjs';
 import {revealJobPanel} from './job-panel-read.mjs';
 import {navigationIcons} from './shell-view.mjs';
-const make=(parent,tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;parent?.append(e);return e;};
 const button=(parent,text,run,cls='secondary')=>{const b=make(parent,'button',text,cls);b.type='button';b.onclick=run;return b;};
 export function careerViewIcon(path){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),shape=document.createElementNS(svg.namespaceURI,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','16');svg.setAttribute('height','16');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('aria-hidden','true');svg.classList.add('mj-icon');shape.setAttribute('d',navigationIcons[path]??navigationIcons['/my-jobs']);svg.append(shape);return svg;}
 export function careerPanelSymbol(path){const badge=make(null,'span',undefined,'career-panel-symbol');badge.append(careerViewIcon(path));return badge;}
@@ -20,6 +20,14 @@ export function projectJobActions(data){
   for(const job of data.jobs)if(!seen.has(job.key)&&job.application?.status!=='closed')pending.push({job,item:{id:'unplanned:'+job.key,title:recorded.has(job.key)?'暂无待处理行动':job.application?.next_action||'尚未设置下一步',dueAt:null,unplanned:true}});
   dated.sort((a,b)=>dayKey(a.item.dueAt).localeCompare(dayKey(b.item.dueAt))||(a.item.dueAt.includes('T')?Date.parse(a.item.dueAt):-Infinity)-(b.item.dueAt.includes('T')?Date.parse(b.item.dueAt):-Infinity));
   return {dated,pending};
+}
+export function jobProgress(data,job){
+ if(job.application?.status==='closed'){
+  const last=journeyProgressRecords(job.application).at(-1);
+  return {ended:true,title:last?.title||journeyStatus(job.application).label,dueAt:last?.occurred_at};
+ }
+ const projection=projectJobActions({...data,jobs:[job]});
+ return projection.dated[0]?.item??(projection.pending.find(r=>r.item.id==='next:'+job.application?.id)??projection.pending[0])?.item;
 }
 export function primaryJobAction(data,job){
   const projection=projectJobActions({...data,jobs:[job]});
@@ -78,28 +86,59 @@ export function mountTimeRoute(root,options){
  const matches=job=>(!state.status||(job.application?.status??'following')===state.status)&&matchesQuery(job);
  const remember=()=>{try{sessionStorage.setItem('career-time-route-view',JSON.stringify(state));}catch{}};
  async function change(run){const own=++changeTicket;if(!await beforeChange()||own!==changeTicket)return false;run();return true;}
- function paintSelection(){for(const card of lists.querySelectorAll('[data-job-key]')){const active=card.dataset.jobKey===selectedKey;card.classList.toggle('selected',active);card.setAttribute('aria-pressed',String(active));}}
- function select(job,scroll=false,tab=selectedTab){if(job)autoSelectFirst=true;selectedKey=job?.key??null;selectedTab=tab;onSelect(job??null);paintSelection();drawSelected();if(scroll&&job){root.classList.add('managed-show-detail');if(innerWidth<=760)detail.querySelector('.managed-back')?.focus({preventScroll:true});}}
+ function paintSelection(key=selectedKey){for(const card of lists.querySelectorAll('[data-job-key]')){const active=card.dataset.jobKey===key;card.classList.toggle('selected',active);card.setAttribute('aria-pressed',String(active));}}
+ function select(job,scroll=false,tab=selectedTab){const changed=!!job&&selectedKey!==job.key;if(job)autoSelectFirst=true;selectedKey=job?.key??null;selectedTab=tab;onSelect(job??null);paintSelection();drawSelected(changed);if(scroll&&job){root.classList.add('managed-show-detail');if(innerWidth<=760)detail.querySelector('.managed-back')?.focus({preventScroll:true});}}
+ let cancelHold;
  function drawSelected(enter=false){
+  cancelHold?.();cancelHold=null;
+  // An old job must never appear beneath a different job's heading.
+  const previousBody=enter&&detail.getClientRects().length&&detail.querySelector('.density-detail-content:not([hidden])');
+  const otherJob=previousBody&&previousBody.dataset.owner!==selectedKey;
+  const prior=previousBody&&(otherJob?previousBody:previousBody.querySelector('.mj-panel:not([hidden])'));
   const job=data?.jobs.find(j=>j.key===selectedKey&&matches(j));detail.hidden=!job;detail.replaceChildren();rememberSelection();if(!job){root.classList.remove('managed-show-detail');return;}detail.dataset.jobKey=job.key;
-  const body=make(detail,'div',undefined,'density-detail-content'),back=button(body,'‹ 返回岗位列表',()=>void change(()=>{root.classList.remove('managed-show-detail');lists.querySelector('[data-job-key="'+CSS.escape(selectedKey)+'"]')?.focus({preventScroll:true});}),'secondary managed-back');
-  const heading=make(body,'header',undefined,'mj-heading'),mark=make(heading,'span',(job.company||job.title||'岗').slice(0,1),'time-company-mark'),identity=make(heading,'div',undefined,'mj-identity');make(identity,'h2',job.title||'未命名岗位');make(identity,'p',[job.company,job.location].filter(Boolean).join(' · '),'density-company');
+  const body=make(detail,'div',undefined,'density-detail-content'),back=button(body,'‹ 返回岗位列表',()=>void change(()=>{root.classList.remove('managed-show-detail');revealPanelContent(master);lists.querySelector('[data-job-key="'+CSS.escape(selectedKey)+'"]')?.focus({preventScroll:true});}),'secondary managed-back');
+  const heading=make(body,'header',undefined,'mj-heading'),mark=make(heading,'span',(job.company||job.title||'岗').slice(0,1),'time-company-mark'),identity=make(heading,'div',undefined,'mj-identity');
+  body.dataset.owner=job.key;
+  back.title='返回岗位列表';back.setAttribute('aria-label',back.title);back.textContent='‹';heading.prepend(back);
+  make(identity,'h2',job.title||'未命名岗位');make(identity,'p',[job.company,job.location].filter(Boolean).join(' · '),'density-company');
   const actions=make(heading,'div',undefined,'mj-heading-actions');button(actions,'岗位信息',()=>void change(()=>onManage(job,'岗位信息')),'secondary mj-text-button').dataset.managementTab='岗位信息';
   if(onRemove)button(actions,'移出我的岗位',()=>void change(()=>onRemove(job)),'secondary mj-text-button');
   const switchTab=key=>void change(()=>{
     if(selectedTab===key)return;
-    selectedTab=key;drawSelected(true);detail.querySelector('.mj-tabs [aria-pressed=true]')?.focus({preventScroll:true});
+    selectedTab=key;drawSelected(true);detail.querySelector('.mj-tabs [data-management-tab="'+CSS.escape(key)+'"]')?.focus({preventScroll:true});
   });
-  jobContentTabs(body,selectedTab,switchTab);
+  const tabs=jobContentTabs(body,selectedTab,switchTab);
   const panel=make(body,'section',undefined,'mj-panel');panel.dataset.managementTab=selectedTab;
   if(enter)panel.setAttribute('data-job-tab-enter','');
   renderPanel(panel,job,selectedTab,{schedule:()=>void change(()=>onSchedule?.(job)),selectTab:switchTab});
-  revealJobPanel(panel);
+  if(!prior||!panel.hasAttribute('aria-busy')){revealJobPanel(panel);return;}
+  const trigger=otherJob?lists.querySelector('[data-job-key="'+CSS.escape(selectedKey)+'"]'):tabs.querySelector('[aria-pressed=true]');
+  const indicate=key=>{
+    if(otherJob)paintSelection(key);
+    else for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.managementTab===key));
+  };
+  const next=otherJob?body:panel;
+  indicate(otherJob?prior.dataset.owner:prior.dataset.managementTab);
+  next.hidden=true;
+  next.before(prior);
+  function commit(){
+    prior.remove();next.hidden=false;
+    indicate(otherJob?selectedKey:selectedTab);
+    revealJobPanel(panel);
+  }
+  const release=holdPanel(prior,trigger,commit);
+  const observer=new MutationObserver(()=>{
+    if(panel.hasAttribute('aria-busy'))return;
+    cancelHold();cancelHold=null;
+    if(next.hidden)commit();
+  });
+  observer.observe(panel,{attributes:true,attributeFilter:['aria-busy']});
+  cancelHold=()=>{observer.disconnect();release();};
  }
  function card(job){
   const row=make(lists,'article',undefined,'career-job time-all-row');row.dataset.jobKey=job.key;row.tabIndex=-1;row.role='button';row.setAttribute('aria-label','打开'+(job.title||'未命名岗位'));make(row,'span',(job.company||job.title||'岗').slice(0,1),'time-company-mark');const copy=make(row,'div',undefined,'time-job-copy');const title=highlightSearch(make(copy,'h3'),job.title||'未命名岗位',job.title?state.search:'');overflowTitle(row,title);highlightSearch(make(copy,'p',undefined,'time-job-meta'),[job.company,job.location].filter(Boolean).join(' · '),state.search);
   const badge=make(copy,'span',undefined,'time-status');paintBadge(badge,job);
-  const action=primaryJobAction(data,job)?.item,next=make(copy,'div',undefined,'mj-card-next');make(next,'p',action&&!action.unplanned?action.title:'尚未设置下一步');if(action?.dueAt)make(next,'small',actionTime(action.dueAt));
+  const action=jobProgress(data,job),next=make(copy,'div',undefined,'mj-card-next');make(next,'p',action?.ended?'最后进展 · '+action.title:action&&!action.unplanned?action.title:job.application?.next_action||'尚未设置下一步');if(action?.dueAt)make(next,'small',actionTime(action.dueAt));
   row.onclick=e=>{if(e.target.closest('a,button,input,select,textarea'))return;void change(()=>select(job,true));};row.onkeydown=e=>{if(e.target===row&&['Enter',' '].includes(e.key)){e.preventDefault();void change(()=>select(job,true));}};
  }
  function draw(){if(!data)return;remember();const jobs=data.jobs.filter(matches),scroll=lists.scrollTop,restoreListFocus=lists.contains(document.activeElement),tabKey=tabRow?.dataset.jobKey;total.textContent=data.jobs.length+' 个岗位';stages.replaceChildren();lists.replaceChildren();
@@ -113,7 +152,7 @@ export function mountTimeRoute(root,options){
   }
    if(autoSelectFirst&&!jobs.some(j=>j.key===selectedKey)){selectedKey=jobs[0]?.key??null;selectedTab='概览';onSelect(jobs[0]??null);}if(!data.jobs.length)emptyState(lists,{title:'还没有开始跟进的岗位',icon:'job',primary:{label:'添加已有岗位',href:'/opportunities#new-from-my-jobs'},secondary:{label:'去岗位池找',href:'/opportunities'}});else if(!jobs.length){
     const elsewhere=state.status&&state.search.trim()?data.jobs.filter(matchesQuery).length:0;
-    const acrossStages=elsewhere?{label:'在全部阶段查看 '+elsewhere+' 个岗位',onClick:()=>void change(()=>{
+    const acrossStages=elsewhere?{label:'跨阶段查看（'+elsewhere+'）',onClick:()=>void change(()=>{
       state.status='';root.classList.remove('managed-show-detail');draw();
       stages.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
     })}:undefined;
