@@ -15,7 +15,7 @@
   <a href="https://github.com/jerry-makes/job-search-workbench/releases/download/v1.0.1/workbench-1.0.1-win-x64.exe"><img src="./assets/readme/download.svg" width="272" alt="下载 RoleSlate v1.0.1 的 Windows x64 安装程序"></a>
 </p>
 
-[![在岗位池按关键词筛选职位，查看公司、地点、学历与经验要求及跟进入口](./assets/readme/pool.png)](./assets/readme/pool.png)
+[![岗位池中的统计看板、岗位筛选及卡片列表，可收藏岗位或加入跟进](./assets/readme/pool.png)](./assets/readme/pool.png)
 
 <p align="center">
   <a href="#下载与安装">下载与安装</a> · <a href="#主要功能">主要功能</a> · <a href="#使用流程">使用流程</a> · <a href="#首次配置">首次配置</a> · <a href="#数据与升级">数据与升级</a> · <a href="#源码运行">源码运行</a>
@@ -81,7 +81,7 @@
 
 也可从「备材料 → 简历制作」新建通用简历，或在「简历管理」选择已有版本。导出前打开「导出预览」，核对联系方式、分页和内容完整性，再保存为 PDF。
 
-[![简历制作左侧为经历编辑区，右侧为 A4 实时预览，右上角可打开导出预览](./assets/readme/resume.png)](./assets/readme/resume.png)
+[![简历制作中的样式与基本信息编辑区，右侧显示 A4 实时预览](./assets/readme/resume.png)](./assets/readme/resume.png)
 
 *在左侧编辑经历，在右侧核对 A4 排版。*
 
@@ -91,7 +91,7 @@
 
 「岗位进度」包含关注、准备投递、已投递、笔试、面试和 Offer 六个阶段。选择阶段名称只会切换查看内容。收到笔试、面试或录用通知后，再按实际进展更新阶段。
 
-[![我的岗位中的岗位进度，当前为准备投递阶段，可选择记录已投递或退回关注](./assets/readme/progress.png)](./assets/readme/progress.png)
+[![我的岗位中的岗位进度，当前阶段为已投递，可记录投递渠道并选择是否进入笔试](./assets/readme/progress.png)](./assets/readme/progress.png)
 
 *完成实际投递后，点击「记录已投递」。*
 
@@ -115,7 +115,7 @@
 
 保存配置不会执行联网测试。手动测试和实际调用可能产生费用。使用外部模型时，工作台会将任务所需的岗位要求、选用的经历或简历内容发送至所选服务。提交前请核对材料和授权范围。
 
-[![AI 服务配置中的添加服务连接窗口，包含服务商、可选模型和高级设置](./assets/readme/connections.png)](./assets/readme/connections.png)
+[![AI 服务配置中的服务连接、当前模型、推理强度与搜索模型](./assets/readme/connections.png)](./assets/readme/connections.png)
 
 *在「服务连接」中添加模型服务商。*
 

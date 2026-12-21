@@ -1,9 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="284" height="48" viewBox="0 0 284 48" role="img" aria-labelledby="title desc">
-  <title id="title">下载 Windows x64 版</title>
+  <title id="title">下载 Windows x64 · v1.0.1</title>
   <desc id="desc">RoleSlate 求职工作台 v1.0.1 安装程序</desc>
   <rect x=".75" y=".75" width="282.5" height="46.5" rx="11" fill="#55439a" stroke="#b6a6ff" stroke-width="1.5"/>
   <path d="M27 13V27M21 21L27 27 33 21M17 27V32Q17 34 19 34H35Q37 34 37 32V27" stroke="#faf9ff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="51" y="30.8" fill="#faf9ff" font-size="17" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif">下载 Windows x64 版</text>
-  <path d="M213 14V34" stroke="#b6a6ff" stroke-width="1"/>
-  <text x="245" y="30.1" text-anchor="middle" fill="#faf9ff" font-weight="500" font-size="15" font-family="'Segoe UI',sans-serif">v1.0.1</text>
+  <text x="159" y="30" text-anchor="middle" fill="#faf9ff" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif">下载 Windows x64 · v1.0.1</text>
 </svg>

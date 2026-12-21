@@ -65,7 +65,8 @@ prototypes/model-feasibility/results/
 prototypes/decision-workspace/qa/*.png
 prototypes/phase-2a/screenshots/
 
-# Private desktop and distribution state
+# RoleSlate desktop profiles, local databases and distribution settings
+# Keep update settings and the external source catalog out of source control.
 .qa-data/
 .local/
 *.sqlite*
