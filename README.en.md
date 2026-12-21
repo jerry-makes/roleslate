@@ -8,23 +8,23 @@
 
 [Windows releases](https://github.com/jerry-makes/roleslate/releases/latest) · [Release notes](CHANGELOG.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-[![Job pool with filters, summary counts and actions to save or track a role](assets/readme/pool.png)](assets/readme/pool.png)
+[![Job pool with filters, summary counts and actions to save or track a role](assets/readme/pool-view.svg)](assets/readme/pool-view.svg)
 
 ## Start with one job
 
 Save a role in the job pool, build a tailored résumé from your experience and export it as a PDF. The desktop UI is in Chinese.
 
-[![Résumé editor with template options, contact fields and a live A4 preview](assets/readme/resume.png)](assets/readme/resume.png)
+[![Résumé editor with template options, contact fields and a live A4 preview](assets/readme/resume-view.svg)](assets/readme/resume-view.svg)
 
 Add the role to your tracked jobs to record applications, interviews and follow-ups.
 
-[![Application progress with the submission date, channel and option to advance to a written assessment](assets/readme/progress.png)](assets/readme/progress.png)
+[![Application progress with the submission date, channel and option to advance to a written assessment](assets/readme/progress-view.svg)](assets/readme/progress-view.svg)
 
 ## Configure AI services
 
 AI connections are optional and can incur provider fees. Review the information required by each task before using an external service.
 
-[![AI service connections, current model, reasoning effort and search model](assets/readme/connections.png)](assets/readme/connections.png)
+[![AI service connections, current model, reasoning effort and search model](assets/readme/connections-view.svg)](assets/readme/connections-view.svg)
 
 ## Install or upgrade
 
