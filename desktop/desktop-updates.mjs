@@ -81,7 +81,7 @@ async function fileMatches(filePath, release) {
 
 // GitHub redirects anonymous release assets through a versioned URL to its CDN.
 // Other feeds keep their original, non-redirecting fetch policy.
-const githubFeed = 'https://github.com/jerry-makes/job-search-workbench/releases/latest/download/';
+const githubFeed = 'https://github.com/jerry-makes/roleslate/releases/latest/download/';
 async function githubAsset(fetchImpl, asset, options) {
   let url = new URL(asset, githubFeed);
   for (let hop = 0; hop <= 3; hop++) {
@@ -97,7 +97,7 @@ async function githubAsset(fetchImpl, asset, options) {
     const next = new URL(location, url);
     if (next.protocol !== 'https:' || next.username || next.password || next.port || next.hash)
       throw Error('feed_unavailable');
-    const versionPath = '/jerry-makes/job-search-workbench/releases/download/';
+    const versionPath = '/jerry-makes/roleslate/releases/download/';
     const [tag, name, ...extra] = next.pathname.slice(versionPath.length).split('/');
     const versioned = next.hostname === 'github.com' && next.pathname.startsWith(versionPath)
       && /^v[0-9]+[.][0-9]+[.][0-9]+$/.test(tag) && name === asset && !extra.length && !next.search;

@@ -6,7 +6,7 @@
 
 <p align="center"><strong>Keep each job opening, résumé, interview and next action together.</strong></p>
 
-[Windows releases](https://github.com/jerry-makes/job-search-workbench/releases/latest) · [Release notes](CHANGELOG.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Windows releases](https://github.com/jerry-makes/roleslate/releases/latest) · [Release notes](CHANGELOG.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 [![Job pool with filters, summary counts and actions to save or track a role](assets/readme/pool.png)](assets/readme/pool.png)
 
@@ -28,7 +28,7 @@ AI connections are optional and can incur provider fees. Review the information 
 
 ## Install or upgrade
 
-Download the [Windows x64 installer](https://github.com/jerry-makes/job-search-workbench/releases/download/v1.0.1/workbench-1.0.1-win-x64.exe) and [SHA256SUMS.txt](https://github.com/jerry-makes/job-search-workbench/releases/download/v1.0.1/SHA256SUMS.txt). Compare the file's SHA-256 digest with the matching entry. Close the app before upgrading.
+Download the [Windows x64 installer](https://github.com/jerry-makes/roleslate/releases/download/v1.0.0/workbench-1.0.0-win-x64.exe) and [SHA256SUMS.txt](https://github.com/jerry-makes/roleslate/releases/download/v1.0.0/SHA256SUMS.txt). Compare the file's SHA-256 digest with the matching entry. Close the app before upgrading.
 
 RoleSlate checks GitHub Releases for stable updates. It verifies the manifest signature, file size and digest before offering installation. No account credentials or external search catalog are bundled.
 

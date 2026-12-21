@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jerry-makes/job-search-workbench/releases/download/v1.0.1/workbench-1.0.1-win-x64.exe"><img src="./assets/readme/download.svg" width="272" alt="下载 RoleSlate v1.0.1 的 Windows x64 安装程序"></a>
+  <a href="https://github.com/jerry-makes/roleslate/releases/download/v1.0.0/workbench-1.0.0-win-x64.exe"><img src="./assets/readme/download.svg" width="272" alt="下载 RoleSlate v1.0.0 的 Windows x64 安装程序"></a>
 </p>
 
 [![岗位池中的统计看板、岗位筛选及卡片列表，可收藏岗位或加入跟进](./assets/readme/pool.png)](./assets/readme/pool.png)
@@ -25,11 +25,11 @@
 
 桌面版适用于 **Windows x64**，无需另行安装 Node.js 或数据库。
 
-1. 从 [v1.0.1 发布页](https://github.com/jerry-makes/job-search-workbench/releases/tag/v1.0.1) 下载 [Windows 安装程序](https://github.com/jerry-makes/job-search-workbench/releases/download/v1.0.1/workbench-1.0.1-win-x64.exe) 和 [SHA256SUMS.txt](https://github.com/jerry-makes/job-search-workbench/releases/download/v1.0.1/SHA256SUMS.txt)。
+1. 从 [v1.0.0 发布页](https://github.com/jerry-makes/roleslate/releases/tag/v1.0.0) 下载 [Windows 安装程序](https://github.com/jerry-makes/roleslate/releases/download/v1.0.0/workbench-1.0.0-win-x64.exe) 和 [SHA256SUMS.txt](https://github.com/jerry-makes/roleslate/releases/download/v1.0.0/SHA256SUMS.txt)。
 2. 在下载目录打开 PowerShell，执行以下命令。将输出的 `Hash` 与校验文件中**同名安装包**的 SHA-256 逐位比对。两者一致后运行安装程序。若不一致，请停止安装并重新下载。
 
    ```powershell
-   Get-FileHash .\workbench-1.0.1-win-x64.exe -Algorithm SHA256
+   Get-FileHash .\workbench-1.0.0-win-x64.exe -Algorithm SHA256
    ```
 
 3. 启动「RoleSlate 求职工作台」，按欢迎页指引查看新手路线图。关闭后可通过窗口右上角的问号重新打开教程。
@@ -154,11 +154,11 @@
 
 ### 更新渠道
 
-1.0.1 从 GitHub Releases 获取最新稳定版的更新清单，并校验清单签名、安装包大小及 SHA-256。如需手动更新，可从[发布页](https://github.com/jerry-makes/job-search-workbench/releases/latest)下载并校验安装包。
+RoleSlate 从 GitHub Releases 获取最新稳定版的更新清单，并校验清单签名、安装包大小及 SHA-256。如需手动更新，可从[发布页](https://github.com/jerry-makes/roleslate/releases/latest)下载并校验安装包。
 
 ## 源码运行
 
-开发环境需要 Windows x64、Node.js 22.13 或更高版本以及 npm。下载 [job-search-workbench-1.0.1-source.zip](https://github.com/jerry-makes/job-search-workbench/releases/download/v1.0.1/job-search-workbench-1.0.1-source.zip)，完整解压后在项目根目录运行以下命令。首次安装依赖需要联网，建议使用独立开发档案。
+开发环境需要 Windows x64、Node.js 22.13 或更高版本以及 npm。下载 [roleslate-1.0.0-source.zip](https://github.com/jerry-makes/roleslate/releases/download/v1.0.0/roleslate-1.0.0-source.zip)，完整解压后在项目根目录运行以下命令。首次安装依赖需要联网，建议使用独立开发档案。
 
 ```powershell
 npm ci
@@ -177,4 +177,4 @@ npm run dev:desktop
 
 </details>
 
-[更新日志](https://github.com/jerry-makes/job-search-workbench/blob/main/CHANGELOG.md) · [发布说明](https://github.com/jerry-makes/job-search-workbench/blob/main/docs/RELEASING.md) · [第三方声明](https://github.com/jerry-makes/job-search-workbench/blob/main/THIRD_PARTY_NOTICES.md) · [词典许可](https://github.com/jerry-makes/job-search-workbench/blob/main/app/job-title-readings.LICENSE.txt)
+[更新日志](https://github.com/jerry-makes/roleslate/blob/main/CHANGELOG.md) · [发布说明](https://github.com/jerry-makes/roleslate/blob/main/docs/RELEASING.md) · [第三方声明](https://github.com/jerry-makes/roleslate/blob/main/THIRD_PARTY_NOTICES.md) · [词典许可](https://github.com/jerry-makes/roleslate/blob/main/app/job-title-readings.LICENSE.txt)
