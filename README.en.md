@@ -1,6 +1,8 @@
 <p align="right"><a href="README.md">简体中文</a> · English</p>
 
-![Zhi Leng · Career Workbench for Windows x64](assets/readme/hero.svg)
+![RoleSlate · Career Workbench for Windows x64](assets/readme/hero.svg)
+
+<h1 align="center">RoleSlate · Career Workbench</h1>
 
 <p align="center"><strong>Keep each job opening, résumé, interview and next action together.</strong></p>
 
@@ -8,7 +10,7 @@
 
 ## Start with one job
 
-Save a role in the job pool, build a tailored résumé from your experience and export it as a PDF. Add the role to your tracked jobs to record applications, interviews and follow-ups. The desktop UI is in Chinese. The screenshot shows fictional jobs and companies.
+Save a role in the job pool, build a tailored résumé from your experience and export it as a PDF. Add the role to your tracked jobs to record applications, interviews and follow-ups. The desktop UI is in Chinese. The screenshot uses fictional jobs and companies. It shows version 1.0.0, which still uses the original name 求职工作台.
 
 ![Two tracked jobs and the application timeline](assets/readme/progress.png)
 

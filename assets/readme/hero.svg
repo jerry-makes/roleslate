@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="324" viewBox="0 0 1200 324" role="img" aria-labelledby="name desc">
-  <title id="name">职棱 · 求职工作台</title>
+  <title id="name">RoleSlate 求职工作台</title>
   <desc id="desc">Windows x64 · 1.0.0 · 内测</desc>
   <defs>
     <linearGradient id="bg" x2="1" y2=".45">
@@ -27,10 +27,10 @@
     <path d="M111 67 0 18V119Z" fill="#7768db"/>
   </g>
   <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, sans-serif" fill="white">
-    <text x="70" y="75" fill="#beb8fe" font-size="19" letter-spacing="4">ZHI LENG   /   CAREER WORKBENCH</text>
-    <text x="66" y="167" font-weight="700" font-size="74">职棱</text>
-    <text x="260" y="163" font-weight="500" fill="#ece8ff" font-size="50" letter-spacing="4">求职工作台</text>
-    <path d="M238 115V164" stroke="#8e83c7" stroke-width="2"/>
+    <text x="70" y="75" fill="#beb8fe" font-size="19" letter-spacing="4">ROLESLATE   /   CAREER WORKBENCH</text>
+    <text x="66" y="167" font-weight="700" font-size="62">RoleSlate</text>
+    <text x="404" y="163" font-weight="500" fill="#ece8ff" font-size="50" letter-spacing="4">求职工作台</text>
+    <path d="M378 115V164" stroke="#8e83c7" stroke-width="2"/>
     <text x="70" y="249" fill="#e5e2ff" font-size="23" letter-spacing="2">Windows x64　 /　 v1.0.0　 /　 内测版</text>
   </g>
 </svg>

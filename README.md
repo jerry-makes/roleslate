@@ -1,6 +1,8 @@
 <p align="right">简体中文 · <a href="README.en.md">English</a></p>
 
-![职棱 · 求职工作台，Windows x64 内测版 1.0.0](assets/readme/hero.svg)
+![RoleSlate 求职工作台，Windows x64 内测版 1.0.0](assets/readme/hero.svg)
+
+<h1 align="center">RoleSlate 求职工作台</h1>
 
 <p align="center"><strong>从收藏一份岗位到收到面试邀请，把简历、邮件和下一步放在同一个地方。</strong></p>
 
@@ -28,7 +30,7 @@
 
 </details>
 
-截图取自 Windows 桌面版，岗位与公司均为虚构。第一次打开时可以跟着新手路线图练习，之后也可以从右上角的问号重新进入。
+截图取自 Windows 桌面版 1.0.0，仍显示更名前的「求职工作台」。岗位与公司均为虚构。第一次打开时可以跟着新手路线图练习，之后也可以从右上角的问号重新进入。
 
 ## 安装与更新
 
