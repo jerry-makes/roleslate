@@ -2,7 +2,8 @@ import {readFile,writeFile,mkdir,rename,stat,unlink} from 'node:fs/promises';
 import {join} from 'node:path';import {randomUUID} from 'node:crypto';
 const defaults={fontSize:'compact',reduceMotion:false,colorMode:'light',accent:'purple'};
 export function validatePresentation(value){
- if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!Object.hasOwn(defaults,key)&&!['defaultAccent','sidebarMode','treeFolded'].includes(key)))throw Error('invalid_presentation_preferences');
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!Object.hasOwn(defaults,key)&&!['defaultAccent','sidebarMode','treeFolded','pointerMode'].includes(key)))throw Error('invalid_presentation_preferences');
+ if('pointerMode' in value&&!['theme','system'].includes(value.pointerMode))throw Error('invalid_presentation_preferences');
  if(('sidebarMode' in value&&!['areas','tree'].includes(value.sidebarMode))||('treeFolded' in value&&typeof value.treeFolded!=='boolean'))throw Error('invalid_presentation_preferences');
  const result={...defaults,...value};if(!['compact','standard','large'].includes(result.fontSize)||typeof result.reduceMotion!=='boolean'||!['light','dark','system'].includes(result.colorMode)||(!['purple','blue','teal'].includes(result.accent)&&!(typeof result.accent==='string'&&/^#[0-9a-f]{6}$/i.test(result.accent)))||('defaultAccent' in result&&typeof result.defaultAccent!=='boolean'))throw Error('invalid_presentation_preferences');return {...result,fontSize:defaults.fontSize};
 }

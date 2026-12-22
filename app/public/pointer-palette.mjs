@@ -1,6 +1,7 @@
 // SVG cursors are separate images, so they cannot inherit CSS theme variables.
 // Use only the validated seed, never an arbitrary style or URL from a renderer.
-export function pointerSeed(accent, custom) {
+export function pointerSeed(accent, custom, mode) {
+  if (mode === 'system') return 'system';
   if (accent === 'custom' && typeof custom === 'string' && /^#[\da-f]{6}$/i.test(custom)) return custom.toLowerCase();
   if (accent === 'teal') return '#14665d';
   if (accent === 'blue') return '#2456a8';
@@ -8,6 +9,12 @@ export function pointerSeed(accent, custom) {
 }
 
 export function arrowPalette(seed) {
+  // Keep the same hit targets and interaction states with native artwork.
+  if (seed === 'system') return {
+    '--wb-arrow': 'auto', '--wb-point': 'pointer', '--wb-press': 'pointer',
+    '--wb-text': 'text', '--wb-sort': 'grab', '--wb-sorting': 'grabbing',
+    '--wb-width': 'col-resize', '--wb-height': 'row-resize'
+  };
   // A contrasting keyline keeps the chosen hue recognizable even on a matching surface.
   const [r,g,b] = seed.slice(1).match(/../g).map(hex => {
     const v = parseInt(hex, 16) / 255;

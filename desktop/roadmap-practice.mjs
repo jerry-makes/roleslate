@@ -9,7 +9,7 @@ import {prepareDirectories} from './settings.mjs';
 import {desktopCsp,requestAllowed} from './security.mjs';
 
 // A separate local origin and store keep every tutorial operation away from the workspace.
-export async function openRoadmapPractice({parent,token,betaConfig,sidebarMode}){
+export async function openRoadmapPractice({parent,token,betaConfig,sidebarMode,pointerMode}){
   const root=await mkdtemp(join(parent,'roadmap-practice-'));
   let server,origin,betaSession;
   const close=async()=>{
@@ -32,7 +32,7 @@ export async function openRoadmapPractice({parent,token,betaConfig,sidebarMode})
     const examples=await preparePracticeSnapshot(directories.data,{store,key,mailVault,modelVault});
     server=createAppServer({
       profileStore:store,desktopProfileKey:key,betaConfig,configurationEnv:{},
-      roadmapTutorial:true,roadmapPractice:{...examples,sidebarMode},
+      roadmapTutorial:true,roadmapPractice:{...examples,sidebarMode,pointerMode},
       workbenchOptions:{vault:mailVault,imapReader:roadmapMailReader},
       opportunityDiscoveryOptions:{sources:roadmapSources,fetcher:roadmapOffline,directoryOptions:{enabled:false}},
       discoverySourceOptions:{fetcher:roadmapOffline},publicSourceOptions:{fetcher:roadmapOffline},

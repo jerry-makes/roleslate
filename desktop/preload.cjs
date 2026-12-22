@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 // A one-way signal only. No callback, profile data or IPC handle crosses the bridge.
 ipcRenderer.on('desktop:navigation-stayed',()=>window.dispatchEvent(new Event('career-navigation-stayed')));
-let presentationInitial={};try{const argument=process.argv.find(value=>value.startsWith('--career-presentation='));if(argument){const value=JSON.parse(decodeURIComponent(argument.slice('--career-presentation='.length)));presentationInitial={fontSize:'compact',reduceMotion:value.reduceMotion===true,colorMode:['light','dark','system'].includes(value.colorMode)?value.colorMode:'light',accent:['purple','blue','teal'].includes(value.accent)||/^#[0-9a-f]{6}$/i.test(value.accent)?value.accent:'purple',...(['areas','tree'].includes(value.sidebarMode)?{sidebarMode:value.sidebarMode}:{}),...(typeof value.treeFolded==='boolean'?{treeFolded:value.treeFolded}:{}),...(typeof value.defaultAccent==='boolean'?{defaultAccent:value.defaultAccent}:{})};}}catch{}
+let presentationInitial={};try{const argument=process.argv.find(value=>value.startsWith('--career-presentation='));if(argument){const value=JSON.parse(decodeURIComponent(argument.slice('--career-presentation='.length)));presentationInitial={fontSize:'compact',reduceMotion:value.reduceMotion===true,colorMode:['light','dark','system'].includes(value.colorMode)?value.colorMode:'light',accent:['purple','blue','teal'].includes(value.accent)||/^#[0-9a-f]{6}$/i.test(value.accent)?value.accent:'purple',...(['theme','system'].includes(value.pointerMode)?{pointerMode:value.pointerMode}:{}),...(['areas','tree'].includes(value.sidebarMode)?{sidebarMode:value.sidebarMode}:{}),...(typeof value.treeFolded==='boolean'?{treeFolded:value.treeFolded}:{}),...(typeof value.defaultAccent==='boolean'?{defaultAccent:value.defaultAccent}:{})};}}catch{}
 contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
   notificationDisposition:input=>ipcRenderer.invoke('desktop:notification-disposition',input),
   system:Object.freeze({preferences:()=>ipcRenderer.invoke('desktop:system-preferences'),save:input=>ipcRenderer.invoke('desktop:system-save',input),about:()=>ipcRenderer.invoke('desktop:system-info')}),
@@ -86,7 +86,7 @@ if(process.argv.includes('--career-pinned-sidebar')){
     if(!sidebar||!available){ipcRenderer.send('rail:state',null);return;}
     const items=[...sidebar.querySelectorAll('.brand,.side-tools button,.area-button,.side-leaf')];
     const narrow=matchMedia('(max-width:760px)');
-    const themeKeys=['data-color-mode','data-theme','data-accent','data-picked-purple','data-reduce-motion'];
+    const themeKeys=['data-color-mode','data-theme','data-accent','data-picked-purple','data-reduce-motion','data-pointer-mode'];
     const menu=sidebar.querySelector('.area-nav');
     const needsReservation=location.pathname==='/settings'&&!CSS.supports('left','anchor(--workspace-rail right)');
     let scrollTop=0,frame;

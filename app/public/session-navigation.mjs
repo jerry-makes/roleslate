@@ -11,7 +11,7 @@ if(typeof window!=='undefined'){
   const root=document.documentElement;
   let previousSeed;
   function syncPointers(){
-    const seed=pointerSeed(root.dataset.accent,root.style.getPropertyValue('--user-accent'));
+    const seed=pointerSeed(root.dataset.accent,root.style.getPropertyValue('--user-accent'),root.dataset.pointerMode);
     if(seed===previousSeed)return;
     previousSeed=seed;
     // During snapshot capture Chromium hit-tests the document root, above
@@ -19,7 +19,7 @@ if(typeof window!=='undefined'){
     for(const [name,value] of Object.entries(arrowPalette(seed)))root.style.setProperty(name,value);
   }
   syncPointers();
-  new MutationObserver(syncPointers).observe(root,{attributes:true,attributeFilter:['data-accent','style']});
+  new MutationObserver(syncPointers).observe(root,{attributes:true,attributeFilter:['data-accent','data-pointer-mode','style']});
  const restoreTopbar=()=>{restoreNotificationBadge();restoreAIStatusChip();};
  restoreTopbar();
  window.addEventListener('pagereveal',restoreTopbar);

@@ -4,7 +4,9 @@ const prefKey='career-presentation-v1',errorKey='career-safe-errors-v1';
 const read=(key,fallback)=>{const native=key===prefKey?globalThis.desktopAPI?.presentation?.initial:null,base=native?{...native}:fallback;try{const value=JSON.parse(localStorage.getItem(key));return key===prefKey?value&&typeof value==='object'&&!Array.isArray(value)?value:base:value??fallback;}catch{return base;}};
 const write=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true;}catch{return false;}};
 const errors=()=>safeErrors(read(errorKey,[]));
-export function applyPresentation(){const p=currentPresentation(),root=document.documentElement,mode=['light','dark','system'].includes(p.colorMode)?p.colorMode:'light',dark=mode==='dark'||mode==='system'&&matchMedia('(prefers-color-scheme: dark)').matches;root.dataset.fontSize=p.fontSize;root.dataset.colorMode=dark?'dark':'light';root.dataset.colorPreference=mode;root.dataset.theme=dark?'dark':'white';const accent=p.defaultAccent===true?'purple':p.accent;root.toggleAttribute('data-picked-purple',p.defaultAccent===false&&accent==='purple');const custom=typeof accent==='string'&&/^#[0-9a-f]{6}$/i.test(accent);root.dataset.accent=custom?'custom':['purple','blue','teal'].includes(accent)?accent:'purple';if(custom)root.style.setProperty('--user-accent',accent);else root.style.removeProperty('--user-accent');root.dataset.reduceMotion=String(p.reduceMotion===true);document.dispatchEvent(new Event('presentation-change'));}
+export function applyPresentation(){const p=currentPresentation(),root=document.documentElement,mode=['light','dark','system'].includes(p.colorMode)?p.colorMode:'light',dark=mode==='dark'||mode==='system'&&matchMedia('(prefers-color-scheme: dark)').matches;
+ if(root.dataset.roadmapPractice===undefined)root.dataset.pointerMode=p.pointerMode==='system'?'system':'theme';
+ root.dataset.fontSize=p.fontSize;root.dataset.colorMode=dark?'dark':'light';root.dataset.colorPreference=mode;root.dataset.theme=dark?'dark':'white';const accent=p.defaultAccent===true?'purple':p.accent;root.toggleAttribute('data-picked-purple',p.defaultAccent===false&&accent==='purple');const custom=typeof accent==='string'&&/^#[0-9a-f]{6}$/i.test(accent);root.dataset.accent=custom?'custom':['purple','blue','teal'].includes(accent)?accent:'purple';if(custom)root.style.setProperty('--user-accent',accent);else root.style.removeProperty('--user-accent');root.dataset.reduceMotion=String(p.reduceMotion===true);document.dispatchEvent(new Event('presentation-change'));}
 let safeLogInstalled=false;
 export function installSafeErrorLog(){
  if(safeLogInstalled){applyPresentation();return;}safeLogInstalled=true;
@@ -21,6 +23,7 @@ export function savePresentation(patch){
  const p={...currentPresentation(),...patch};
  const snapshot={fontSize:'compact',reduceMotion:p.reduceMotion===true,colorMode:['light','dark','system'].includes(p.colorMode)?p.colorMode:'light',
    accent:['purple','blue','teal'].includes(p.accent)||typeof p.accent==='string'&&/^#[0-9a-f]{6}$/i.test(p.accent)?p.accent:'purple',
+   ...(['theme','system'].includes(p.pointerMode)?{pointerMode:p.pointerMode}:{}),
    ...(['areas','tree'].includes(p.sidebarMode)?{sidebarMode:p.sidebarMode}:{}),
    ...(typeof p.treeFolded==='boolean'?{treeFolded:p.treeFolded}:{}),
    ...(typeof p.defaultAccent==='boolean'?{defaultAccent:p.defaultAccent}:{})};

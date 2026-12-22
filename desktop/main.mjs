@@ -218,6 +218,7 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
         return session.fromPartition('public-job-index',{cache:false}).fetch(url,{...options,credentials:'omit',redirect:'error'});
       }):null;
     server = createAppServer({ profileStore: store, roadmapTutorial,
+      pointerMode:()=>appearance.pointerMode,
       pointerAccent:()=>appearance.defaultAccent===true?'purple':appearance.accent,
       cacheSessionAssets:!isolatedSession.isPersistent()&&!pilotPreparationOnly&&!pilotExecutionOnly, discoverySourceOptions:{...discoverySourceOptions,...simulation?.discoverySourceOptions,beginCollection:system.beginCollection},opportunityDiscoveryOptions:{jobIndex,jobRadar,beginCollection:system.beginCollection,licensedPublicBoards,...simulation?.opportunityDiscoveryOptions},
       ...(simulation?{configurationEnv:{},acceptanceEdition:!!acceptance,publicSourceOptions:simulation.publicSourceOptions,sourceSearchOptions:simulation.sourceSearchOptions,fetchJobSource:simulation.fetchJobSource,checkRecruitment:simulation.checkRecruitment}:{}),
@@ -388,7 +389,7 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
       cancelPracticeStart=false;
       practiceOpening=(async()=>{
         try{
-          practice=await openRoadmapPractice({parent:app.getPath('temp'),token,betaConfig,sidebarMode:appearance.sidebarMode});
+          practice=await openRoadmapPractice({parent:app.getPath('temp'),token,betaConfig,sidebarMode:appearance.sidebarMode,pointerMode:appearance.pointerMode});
           if(cancelPracticeStart){const cancelled=practice;practice=null;await cancelled.close();return {ok:false}}
           if(stopping||window.isDestroyed())throw Error('practice_window_closed');
           practiceReturn=entry.href;

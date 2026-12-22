@@ -461,8 +461,8 @@ function preparationTasks(job, workspace) {
 // A fast second press can land in the new document before its blocking
 // modules run. Ship the three validated arrows before the first head script;
 // keep all other gestures and live theme updates in the normal stylesheet.
-function initialPointerStyle(accent) {
-  const seed=pointerSeed(typeof accent==='string' && accent.startsWith('#')?'custom':accent,accent);
+function initialPointerStyle(accent,mode) {
+  const seed=pointerSeed(typeof accent==='string' && accent.startsWith('#')?'custom':accent,accent,mode);
   const palette=arrowPalette(seed);
   const vars=['--wb-arrow','--wb-point','--wb-press'].map(k=>k+':'+palette[k]).join(';');
   return '<style>@media screen and (pointer:fine) and (hover:hover) and (forced-colors:none) and (prefers-contrast:no-preference){'
@@ -479,7 +479,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
   jobSearchSource = createLocalDiscovery(),
   generateResumeVariant, extractResumeFacts, extractOrganizationFacts, exploreRoles, profileStore = createProfileStore(),
   betaConfig = readBetaConfig(), now = Date.now, logEvent = () => {}, taskTimeoutMs = taskDeadline(), configurationEnv = process.env,
-  semanticOptions = {}, aiModelOptions = {}, riskReviewOptions = {}, desktopResumeImport, configurationStatus, requestGuard, customDesktopPage, acceptanceEdition = false, roadmapTutorial = false, roadmapPractice = false, pointerAccent, checkRecruitment, desktopProfileKey, cacheSessionAssets = false, publicSourceOptions = {}, discoverySourceOptions = {}, sourceSearchOptions = {}, opportunityDiscoveryOptions = {}, bossSourceOptions = {}, jobPlatformOptions = {}, screeningOptions = {}, agentOptions = {}, workbenchOptions = {}, governanceFactory, registerConsentPreview, registerPilotPreview,registerWorkbenchRuntime } = {}) {
+  semanticOptions = {}, aiModelOptions = {}, riskReviewOptions = {}, desktopResumeImport, configurationStatus, requestGuard, customDesktopPage, acceptanceEdition = false, roadmapTutorial = false, roadmapPractice = false, pointerAccent, pointerMode, checkRecruitment, desktopProfileKey, cacheSessionAssets = false, publicSourceOptions = {}, discoverySourceOptions = {}, sourceSearchOptions = {}, opportunityDiscoveryOptions = {}, bossSourceOptions = {}, jobPlatformOptions = {}, screeningOptions = {}, agentOptions = {}, workbenchOptions = {}, governanceFactory, registerConsentPreview, registerPilotPreview,registerWorkbenchRuntime } = {}) {
   const taskContext = new AsyncLocalStorage();
   const riskModelContext = new AsyncLocalStorage();
   const workspaceContext = new AsyncLocalStorage();
@@ -2077,10 +2077,11 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
         if(acceptanceEdition)contents=contents.replace(/<html(?=[\s>])/i,'<html data-acceptance-edition');
         if(roadmapTutorial)contents=contents
           .replace(/<html(?=[\s>])/i,'<html data-acceptance-roadmap'+(roadmapPractice?' data-roadmap-practice':'')
+            +(roadmapPractice?.pointerMode==='system'?' data-pointer-mode="system"':'')
             +(roadmapPractice?.sidebarMode==='areas'?' data-roadmap-areas':''))
           .replace(/<head>/i,'<head><link rel="stylesheet" href="/roadmap-tour.css"><script src="/roadmap-entry.js"></script>');
         if(pointerAccent&&contents.includes('src="/session-navigation.mjs"')){
-          contents=contents.replace('<head>',()=>'<head>'+initialPointerStyle(pointerAccent()));
+          contents=contents.replace('<head>',()=>'<head>'+initialPointerStyle(pointerAccent(),pointerMode?.()));
         }
       }
       // This map holds shipped files frozen at startup. Desktop uses a process-local memory partition.

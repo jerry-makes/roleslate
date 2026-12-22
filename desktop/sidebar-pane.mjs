@@ -80,7 +80,7 @@ export async function attachSidebar(owner,origin,practiceOrigin){
     // attributes, never a route, a profile or any credentials.
     tourStyle={theme:state.theme,accent:state.accent};
     // Only send trusted, locally generated artwork when the seed changes.
-    const seed=pointerSeed(state.theme['data-accent'],state.accent);
+    const seed=pointerSeed(state.theme['data-accent'],state.accent,state.theme['data-pointer-mode']);
     rail.send('rail:update',state,seed===pointerColor?null:arrowPalette(seed));
     pointerColor=seed;
     show(true);

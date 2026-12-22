@@ -54,13 +54,13 @@ function colorPicker(parent,initial,save,close){
 }
 export function renderAppearance(root){
  root.classList.add('settings-reference-body');
- const modes=group(root,'显示模式'),modeList=element(modes,'div','appearance-modes');
+ const theme=group(root,'显示模式'),modeList=element(theme,'div','appearance-modes');
  const modeControls=new Map();
  const update=patch=>void savePresentation(patch).catch(()=>showResultToast('外观未保存，请重试。',{error:true}));
  for(const [id,label] of [['system','系统'],['light','浅色'],['dark','深色']]){
    modeControls.set(id,settingsButton(modeList,label,()=>update({colorMode:id})));
  }
- const theme=group(root),disclosure=settingsEntry(theme,'主题色','accent',()=>{
+ const disclosure=settingsEntry(theme,'主题色','accent',()=>{
    const open=disclosure.getAttribute('aria-expanded')!=='true';if(!open)hidePicker(false);revealSetting(disclosure,detail,open);
  });
  disclosure.classList.add('appearance-disclosure');disclosure.setAttribute('aria-expanded','true');disclosure.setAttribute('aria-controls','theme-color-options');
@@ -97,12 +97,21 @@ export function renderAppearance(root){
    if(focus&&custom.getClientRects().length)custom.focus({preventScroll:true});
    afterSurfaceExit(picker,()=>{if(!picker.open&&version===pickerVersion)picker.replaceChildren();});
  }
- const motionGroup=group(root);const motion=toggle(settingsRow(motionGroup,'减少动态效果',null,'motion'),'减少动态效果',()=>update({reduceMotion:!currentPresentation().reduceMotion}));
+ const interaction=group(root,'鼠标指针');
+ const pointerList=element(interaction,'div','appearance-modes pointer-modes');
+ pointerList.setAttribute('role','group');
+ pointerList.setAttribute('aria-label','鼠标指针');
+ const pointerControls=new Map();
+ for(const [id,label] of [['theme','主题指针'],['system','系统默认']]){
+   pointerControls.set(id,settingsButton(pointerList,label,()=>update({pointerMode:id})));
+ }
+ const motion=toggle(settingsRow(interaction,'减少动态效果',null,'motion'),'减少动态效果',()=>update({reduceMotion:!currentPresentation().reduceMotion}));
  settingsSwitchRow(motion);
  function isDefault(){const p=currentPresentation();return p.defaultAccent??(!p.accent||p.accent==='purple');}
  function paint(){
    const p=currentPresentation(),id=isDefault()?'purple':p.accent||'purple',entry=colors.find(c=>c[0]===id);
    for(const [key,b] of modeControls)b.setAttribute('aria-pressed',String(key===(p.colorMode||'light')));
+   for(const [key,b] of pointerControls)b.setAttribute('aria-pressed',String(key===(p.pointerMode==='system'?'system':'theme')));
    checked(def,isDefault());checked(motion,!!p.reduceMotion);
    summary.textContent=isDefault()?'默认紫色':entry?.[1]||id.toUpperCase();
    for(const [key,b] of choices)b.setAttribute('aria-pressed',String(key===id));

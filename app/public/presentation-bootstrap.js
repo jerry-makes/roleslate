@@ -4,6 +4,7 @@
  // The practice origin has separate storage. Render the entry mode on every
  // chapter before layout, expanding a folded tree only inside the exercise.
  const practice=root.dataset.roadmapPractice!==undefined;
+ if(!practice)root.dataset.pointerMode=p.pointerMode==='system'?'system':'theme';
  root.toggleAttribute('data-side-tree',practice?root.dataset.roadmapAreas===undefined:p.sidebarMode!=='areas');
  root.toggleAttribute('data-side-fold',!practice&&!!p.sidebarMode&&p.treeFolded===true);
  try{root.toggleAttribute('data-assistant-history-collapsed',localStorage.getItem('career-agent-sessions-collapsed')==='true');}catch{}const choice=['light','dark','system'].includes(p.colorMode)?p.colorMode:'light',dark=choice==='dark'||choice==='system'&&matchMedia('(prefers-color-scheme:dark)').matches;root.dataset.colorMode=dark?'dark':'light';root.dataset.colorPreference=choice;root.dataset.theme=dark?'dark':'white';const accent=p.defaultAccent===true?'purple':p.accent;root.toggleAttribute('data-picked-purple',p.defaultAccent===false&&accent==='purple');const custom=typeof accent==='string'&&/^#[0-9a-f]{6}$/i.test(accent);root.dataset.accent=custom?'custom':['purple','blue','teal'].includes(accent)?accent:'purple';if(custom)root.style.setProperty('--user-accent',accent);else root.style.removeProperty('--user-accent');root.dataset.fontSize='compact';root.dataset.reduceMotion=String(p.reduceMotion===true);if(!saved||(p.fontSize&&p.fontSize!=='compact'))try{localStorage.setItem('career-presentation-v1',JSON.stringify({...p,fontSize:'compact'}));}catch{}})();
