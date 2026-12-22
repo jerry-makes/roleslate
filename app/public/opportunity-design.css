@@ -241,7 +241,11 @@ body[data-route='/opportunities'] #opportunity-dialog #opportunity-detail>#oppor
 @media(prefers-reduced-motion:reduce){#opportunity-app #pool-match-task::before{transition:none!important}}
 html[data-reduce-motion=true] #opportunity-app #pool-match-task::before{transition:none!important}
 #opportunity-count .pool-count-value{font-variant-numeric:tabular-nums}
-body.v3-native #pool-q[data-filtered],body.v3-native [data-city-filtered] :is(select,.v3-select-trigger){
+body.v3-native #pool-q[data-filtered]:enabled:valid:not(:focus,[aria-invalid=true]){
+ border-color:color-mix(in srgb,var(--accent) 55%,var(--line-strong))!important
+}
+body.v3-native #pool-q:enabled:is(:invalid,[aria-invalid=true]){border-color:var(--danger)!important}
+body.v3-native [data-city-filtered] :is(select,.v3-select-trigger){
  border-color:var(--selection-border);background-color:var(--selection-bg)
 }
 #opportunity-app .pool-match-filter>#pool-match-task[data-state=running]{flex-basis:max(116px,calc(4em + 9ch + 20px));font-variant-numeric:tabular-nums}
