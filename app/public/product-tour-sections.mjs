@@ -1,9 +1,19 @@
+// @ts-check
+/** @typedef {{target:string, title:string, page?:string, interactive?:boolean, clickCue?:boolean,
+ *   example?:string, optional?:boolean, allowDisabled?:boolean, actionGroup?:string,
+ *   firstExperience?:boolean, pane?:'edit'|'preview', openNext?:string}} Step
+ */
+/** @param {string} target @param {string} title @param {boolean} [interactive] */
 const hint = (target, title, interactive = false) => ({target, title, interactive});
+/** @param {string} target @param {string} title */
 const action = (target, title) => ({...hint(target, title, true), clickCue:true});
+/** @param {string} target @param {string} title @param {string} example */
 const sample = (target, title, example) => ({target, title, example});
+/** @param {string} name @param {string} page @param {Step[]} steps */
 const section = (name, page, steps) => ({name, page, steps:steps.map(step => ({page, ...step}))});
 
 const emptyAnchor = '#resume-empty h2';
+/** @param {string} title @param {string} demo */
 const emptyLesson = (title, demo) => ({page:'/resume', target:emptyAnchor, title, demo});
 export const emptyResumeIntro={page:'/resume',...hint('#resume-empty-create','从「新建简历」开始，可选空白简历或参考结构')};
 export const emptyResumeLessons = [
@@ -147,8 +157,24 @@ export const topics = {
   ])
 };
 
+// Only deliberate module visits can start the short guide. The archive
+// shares the profile route but requires the archive query string.
+/** @type {(keyof typeof topics)[]} */
+const entryTopics=['home','roles','jobs','sources','profile','archive','resume','resumes',
+  'follow','mail','calendar','automations','analysis'];
+const moduleLandings=new Map(entryTopics.map(id=>[
+  topics[id].page+(id==='archive'?'?view=archive':''), id
+]));
+
+/** @param {Pick<URL,'origin'|'hash'|'pathname'|'search'>} url @param {string} origin */
+export function moduleLanding(url,origin){
+  return url.origin===origin && !url.hash && moduleLandings.get(url.pathname+url.search);
+}
+
 export const topicForPath = Object.fromEntries(Object.entries(topics).filter(([id])=>id!=='archive').map(([id,t])=>[t.page,id]));
+/** @param {string} id */
 export const seenSection = id => id==='profile'?'profile-home':id==='preparation'?'resume':id;
+/** @param {unknown} ids @param {Set<string>} seen */
 export function restoreSeenSections(ids,seen) {
   if(!Array.isArray(ids))return;
   for(const id of ids){

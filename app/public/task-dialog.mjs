@@ -1,10 +1,22 @@
+// @ts-check
+/**
+ * @typedef {(HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement) & {checked?:boolean}} FormControl
+ * @typedef {{id:string,title:string,nodes:Node[],parent?:HTMLElement,dirty?:()=>boolean,
+ *   onDiscard?:()=>unknown,saveOnClose?:()=>HTMLElement|null|undefined,unsavedCopyId?:string}} TaskOptions
+ */
 // Small native task surface. Existing forms and event handlers are moved intact.
 import {confirmAction,chooseAction,unsavedChanges,protectNavigation} from './ui-surfaces.mjs';
 import {watchActionFeedback} from './action-feedback.mjs';
+/** @param {TaskOptions} options */
 export function taskDialog({id,title,nodes,parent=document.body,dirty=()=>false,onDiscard,saveOnClose,unsavedCopyId}){
  const dialog=document.createElement('dialog');dialog.id=id;dialog.className='pool-task-dialog';dialog.tabIndex=-1;
  const header=document.createElement('header'),heading=document.createElement('h2'),close=document.createElement('button'),body=document.createElement('div'),status=document.createElement('p');
- heading.id=id+'-title';heading.textContent=title;dialog.setAttribute('aria-labelledby',heading.id);header.className='drawer-heading';close.type='button';close.className='secondary drawer-close';close.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';close.setAttribute('aria-label','关闭'+title);header.append(heading,close);body.className='pool-task-body';body.append(...nodes);status.role='status';status.className='pool-task-status action-feedback-live';dialog.append(header,status,body);parent.append(dialog);let opener,opened=false,initialControls=[];protectNavigation(()=>opened&&dirty());
+ heading.id=id+'-title';heading.textContent=title;dialog.setAttribute('aria-labelledby',heading.id);header.className='drawer-heading';close.type='button';close.className='secondary drawer-close';close.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';close.setAttribute('aria-label','关闭'+title);header.append(heading,close);body.className='pool-task-body';body.append(...nodes);status.role='status';status.className='pool-task-status action-feedback-live';dialog.append(header,status,body);parent.append(dialog);
+ /** @type {HTMLElement|null|undefined} */
+ let opener;
+ let opened=false;
+ /** @type {[FormControl,string,boolean|undefined][]} */
+ let initialControls=[];protectNavigation(()=>opened&&dirty());
  watchActionFeedback(status);
  const hide=async(force=false)=>{
   if(!force&&dirty()){
@@ -16,5 +28,5 @@ export function taskDialog({id,title,nodes,parent=document.body,dirty=()=>false,
   dialog.close();return true;
  };
  close.onclick=()=>hide();dialog.addEventListener('cancel',e=>{e.preventDefault();hide();});dialog.addEventListener('close',()=>{if(!dialog.open&&opener?.isConnected)opener.focus({preventScroll:true});});
- return {dialog,body,status,show(){opened=true;if(!dialog.open){opener=document.activeElement;initialControls=[...body.querySelectorAll('input,textarea,select')].map(n=>[n,n.value,n.checked]);dialog.showModal();dialog.focus({preventScroll:true});}},close:hide};
+ return {dialog,body,status,show(){opened=true;if(!dialog.open){opener=/** @type {HTMLElement|null} */ (document.activeElement);initialControls=/** @type {FormControl[]} */ ([...body.querySelectorAll('input,textarea,select')]).map(n=>[n,n.value,n.checked]);dialog.showModal();dialog.focus({preventScroll:true});}},close:hide};
 }

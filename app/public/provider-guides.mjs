@@ -1,3 +1,4 @@
+// @ts-check
 // User-facing guide registry. Only actually implemented providers have guides.
 export const commonApiGuide = [
   ['API 与费用', 'API Key 是连接凭证，不是聊天密码。BYOK 表示使用你自己的账户；API 费用由服务商收取，普通聊天会员不等于 API 额度。'],

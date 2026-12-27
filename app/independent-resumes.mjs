@@ -1,31 +1,51 @@
+// @ts-check
+/**
+ * @typedef {import('./independent-resume-contract').ResumeDoc} Doc
+ * @typedef {import('./independent-resume-contract').Library} Library
+ * @typedef {import('./independent-resume-contract').Entry} Entry
+ * @typedef {import('./independent-resume-contract').LibraryState} State
+ * @typedef {import('./independent-resume-contract').Version} Version
+ * @typedef {import('./independent-resume-contract').Correction} Correction
+ * @typedef {import('../ui/src/resume-library-contract').StoredOptimization} Optimization
+ */
+import {checkResumeLibrary,isStarterMode} from './resume-library-validation.mjs';
+import {saveRevision,draftMatches} from './resume-save-revision.mjs';
+import {archiveSource,savedVersionSource} from './resume-restore-source.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {TARGET_ROLE_LIMIT} from './public/profile-fields.mjs';
 import {emptyProfile} from './profile.mjs';
 import {validateEditorDocument,copyHistoricalResume,sharedResumeBasics} from './resume-editor.mjs';
 import {availableResumeFacts,resumeVariantSnapshotId} from './resume-variant.mjs';
 import {selectedJobResumeMaterials} from './public/job-resume-experience-selection.mjs';
-import {isSavedResumeMother,resumeHasDraft,resumeSignature} from './public/resume-document-state.mjs';
+import {isSavedResumeMother,resumeSignature} from './public/resume-document-state.mjs';
 import {presentation} from './public/resume-layout.mjs';
 import {hasJobResumeContent} from './public/resume-document-state.mjs';
 import {starterReferenceResume} from './public/resume-example.mjs';
 import {isResumePlaceholder} from './public/resume-avatar.mjs';
 import {managedJobs} from './career-management.mjs';
+import {jobDraft,resumeJob,resumeJobIndex} from './resume-job-index.mjs';
+export {resumeJobOptions,jobsWithResumeStatus,readResumeJobEntry} from './resume-job-index.mjs';
 import {optimizationContext,jobMaterialsContext} from './resume-optimization.mjs';
 import {applyJobMaterialChoices} from './resume-job-materials.mjs';
 import {reconcileResumeClaims,reintroducesRetiredQuantity} from './resume-fact-reconciliation.mjs';
 import {appliedResumeChanges,resumeOptimizationChoices} from './public/resume-optimization-choices.mjs';
 
+/** @type {(code?:string)=>never} */
 const fail=code=>{throw Error(code??'invalid_resume_library');};
+/** @param {unknown} value @returns {Doc} */
 export function independentDocument(value){
-  const input=structuredClone(value);
+  const input=/** @type {Partial<Doc> & {workspaceId?: null; editorVersion?: number}} */(structuredClone(value));
   input.workspaceId=null;input.editorVersion=2;input.manualEntries??=[];input.basics??={};input.presentation=presentation(input.presentation);
-  return validateEditorDocument(input,emptyProfile(),{id:null,scope:'general'},{detached:true});
+  return /** @type {Doc} */(validateEditorDocument(input,emptyProfile(),{id:null,scope:'general'},{detached:true}));
 }
+/** @param {string} [template] @param {string} [photo] */
 export function blankResume(template='standard',photo){
   return independentDocument({schemaVersion:1,id:randomUUID(),revision:0,status:'draft',language:'zh',targetRole:'',basics:isResumePlaceholder(photo)?{}:{photo},experiences:[],skills:[],certificates:[],presentation:{template}});
 }
+/** @param {State['profile']} profile @param {import('./independent-resume-contract').Mutation['experienceSelection']} selection */
 function jobResumeFromSelectedExperience(profile,selection){
-   const {education,experiences,skills}=selectedJobResumeMaterials(profile,availableResumeFacts(profile),selection);
+   const {education,experiences,skills}=
+     selectedJobResumeMaterials(profile,availableResumeFacts(profile),selection);
    return {...blankResume(),profileSnapshotId:resumeVariantSnapshotId(profile),
      basics:sharedResumeBasics(profile,{education:education.map(e=>({id:e.id,title:e.title,...e.details}))}),
      experiences:experiences.map(e=>({experienceId:e.id,title:e.title,kind:e.kind,resumeDetails:e.details,
@@ -33,13 +53,14 @@ function jobResumeFromSelectedExperience(profile,selection){
      skills:skills.map(s=>({id:s.id,name:s.title}))
    };
 }
-const starterModes=['blank','reference'];
+/** @param {Doc} document */
 function starterDigest(document){
  const next=structuredClone(document);
  // A newly rendered sample receives new education IDs without changing its content.
  for(const row of next.basics?.education??[])delete row.id;
  return createHash('sha256').update(resumeSignature(next)).digest('hex');
 }
+/** @param {Entry} item @param {Entry['starterMode']} mode */
 function untouchedStarter(item,mode){
  const current=item.document;
  if(item.jobKeys.length||item.pendingJobKey||item.legacySource!==undefined||item.archiveSourceId||item.sourceResumeId||item.kind==='custom')return false;
@@ -54,26 +75,17 @@ function untouchedStarter(item,mode){
  if(mode!=='blank'||item.savedAt)return false;
  return starterDigest(current)===starterDigest(blankResume(item.document.presentation.template,item.document.basics?.photo));
 }
+/** @param {Library} library */
 export function validateResumeLibrary(library){
-  if(!library||library.schemaVersion!==1||!Array.isArray(library.items)||new Set(library.items.map(r=>r.id)).size!==library.items.length)fail();
-  const optimization=p=>{if(!p||typeof p.id!=='string'||typeof p.sourceId!=='string'||!Number.isSafeInteger(p.sourceRevision)||!Number.isSafeInteger(p.profileRevision)||typeof p.jobKey!=='string'||typeof p.fingerprint!=='string'||!Array.isArray(p.suggestions)||!Number.isFinite(Date.parse(p.createdAt)))fail();for(const s of p.suggestions)if(['experienceId','bulletId','title','text','after'].some(k=>typeof s[k]!=='string'))fail();if(p.edits!==undefined&&(!Array.isArray(p.edits)||new Set(p.edits.map(e=>e.bulletId)).size!==p.edits.length||p.edits.some(e=>typeof e.text!=='string'||!p.suggestions.some(s=>s.bulletId===e.bulletId))))fail();if(p.appliedChanges!==undefined&&(!Array.isArray(p.appliedChanges)||new Set(p.appliedChanges.map(change=>change.id)).size!==p.appliedChanges.length||p.appliedChanges.some(change=>!['replacement','correction','rewrite','manual'].includes(change.kind)||['id','title','before','after'].some(k=>typeof change[k]!=='string')||change.before===change.after||change.sourceTitle!==undefined&&typeof change.sourceTitle!=='string'||change.includesCorrection!==undefined&&change.includesCorrection!==true)))fail();for(const name of ['sourceVersionRevision','savedVersionRevision'])if(p[name]!==undefined&&(!Number.isSafeInteger(p[name])||p[name]<1))fail();if(p.assessment!==undefined){for(const key of ['strengths','gaps'])if(!Array.isArray(p.assessment[key])||p.assessment[key].some(x=>typeof x.text!=='string'))fail();}};
-  if(library.optimizations!==undefined){if(!Array.isArray(library.optimizations))fail();library.optimizations.forEach(optimization);}
-  for(const r of library.items){
-    if((r.starterMode!==undefined||r.starterDigest!==undefined)&&(!starterModes.includes(r.starterMode)||!(/^[0-9a-f]{64}$/).test(r.starterDigest)))fail();
-    if(r.starterEdited!==undefined&&(!r.starterMode||r.starterEdited!==true))fail();
-    if(r.kind!==undefined&&!['base','custom'].includes(r.kind))fail();
-    if(r.targetDirection!==undefined&&(typeof r.targetDirection!=='string'||r.targetDirection.length>TARGET_ROLE_LIMIT))fail();
-    if(r.optimization){optimization(r.optimization);if(!Array.isArray(r.optimization.acceptedIds)||r.optimization.acceptedIds.some(id=>!r.optimization.suggestions.some(s=>s.bulletId===id)))fail();}
-    if(r.archiveSourceId!==undefined&&(typeof r.archiveSourceId!=='string'||!/^[-_a-zA-Z0-9]{1,100}$/.test(r.archiveSourceId)))fail();
-    if(typeof r.id!=='string'||!/^[-_a-zA-Z0-9]{1,100}$/.test(r.id)||typeof r.name!=='string'||!r.name.trim()||r.name.length>200||!Number.isSafeInteger(r.revision)||r.revision<1||!Number.isFinite(Date.parse(r.updatedAt))||!Array.isArray(r.jobKeys)||r.jobKeys.some(k=>typeof k!=='string'||k.length>110))fail();
-    independentDocument(r.document);
-    if(r.versions!==undefined){if(!Array.isArray(r.versions)||new Set(r.versions.map(v=>v.id)).size!==r.versions.length)fail();for(const v of r.versions){if(typeof v.id!=='string'||!/^[-_a-zA-Z0-9]{1,100}$/.test(v.id)||!Number.isSafeInteger(v.revision)||v.revision<1||!Number.isFinite(Date.parse(v.savedAt)))fail();independentDocument(v.document);}}
-    if(r.pendingJobKey!==undefined&&(r.savedAt||r.jobKeys.length||typeof r.pendingJobKey!=='string'||!/^[ow]:[-_a-zA-Z0-9]{1,108}$/.test(r.pendingJobKey)))fail();
-    if(r.draft){if(!Number.isSafeInteger(r.draft.revision)||r.draft.revision<1||r.draft.baseRevision!==r.revision)fail();independentDocument(r.draft.document);}
-  }return library;
+  return checkResumeLibrary(library,independentDocument);
 }
-const version=item=>({id:randomUUID(),revision:item.revision,savedAt:item.savedAt,document:structuredClone(item.document)});
-const record=(name,document,now,extra={})=>{const item={id:randomUUID(),name,document:independentDocument(document),revision:1,jobKeys:[],createdAt:now,updatedAt:now,savedAt:null,draft:null,...extra};if(item.savedAt)item.versions=[version(item)];return item;};
+/** @param {Entry} item @returns {Version} */
+const version=item=>({id:randomUUID(),revision:item.revision,savedAt:/** @type {string} */(item.savedAt),document:structuredClone(item.document)});
+/** @param {string} name @param {unknown} document @param {string} now @param {Partial<Entry>} [extra] @returns {Entry} */
+const record=(name,document,now,extra={})=>{
+  /** @type {Entry} */
+  const item={id:randomUUID(),name,document:independentDocument(document),revision:1,jobKeys:[],createdAt:now,updatedAt:now,savedAt:null,draft:null,...extra};if(item.savedAt)item.versions=[version(item)];return item;};
+/** @param {Optimization} proposal @param {Doc} before @param {Version|undefined} prior @param {Version} result */
 function captureOptimization(proposal,before,prior,result){
   proposal.savedVersionId=result.id;
   proposal.savedVersionRevision=result.revision;
@@ -81,95 +93,31 @@ function captureOptimization(proposal,before,prior,result){
     proposal.sourceVersionId=prior.id;
     proposal.sourceVersionRevision=prior.revision;
   }
-  proposal.appliedChanges=appliedResumeChanges(before,result.document,proposal);
+  proposal.appliedChanges=/** @type {Optimization['appliedChanges']} */(appliedResumeChanges(before,result.document,proposal));
 }
+/** @param {unknown} value */
 const title=value=>{if(typeof value!=='string'||!value.trim()||value.trim().length>200)fail('resume_name_required');return value.trim();};
 // Additive copies only: the legacy editors, archives and Application snapshots stay intact.
+/** @param {State} state */
 export function initializeResumes(state,now=new Date().toISOString()){
   if(state.resumeLibrary)return state.resumeLibrary;
   const items=[],general=state.career?.generalResume;
   for(const w of [{id:null,scope:'general',...general},...state.workspaces]){
     const value=w.resumeEditorDraft?.document??w.variant;if(!value)continue;
-    const r=record(w.id===null?'通用简历':w.title+'简历',w.variant??blankResume(),now,{legacySource:w.id??'general',savedAt:['saved','reviewed'].includes(w.variant?.status)?now:null,jobKeys:w.id?['w:'+w.id]:[]});
+    const r=record(w.id===null?'通用简历':w.title+'简历',w.variant??blankResume(),now,{legacySource:w.id??'general',savedAt:['saved','reviewed'].includes(/** @type {string} */(w.variant?.status))?now:null,jobKeys:w.id?['w:'+w.id]:[]});
     if(w.resumeEditorDraft)r.draft={revision:1,baseRevision:1,document:independentDocument(w.resumeEditorDraft.document),updatedAt:now};
     items.push(r);
   }
   if(!items.length)items.push(record('通用简历',blankResume(),now));
   return validateResumeLibrary({schemaVersion:1,items});
 }
-// A workspace can acquire an opportunity key after a résumé has already been saved.
-function resumeJobIndex(jobs){
-  const index=new Map(jobs.map(job=>[job.key,job]));
-  const aliases=new Map();
-  for(const job of jobs){
-    const w=job.workspace;
-    if(!w)continue;
-    for(const alias of ['w:'+w.id,w.origin_opportunity_id&&'o:'+w.origin_opportunity_id]){
-      if(!alias||index.has(alias))continue;
-      aliases.set(alias,aliases.has(alias)?null:job);
-    }
-  }
-  for(const [alias,job] of aliases)if(job)index.set(alias,job);
-  return index;
-}
-
-function resumeJobLinks(state,index){
-  const links=new Map([...index.values()].map(job=>[job.key,{items:[],hasLinkedResume:false}]));
-  for(const item of state.resumeLibrary?.items??[]){
-    const keys=new Set(item.jobKeys.map(key=>index.get(key)?.key));
-    for(const key of keys){
-      const entry=links.get(key);
-      if(!entry)continue;
-      entry.items.push(item);
-      if(item.savedAt)entry.hasLinkedResume=true;
-    }
-  }
-  const archivedIds=new Set(state.career?.resumes?.map(item=>item.id));
-  for(const item of state.career?.resumeLinks??[]){
-    const entry=links.get(index.get('w:'+item.workspaceId)?.key);
-    if(entry&&archivedIds.has(item.resumeId))entry.hasLinkedResume=true;
-  }
-  return links;
-}
-
-export function jobsWithResumeStatus(state){
-  const jobs=managedJobs(state),links=resumeJobLinks(state,resumeJobIndex(jobs));
-  return jobs.map(job=>({...job,hasLinkedResume:links.get(job.key).hasLinkedResume}));
-}
-
-export function resumeJobOptions(state){
-  const jobs=managedJobs(state),aliases=new Map();
-  for(const [key,job] of resumeJobIndex(jobs)){
-    if(key===job.key)continue;
-    if(!aliases.has(job.key))aliases.set(job.key,[]);
-    aliases.get(job.key).push(key);
-  }
-  return jobs.map(job=>({key:job.key,title:job.title,company:job.company,workspaceId:job.workspace?.id??null,aliases:aliases.get(job.key)??[]}));
-}
-
-function resumeJob(state,key){
-  const index=resumeJobIndex(managedJobs(state)),job=index.get(key);
-  if(!job)fail('resume_job_not_found');
-  return {job,index,links:resumeJobLinks(state,index).get(job.key)};
-}
-
-const jobDraft=(rows,target)=>rows.find(row=>row.kind==='custom'&&target.index.get(row.pendingJobKey)?.key===target.job.key);
-
-export function readResumeJobEntry(state,key,{includeAvailable=false}={}){
-  const target=resumeJob(state,key),{job,links}=target,rows=state.resumeLibrary?.items??[];
-  return {
-    key:job.key,title:job.title,company:job.company,hasLinkedResume:links.hasLinkedResume,
-    pendingResumeId:jobDraft(rows,target)?.id??null,
-    items:links.items.map(item=>({id:item.id,name:item.name,savedAt:item.savedAt,kind:item.kind??'base',hasDraft:resumeHasDraft(item)})),
-    ...(includeAvailable?{available:rows.filter(item=>item.savedAt&&!item.pendingJobKey&&(item.kind!=='custom'||links.items.includes(item))).map(({id,name,revision,jobKeys,savedAt})=>({id,name,revision,jobKeys,savedAt}))}:{})
-  };
-}
-
+/** @param {State} state @param {Entry} source @param {ReturnType<typeof managedJobs>[number]} job */
 function jobVariantDocument(state,source,job){
   const document={...structuredClone(source.document),id:randomUUID(),revision:0,status:'draft'};
   const facts=reconcileResumeClaims(state,document,resumeOptimizationChoices(document),job);
   if(facts.conflicts.length)fail('resume_fact_conflict');
-  const corrections=new Map(facts.rows.map(row=>[row.bulletId,row]));
+  /** @type {Map<string,Correction>} */
+  const corrections=new Map(facts.rows.map(/** @param {Correction} row */ row=>[row.bulletId,row]));
   for(const entry of document.manualEntries){
     const correction=corrections.get('manual:'+entry.id);
     if(correction?.correctedText)entry.body=correction.correctedText;
@@ -182,22 +130,31 @@ function jobVariantDocument(state,source,job){
   return document;
 }
 
+/** @param {State} state @param {import('./independent-resume-contract').Mutation} input */
 export function editIndependentResume(state,input,now=new Date().toISOString()){
+  /** @type {Library} */
   const library=structuredClone(state.resumeLibrary??(input.operation==='from_archive'?initializeResumes(state,now):{schemaVersion:1,items:[]}));
   if(input.operation==='from_archive'){
-    const saved=state.career?.resumes.find(r=>r.id===input.archiveId);if(!saved)fail('resume_not_found');const existing=library.items.find(r=>r.archiveSourceId===saved.id);if(existing)return{library,item:existing};
-    const workspace=state.workspaces.find(w=>w.id===saved.workspaceId)??{id:null,scope:'general',confirmed_job_text:''},document=copyHistoricalResume(saved,state.profile,workspace),item=record((saved.name.slice(0,180)+' · 编辑副本'),document,now,{savedAt:now,archiveSourceId:saved.id});library.items.push(item);return{library:validateResumeLibrary(library),item};
+    const origin=archiveSource(state,library.items,input);
+    if(origin.existing)return {library,item:origin.existing};
+    const document=copyHistoricalResume(/** @type {typeof origin.saved & import("./resume-editor-contract").LegacyArchive} */ (origin.saved),state.profile,origin.workspace);
+    const item=record(origin.name,document,now,{savedAt:now,archiveSourceId:origin.saved.id});
+    library.items.push(item);
+    return {library:validateResumeLibrary(library),item};
   }
 
   if(input.operation==='initialize')return {library:initializeResumes(state,now),item:null};
-  const old=library.items.find(r=>r.id===input.id);
+  // An absent source is valid only for the guarded create/save-as paths below.
+  const old=/** @type {Entry} */(library.items.find(r=>r.id===input.id));
   if(!['create','save_as'].includes(input.operation)&&!old)fail('resume_not_found');
   const saveDocument=input.operation==='save'&&input.confirmed===true?independentDocument(input.document):null;
   const unchanged=!!(saveDocument&&old?.savedAt&&resumeSignature(saveDocument)===resumeSignature(old.document));
-  if(old&&input.expectedRevision!==old.revision){
-    if(unchanged&&!old.draft&&Number.isSafeInteger(input.expectedDraftRevision)&&input.expectedDraftRevision>=0&&input.expectedRevision===old.revision-1&&old.document.revision===old.revision)return {library,item:old};
-    fail('resume_revision_conflict');
+  if(old){
+    const revision=saveRevision(old,input,unchanged);
+    if(revision==='replay')return {library,item:old};
+    if(revision==='conflict')fail('resume_revision_conflict');
   }
+  /** @type {Entry|null} */
   let item;
   if(['apply_job_materials','reject_job_materials'].includes(input.operation)){
     const proposal=library.optimizations?.find(p=>p.id===input.proposalId&&p.mode==='job_materials'&&!p.pending&&p.sourceId===old.id&&p.jobKey===input.jobKey);
@@ -214,8 +171,8 @@ export function editIndependentResume(state,input,now=new Date().toISOString()){
     item.revision++;item.document={...document,revision:item.revision};
     item.savedAt=now;item.updatedAt=now;item.draft=null;item.versions.push(version(item));
     proposal.appliedTo=item.id;proposal.savedAt=now;
-    proposal.acceptedReplacementIds=[...input.replacementIds];proposal.acceptedIds=[...input.rewriteIds];
-    captureOptimization(proposal,before,prior,item.versions.at(-1));
+    proposal.acceptedReplacementIds=[.../** @type {string[]} */(input.replacementIds)];proposal.acceptedIds=[.../** @type {string[]} */(input.rewriteIds)];
+    captureOptimization(proposal,before,prior,/** @type {Version} */((/** @type {Version[]} */(item.versions)).at(-1)));
   }else if(input.operation==='customize'){
     const proposal=library.optimizations?.find(p=>p.id===input.proposalId&&p.mode!=='job_materials'&&!p.pending&&p.sourceId===old.id);
     if(!proposal)fail('resume_optimization_not_found');
@@ -227,25 +184,27 @@ export function editIndependentResume(state,input,now=new Date().toISOString()){
     const edits=input.edits??[];
     if(!Array.isArray(edits)||new Set(edits.map(e=>e?.bulletId)).size!==edits.length||edits.some(e=>!e||typeof e.text!=='string'||!input.acceptedIds.includes(e.bulletId)))fail('invalid_resume_library');
     const document=structuredClone(old.document);
-    const currentClaims=new Map(context.facts.rows.map(row=>[row.bulletId,row]));
+    /** @type {Map<string,Correction>} */
+    const currentClaims=new Map(context.facts.rows.map(/** @param {Correction} row */ row=>[row.bulletId,row]));
     for(const s of proposal.suggestions){
       const claim=currentClaims.get(s.bulletId),accepted=input.acceptedIds.includes(s.bulletId);
       if(!accepted&&!claim?.correctedText&&!claim?.currentEvidenceIds)continue;
-      const text=accepted?(edits.find(e=>e.bulletId===s.bulletId)?.text??s.after):(claim.correctedText??s.text);
+      const text=accepted?(edits.find(e=>e.bulletId===s.bulletId)?.text??s.after):((/** @type {Correction} */(claim)).correctedText??s.text);
       if(claim?.correctedText&&reintroducesRetiredQuantity(text,claim.text,claim.correctedText))fail('resume_fact_correction_required');
       if(s.entryType==='manual'){const e=document.manualEntries.find(e=>e.id===s.experienceId);if(!e||e.body!==s.text)fail('resume_optimization_stale');e.body=text;}
-      else{const e=document.experiences.find(e=>e.experienceId===s.experienceId),b=e?.bullets.find(b=>b.id===s.bulletId);if(!b||b.text!==s.text)fail('resume_optimization_stale');if(text.trim()){b.text=text;b.edited=true;if(claim?.currentEvidenceIds)b.evidenceIds=claim.currentEvidenceIds;}else e.bullets=e.bullets.filter(row=>row.id!==s.bulletId);}
+      else{const e=/** @type {Doc['experiences'][number]} */(document.experiences.find(e=>e.experienceId===s.experienceId)),b=e?.bullets.find(b=>b.id===s.bulletId);if(!b||b.text!==s.text)fail('resume_optimization_stale');if(text.trim()){b.text=text;b.edited=true;if(claim?.currentEvidenceIds)b.evidenceIds=claim.currentEvidenceIds;}else e.bullets=e.bullets.filter(row=>row.id!==s.bulletId);}
     }
     item=record(title(input.name),document,now,{savedAt:now,kind:'custom',sourceResumeId:old.id,sourceResumeName:old.name,targetDirection:old.targetDirection??old.document.targetRole??'',jobKeys:[proposal.jobKey]});
     proposal.appliedTo=item.id;proposal.acceptedIds=[...input.acceptedIds];proposal.edits=structuredClone(edits);proposal.savedAt=now;
-    captureOptimization(proposal,old.document,old.versions?.at(-1),item.versions.at(-1));
-    item.optimization=structuredClone(proposal);
+    captureOptimization(proposal,old.document,old.versions?.at(-1),/** @type {Version} */((/** @type {Version[]} */(item.versions)).at(-1)));
+    item.optimization=/** @type {Entry['optimization']} */(structuredClone(proposal));
     library.items.push(item);
   }else if(input.operation==='describe'){
     if(typeof input.targetDirection!=='string'||input.targetDirection.length>TARGET_ROLE_LIMIT)fail('invalid_resume_library');item=old;item.targetDirection=input.targetDirection.trim();item.revision++;if(item.draft)item.draft.baseRevision=item.revision;item.updatedAt=now;
   }else if(input.operation==='from_version'){
-    const saved=old.versions?.find(v=>v.id===input.versionId);if(!saved)fail('resume_version_not_found');
-    item=record(title(input.name??old.name.slice(0,170)+' · v'+saved.revision+' 副本'),saved.document,now,{savedAt:now});library.items.push(item);
+    const snapshot=savedVersionSource(old,input);
+    item=record(title(snapshot.name),snapshot.document,now,{savedAt:now});
+    library.items.push(item);
   }else if(['create','save_as','duplicate'].includes(input.operation)){
     const requestedJobKey=input.operation==='create'?input.jobKey:input.operation==='save_as'?old?.pendingJobKey:undefined;
     const target=requestedJobKey===undefined?null:resumeJob(state,requestedJobKey);
@@ -257,7 +216,7 @@ export function editIndependentResume(state,input,now=new Date().toISOString()){
       }
       const existing=jobDraft(library.items,target);
       if(existing)return {library,item:existing,reused:true};
-      const mode=input.jobStart??'copy',source=library.items.find(row=>row.id===input.sourceResumeId);
+      const mode=input.jobStart??'copy',source=/** @type {Entry} */(library.items.find(row=>row.id===input.sourceResumeId));
       if(!['copy','experience','blank'].includes(mode))fail();
       if(mode==='copy'){
         if(input.jobStart? !source?.savedAt : !isSavedResumeMother(source))fail('resume_mother_required');
@@ -266,14 +225,14 @@ export function editIndependentResume(state,input,now=new Date().toISOString()){
       const metadata=mode==='copy'?{sourceResumeId:source.id,sourceResumeName:source.name,targetDirection:source.targetDirection??source.document.targetRole??''}:{};
       if(mode!=='experience'&&input.experienceSelection!==undefined)fail();
       const document=mode==='copy'?jobVariantDocument(state,source,target.job):mode==='experience'?jobResumeFromSelectedExperience(state.profile,input.experienceSelection):blankResume();
-      if(mode!=='copy')document.targetRole=target.job.title.slice(0,TARGET_ROLE_LIMIT);
+      if(mode!=='copy')document.targetRole=(/** @type {string} */(target.job.title)).slice(0,TARGET_ROLE_LIMIT);
       item=record(title(input.name),document,now,{kind:'custom',pendingJobKey,...metadata});
       library.items.push(item);
       return {library:validateResumeLibrary(library),item};
     }
     const name=title(input.name);
     const mode=input.startMode??'blank';
-    if(input.operation==='create'&&!starterModes.includes(mode))fail();
+    if(input.operation==='create'&&!isStarterMode(mode))fail();
     const starter=input.operation==='create'&&pendingJobKey===undefined;
     if(starter){
       // Before starting mode was stored server-side, the reference choice
@@ -289,8 +248,9 @@ export function editIndependentResume(state,input,now=new Date().toISOString()){
       if(existing)return {library,item:existing,reused:true};
     }
     const document=input.operation==='create'?blankResume(input.template,state.profile?.personalInformation?.photo):input.operation==='duplicate'?old.document:input.document;
+    /** @type {Partial<Entry>} */
     const meta=input.operation==='create'
-      ?{kind:'base',starterMode:mode,starterDigest:starterDigest(mode==='reference'?independentDocument(starterReferenceResume(document)):document)}
+      ?{kind:'base',starterMode:mode,starterDigest:starterDigest(mode==='reference'?independentDocument(starterReferenceResume(/** @type {Doc} */(document))):/** @type {Doc} */(document))}
       :old?.kind==='custom'?{kind:'custom',sourceResumeId:old.sourceResumeId,sourceResumeName:old.sourceResumeName,targetDirection:old.targetDirection}:{};
     item=record(name,document,now,{...meta,...(pendingJobKey===undefined?{}:{jobKeys:[pendingJobKey]})});
     if(input.operation==='save_as'&&pendingJobKey!==undefined){
@@ -307,11 +267,11 @@ export function editIndependentResume(state,input,now=new Date().toISOString()){
     library.items.push(item);
   }else if(['delete','delete_draft'].includes(input.operation)){
     if(input.confirmed!==true)fail('resume_delete_confirmation_required');
-    if(input.operation==='delete_draft'&&(old.savedAt||input.expectedDraftRevision!==(old.draft?.revision??0)))fail('resume_draft_conflict');
+    if(input.operation==='delete_draft'&&(old.savedAt||!draftMatches(old,input)))fail('resume_draft_conflict');
     library.items=library.items.filter(r=>r.id!==old.id);item=null;
   }else if(['draft','discard','save','rename','bind'].includes(input.operation)){
     item=old;
-    if(['draft','discard','save'].includes(input.operation)&&input.expectedDraftRevision!==(old.draft?.revision??0))fail('resume_draft_conflict');
+    if(['draft','discard','save'].includes(input.operation)&&!draftMatches(old,input))fail('resume_draft_conflict');
     if(input.operation==='draft')item.draft={revision:(old.draft?.revision??0)+1,baseRevision:old.revision,document:independentDocument(input.document),updatedAt:now};
     if(input.operation==='discard')item.draft=null;
     if(input.operation==='save'){
@@ -328,8 +288,8 @@ export function editIndependentResume(state,input,now=new Date().toISOString()){
       // Additive snapshots. An old library is not rewritten merely by being read.
       if(unchanged){item.draft=null;return {library,item};}
       item.versions??=item.savedAt?[version(item)]:[];
-      if(item.starterMode&&starterDigest(saveDocument)!==item.starterDigest)item.starterEdited=true;
-      item.document=saveDocument;item.draft=null;item.savedAt=now;item.revision++;item.document.revision=item.revision;
+      if(item.starterMode&&starterDigest(/** @type {Doc} */(saveDocument))!==item.starterDigest)item.starterEdited=true;
+      item.document=/** @type {Doc} */(saveDocument);item.draft=null;item.savedAt=now;item.revision++;item.document.revision=item.revision;
       item.versions.push(version(item));
       if(input.alsoSaveGeneral===true){
         const general={...structuredClone(saveDocument),id:randomUUID(),revision:1};

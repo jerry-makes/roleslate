@@ -1,5 +1,6 @@
 import {highlightSearch} from './search-highlight.mjs';
 import {returningToPage} from './session-navigation.mjs';
+import {openLibraryDialog,requestResumeName,createResumeSave,mountResumeBindings,startJobResume,mountVersionPreview} from './appearance-page.mjs';
 import {installRadioIndicator} from './radio-indicator.mjs';
 import {tutorialPreview} from './product-tour-topics.mjs';
 import {updateTourInventory} from './product-tour-examples.mjs';
@@ -20,7 +21,7 @@ export function createResumeLibrary({api,getDocument,isDirty,settle,onOpen,onEmp
   let data,active,busy=false,writingVersion=false;
   const node=(p,t,s)=>{const n=document.createElement(t);if(s!==undefined)n.textContent=s;p.append(n);return n;};
   const button=(p,s,fn)=>{const b=node(p,'button',s);b.type='button';b.className='secondary';b.onclick=fn;return b;};
-  const dialog=title=>{const opener=document.activeElement,d=node(document.body,'dialog');d.className='round2-shared-dialog resume-versions-dialog resume-library-dialog';const h=node(d,'header'),heading=node(h,'h2',title);heading.id='resume-dialog-'+crypto.randomUUID();heading.title=title;d.setAttribute('aria-labelledby',heading.id);const close=button(h,'',()=>d.close());close.className='drawer-close secondary';close.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';close.setAttribute('aria-label','关闭'+title);const body=node(d,'section');body.className='resume-versions-body';const result=node(body,'p');result.role='status';watchActionFeedback(result);const footer=node(d,'footer');button(footer,'取消',()=>d.close());d.addEventListener('close',()=>{removeSurface(d);opener?.isConnected&&opener.focus({preventScroll:true});},{once:true});d.showModal();return {d,body,result,footer};};
+  const dialog=title=>openLibraryDialog(title,{watchActionFeedback,removeSurface});
   const surface=location.pathname==='/resumes'?'resumes':'resume';
   function recordLibrary(library) {
     data.uninitialized=!library;
@@ -45,30 +46,13 @@ export function createResumeLibrary({api,getDocument,isDirty,settle,onOpen,onEmp
       const yes=button(footer,dialogCopy('P127').buttons.at(-1),async()=>{if(busy)return;busy=true;yes.disabled=true;try{const value=await getDocument();if(!value)return;const row=await send({operation:'save',id:item.id,expectedRevision:item.revision,expectedDraftRevision:item.draft?.revision??0,confirmed:true,document:structuredClone(value)});saved=true;await choose(row,false);status('已保存“'+row.name+'”。');d.close();}catch(e){failure(result,e);}finally{busy=false;yes.disabled=false;}});yes.className='resume-danger';sizeConfirmation(d);d.addEventListener('close',()=>resolve(saved),{once:true});
     });
   }
-  async function saveCurrent(){
-    if(busy)return false;
-    busy=true;
-    try{
-      await settle();
-      const item=current();
-      if(!item)return false;
-      if(item.savedAt&&!isDirty())return true;
-      const value=await getDocument();
-      if(!value||active!==item.id)return false;
-      const generation=editGeneration();
-      writingVersion=true;
-      const row=await send({operation:'save',id:item.id,expectedRevision:item.revision,expectedDraftRevision:item.draft?.revision??0,confirmed:true,document:structuredClone(value)});
-      if(active!==item.id)return false;
-      if(generation!==editGeneration()&&onSavedWithNewEdits){
-        onSavedWithNewEdits(row);
-        return false;
-      }
-      await choose(row,false);
-      status('');showResultToast('已保存');
-      return true;
-    }catch(e){status(({resume_job_content_required:'至少填写一项简历内容再保存。',resume_general_copy_not_available:'已保存的岗位简历不能同时生成通用副本。'})[e.message]??('保存失败：'+e.message));return false;}
-    finally{writingVersion=false;busy=false;}
-  }
+  const saveCurrent=createResumeSave({
+    busy:()=>busy,lock:value=>{busy=value;},writing:value=>{writingVersion=value;},
+    settle,current,isDirty,getDocument,editGeneration,send,onSavedWithNewEdits,choose,
+    isActive:id=>active===id,
+    success(){status('');showResultToast('已保存');},
+    failure(e){status(({resume_job_content_required:'至少填写一项简历内容再保存。',resume_general_copy_not_available:'已保存的岗位简历不能同时生成通用副本。'})[e.message]??('保存失败：'+e.message));}
+  });
   async function guard(){
     if(busy)return false;
     try{if(await settle()===false)return false;}catch(e){status('草稿同步失败：'+e.message+'；当前内容仍保留。');return false;}if(!isDirty())return true;
@@ -80,19 +64,30 @@ export function createResumeLibrary({api,getDocument,isDirty,settle,onOpen,onEmp
   async function nameResume(operation,source){
     await settle();
     const pendingSource=operation==='save_as'&&current()?.pendingJobKey?current():null;
-    const {d,body,result,footer}=dialog(operation==='rename'?'重命名简历':operation==='duplicate'?'复制简历':operation==='save_as'?'另存为新简历':'新建独立简历');
-    const form=node(body,'form');form.id='resume-name-'+crypto.randomUUID();form.noValidate=true;const label=node(form,'label','简历名称'),name=node(label,'input');name.required=true;name.maxLength=200;name.value=operation==='rename'?source.name:operation==='duplicate'?source.name+' 副本':'';name.placeholder='例如：杭州产品运营简历';
-    let copyBindings,completed=false,nameLocks=[];
-    const lockName=value=>{if(value){nameLocks=[...d.querySelectorAll('button,input,select,textarea')].map(control=>[control,control.disabled]);for(const [control]of nameLocks)control.disabled=true;}else for(const [control,disabled]of nameLocks)control.disabled=disabled;};d.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
     const destination=pendingSource?.pendingJobKey;
-    if(destination!==undefined){const job=data.jobs.find(job=>resumeJobMatches(job,destination));const source=node(body,'p',job?'关联岗位：'+[job.title,job.company].filter(Boolean).join(' · '):'来源岗位已不存在，请返回我的岗位核对。');source.className='resume-create-job';form.before(source);}
-    d.classList.add('resume-name-dialog');let startMode;if(operation==='create'){const options=node(form,'fieldset');options.className='resume-start-options';node(options,'legend','开始方式');for(const [value,text]of [['blank','空白简历'],['reference','参考结构']]){const l=node(options,'label');const input=node(l,'input');input.type='radio';input.name='resume-start';input.value=value;input.checked=value==='blank';const copy=node(l,'span');node(copy,'strong',value==='reference'?'参考结构（含可编辑示例）':text);}installRadioIndicator(options);startMode={get value(){return options.querySelector('input:checked')?.value??'blank';}};}
-    if(operation==='duplicate'&&source.jobKeys.length){const l=node(form,'label');copyBindings=node(l,'input');copyBindings.type='checkbox';l.append('复制岗位关联');}
-    const submit=button(footer,operation==='rename'?'保存名称':operation==='duplicate'?'创建副本':operation==='save_as'?'另存并编辑':'创建并编辑',async()=>{if(busy)return;if(!name.value.trim()){result.textContent='请输入简历名称。';name.focus();return;}busy=true;lockName(true);try{const value=operation==='save_as'?await getDocument():undefined;if(operation==='save_as'&&!value)return;const {item,reused}=await sendResult({operation,name:name.value,...(source?{id:source.id,expectedRevision:source.revision}:pendingSource?{id:pendingSource.id,expectedRevision:pendingSource.revision}:{}),...(operation==='save_as'?{document:value}:{}),...(operation==='create'?{template:'standard',startMode:startMode?.value??'blank',legacyReferenceIds:data.library.items.filter(row=>!row.starterMode&&localStorage.getItem('career-resume-reference:'+row.id)==='true').map(row=>row.id)}:{}),copyBindings:copyBindings?.checked===true});
-      if(operation!=='rename'&&(surface==='resumes'||!reused||current()?.id!==item.id))await choose(item,!!reused);
-      if(reused)showResultToast(resumeHasDraft(item)?'已打开已有草稿':('已打开已有的'+(startMode?.value==='reference'?'示例简历':'空白简历')));completed=true;status(operation==='rename'?'名称已保存。':'');d.close();}catch(e){failure(result,e);}finally{busy=false;lockName(false);}});
-    submit.className='resume-primary';submit.type='submit';submit.setAttribute('form',form.id);const saveName=submit.onclick;submit.onclick=null;form.onsubmit=event=>{event.preventDefault();void saveName();};
-    return new Promise(resolve=>{d.addEventListener('close',()=>resolve(completed),{once:true});name.focus();});
+    const job=destination===undefined?undefined:data.jobs.find(job=>resumeJobMatches(job,destination));
+    return requestResumeName({
+      open:dialog,operation,source,indicate:installRadioIndicator,failure,
+      destination:destination===undefined?undefined:job?'关联岗位：'+[job.title,job.company].filter(Boolean).join(' · '):'来源岗位已不存在，请返回我的岗位核对。',
+      busy:()=>busy,lock:value=>{busy=value;},
+      async save(name,startMode,copyBindings){
+        const value=operation==='save_as'?await getDocument():undefined;
+        if(operation==='save_as'&&!value)return false;
+        const target=source??pendingSource;
+        const {item,reused}=await sendResult({
+          operation,name,
+          ...(target?{id:target.id,expectedRevision:target.revision}:{}),
+          ...(operation==='save_as'?{document:value}:{}),
+          ...(operation==='create'?{template:'standard',startMode,
+            legacyReferenceIds:data.library.items.filter(row=>!row.starterMode&&localStorage.getItem('career-resume-reference:'+row.id)==='true').map(row=>row.id)}:{}),
+          copyBindings
+        });
+        if(operation!=='rename'&&(surface==='resumes'||!reused||current()?.id!==item.id))await choose(item,!!reused);
+        if(reused)showResultToast(resumeHasDraft(item)?'已打开已有草稿':('已打开已有的'+(startMode==='reference'?'示例简历':'空白简历')));
+        status(operation==='rename'?'名称已保存。':'');
+        return true;
+      }
+    });
   }
   async function openJobVariant(target,mode,source,additionalForJob,experienceSelection){
     const name=target.title.slice(0,188)+' · 岗位简历';
@@ -109,98 +104,46 @@ export function createResumeLibrary({api,getDocument,isDirty,settle,onOpen,onEmp
       if(!draft){await refresh();draft=data.library.items.find(item=>item.id===target.pendingResumeId);}
       if(draft){if(draft.id!==active)await choose(draft);return true;}
     }
-    const candidates=data.library.items.filter(item=>item.savedAt);
-    const {d,body,result,footer}=dialog('准备岗位简历');
-    d.classList.add('resume-name-dialog','resume-job-base-dialog');
-    const identity=node(body,'div');identity.className='resume-job-picker-target';result.before(identity);
-    const primary=node(identity,'div');primary.className='resume-target-primary';
-    node(primary,'strong',target.title);
-    node(primary,'span','目标岗位').className='resume-target-label';
-    if(target.company)node(identity,'p',target.company).className='resume-target-company';
-    const starts=node(body,'fieldset');starts.className='resume-start-options';
-    node(starts,'legend','开始方式');
-    const choices=[...(candidates.length?[['copy','用已有简历做一份']]:[]),['experience','从我的经历带入'],['blank','直接填写']];
-    const copyBlock=node(body,'label','已有简历'),selection=node(copyBlock,'select');
-    selection.name='source-resume';selection.setAttribute('aria-label','已有简历');
-    for(const item of candidates)selection.add(new Option(item.name+'（'+versionName(item)+'）',item.id));
-    if(candidates.some(item=>item.id===active))selection.value=active;
-    const method=()=>starts.querySelector('input:checked')?.value;
-    for(const [mode,label]of choices){
-      const row=node(starts,'label'),radio=node(row,'input');
-      radio.type='radio';radio.name='job-resume-start';radio.value=mode;
-      const caption=node(row,'span');node(caption,'strong',label);
-      if(mode==='blank'){
-        radio.setAttribute('aria-label',label);
-        const hint=node(caption,'small','手填内容只保存在这份简历里，不会加入“我的经历”。');
-        hint.id='resume-blank-note';radio.setAttribute('aria-describedby',hint.id);
-      }
-    }
-    const chooseMode=mode=>starts.querySelector('input[value='+mode+']');
-    const picker=jobResumeExperiencePicker(body,footer,data.profile,data.availableExperiences,{
-      onChange:()=>syncChoices(),
-      openBlank:()=>{const blank=chooseMode('blank');blank.click();blank.focus();}
+    return startJobResume({
+      open:(title,introduction)=>openLibraryDialog(title,{watchActionFeedback,removeSurface},introduction),
+      target,active,versionName,indicate:installRadioIndicator,failure,
+      candidates:data.library.items.filter(item=>item.savedAt),
+      busy:()=>busy,lock:value=>{busy=value;},
+      picker:({body,footer},onChange,openBlank)=>jobResumeExperiencePicker(body,footer,data.profile,data.availableExperiences,{onChange,openBlank}),
+      save:(mode,source,selection)=>openJobVariant(target,mode,source,additionalForJob,selection)
     });
-    chooseMode(candidates.length?'copy':picker.hasChoices?'experience':'blank').checked=true;
-    installRadioIndicator(starts);
-    let complete=false;
-    const apply=button(footer,'开始填写',async()=>{
-      if(busy)return;
-      const mode=method(),source=mode==='copy'?candidates.find(item=>item.id===selection.value):null;
-      const selected=mode==='experience'?picker.state(true):null;
-      if(mode==='copy'&&!source||selected&&!selected.valid)return;
-      const controls=[...d.querySelectorAll('button,select,input')].map(control=>[control,control.disabled]);
-      busy=true;for(const [control]of controls)control.disabled=true;
-      try{await openJobVariant(target,mode,source,additionalForJob,selected?.payload);complete=true;d.close();}
-      catch(e){failure(result,e);}
-      finally{busy=false;for(const [control,disabled]of controls)control.disabled=disabled;}
-    });
-    apply.className='resume-primary';
-    function syncChoices(){
-      const mode=method(),fromExperience=mode==='experience';
-      starts.querySelector('#resume-blank-note').hidden=mode!=='blank';
-      copyBlock.hidden=mode!=='copy';selection.disabled=copyBlock.hidden;
-      d.classList.toggle('job-resume-selecting',fromExperience&&picker.hasChoices);
-      const {valid}=picker.state(fromExperience);
-      apply.disabled=fromExperience&&!valid;
-    }
-    starts.addEventListener('change',()=>{result.textContent='';syncChoices();});syncChoices();
-    d.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
-    const heading=d.querySelector('h2');heading.tabIndex=-1;heading.focus({preventScroll:true});
-    return new Promise(resolve=>d.addEventListener('close',()=>resolve(complete),{once:true}));
   }
   function versionName(item){
     if(!item.savedAt)return '未保存草稿';
     return '已保存 v'+(item.versions?.at(-1)?.revision??item.revision)+(resumeHasDraft(item)?' · 另有未保存修改':'');
   }
   async function bind(item){
-    const {d,body,result,footer}=dialog('关联岗位');d.classList.add('resume-binding-dialog','resume-binding-compact');node(body,'p',item.name+' · '+versionName(item)).className='resume-binding-identity';const toolbar=node(body,'div');toolbar.className='resume-binding-toolbar';const searchLabel=node(toolbar,'label'),search=node(searchLabel,'input');searchLabel.className='resume-binding-search';searchLabel.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 5 5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>');search.type='search';search.placeholder='搜索岗位或公司';search.setAttribute('aria-label','搜索岗位');const filters=node(toolbar,'div');filters.className='resume-binding-filters';filters.role='group';filters.setAttribute('aria-label','岗位范围');let onlySelected=false,reviewChanges=false;
-    const all=button(filters,'全部',()=>{onlySelected=false;reviewChanges=false;draw();}),chosen=button(filters,'已选',()=>{onlySelected=true;reviewChanges=false;draw();});
-    const changes=button(filters,'',()=>{reviewChanges=!reviewChanges;draw();});const list=node(body,'div');list.className='resume-binding-list';const picks=[];
-    const wasBound=job=>item.jobKeys.some(key=>resumeJobMatches(job,key));
-    for(const j of [...data.jobs].sort((a,b)=>Number(wasBound(b))-Number(wasBound(a)))){const wrap=node(list,'div');wrap.className='resume-binding-option';const row=node(wrap,'label');row.className='resume-job-choice';const c=node(row,'input');c.type='checkbox';const wasLinked=wasBound(j);c.checked=wasLinked;const info=node(row,'div');const title=node(info,'strong',j.title),meta=node(info,'small',[j.company,j.location].filter(Boolean).join(' · '));const badge=node(row,'small');badge.className='resume-bound-tag';c.setAttribute('aria-label','关联 '+j.title);const full=button(wrap,'全名',()=>{const detail=dialog('岗位详情');node(detail.body,'strong',j.title).style.overflowWrap='anywhere';node(detail.body,'p',[j.company,j.location].filter(Boolean).join(' · '));detail.footer.firstElementChild.textContent='关闭';});full.className='resume-binding-full';full.setAttribute('aria-label','查看完整岗位名：'+j.title);full.hidden=true;picks.push({j,row,c,badge,wasLinked,wrap,title,meta,full});}
-    const unavailableKeys=item.jobKeys.filter(key=>!picks.some(p=>resumeJobMatches(p.j,key)));
-    const unavailable=unavailableKeys.map(key=>{
-      const row=node(list,'div');row.className='resume-binding-option';
-      const info=node(row,'div');node(info,'strong',key);node(info,'small','待解除').className='resume-bound-tag';
-      row.hidden=true;return row;
+    const host=dialog('关联岗位'),{d,result}=host;
+    d.classList.add('resume-binding-dialog','resume-binding-compact');
+    let saved=false;
+    mountResumeBindings(host,{
+      identity:item.name+' · '+versionName(item),
+      keys:item.jobKeys,jobs:data.jobs,matches:resumeJobMatches,busy:()=>busy,
+      detail(job){
+        const detail=dialog('岗位详情');
+        node(detail.body,'strong',job.title).style.overflowWrap='anywhere';
+        node(detail.body,'p',[job.company,job.location].filter(Boolean).join(' · '));
+        detail.footer.firstElementChild.textContent='关闭';
+      },
+      async save(jobKeys){
+        if(busy)return;
+        busy=true;
+        try{
+          await settle();
+          await send({operation:'bind',id:item.id,expectedRevision:item.revision,jobKeys});
+          status('岗位关联已更新。');
+          saved=true;
+          d.close();
+        }catch(e){failure(result,e);}
+        finally{busy=false;}
+      },
     });
-    const empty=node(list,'p');empty.className='resume-binding-empty';const before=JSON.stringify([...picks.filter(p=>p.wasLinked).map(p=>p.j.key),...unavailableKeys].sort()),selected=()=>picks.filter(p=>p.c.checked).map(p=>p.j.key),changed=()=>JSON.stringify(selected().sort())!==before;const cancel=footer.querySelector('button'),count=node(footer,'output');count.className='resume-binding-count';count.setAttribute('aria-live','polite');footer.prepend(count);let saved=false;
-    const save=button(footer,'保存关联',async()=>{if(busy)return;const targetKeys=selected();busy=true;save.disabled=true;save.textContent='保存中…';setSaving(true);try{await settle();await send({operation:'bind',id:item.id,expectedRevision:item.revision,jobKeys:targetKeys});status('岗位关联已更新。');saved=true;d.close();}catch(e){failure(result,e);}finally{busy=false;setSaving(false);save.textContent='保存关联';if(d.open)draw();}});save.className='resume-primary';
-    function setSaving(value){for(const control of [search,all,chosen,changes,cancel,d.querySelector('header>button'),...picks.map(p=>p.c)])control.disabled=value;}
-    const measure=()=>{
-      const visible=picks.filter(p=>!p.wrap.hidden);
-      const clipped=visible.map(({title})=>title.scrollHeight>title.clientHeight+1);
-      visible.forEach(({full},i)=>{full.hidden=!clipped[i];});
-    };
-    const sizing=new ResizeObserver(measure);sizing.observe(list);d.addEventListener('close',()=>sizing.disconnect(),{once:true});
-    function draw(){let shown=0;const query=search.value.trim().toLowerCase(),n=selected().length;
-      const added=picks.filter(p=>p.c.checked&&!p.wasLinked).length,removed=unavailable.length+picks.filter(p=>!p.c.checked&&p.wasLinked).length;
-      changes.hidden=added+removed===0;if(changes.hidden)reviewChanges=false;
-      changes.textContent='新增 '+added+' ／ 解除 '+removed;changes.setAttribute('aria-pressed',String(reviewChanges));
-      search.disabled=busy||reviewChanges;
-      for(const row of unavailable){row.hidden=!reviewChanges;if(!row.hidden)shown++;}
-      for(const {j,row,c,badge,wasLinked,wrap,title,meta}of picks){row.dataset.selected=String(c.checked);wrap.hidden=row.hidden=reviewChanges?wasLinked===c.checked:!((!onlySelected||c.checked)&&[j.title,j.company,j.location].join(' ').toLowerCase().includes(query));badge.textContent=wasLinked?(c.checked?'已关联':'待解除'):'待关联';badge.hidden=!wasLinked&&!c.checked;if(!row.hidden){shown++;highlightSearch(title,j.title,reviewChanges?'':query);highlightSearch(meta,[j.company,j.location].filter(Boolean).join(' · '),reviewChanges?'':query);}}count.textContent='已选 '+n+' 个岗位';chosen.textContent='已选 '+n;all.setAttribute('aria-pressed',String(!reviewChanges&&!onlySelected));chosen.setAttribute('aria-pressed',String(!reviewChanges&&onlySelected));empty.textContent=shown?'':!picks.length?'还没有加入我的岗位。':onlySelected&&!n?'还未选择岗位。':'没有符合条件的岗位。';empty.hidden=shown>0;save.disabled=busy||!changed();measure();}
-    search.oninput=draw;for(const {c,row}of picks)c.onchange=()=>{const hadFocus=document.activeElement===c;draw();if(hadFocus&&row.hidden)(reviewChanges?changes:onlySelected?chosen:all).focus({preventScroll:true});};if(!picks.length){const actions=node(list,'div');actions.className='resume-job-empty-actions';const a=node(actions,'a','前往岗位池');a.href='/opportunities';}const close=()=>{if(!busy)d.close();};d.querySelector('header>button').onclick=cancel.onclick=close;d.addEventListener('cancel',e=>{e.preventDefault();close();});draw();requestAnimationFrame(()=>requestAnimationFrame(()=>{if(d.open)d.style.height=Math.ceil(d.getBoundingClientRect().height)+'px';}));return new Promise(resolve=>d.addEventListener('close',()=>resolve(saved),{once:true}));
+    return new Promise(resolve=>d.addEventListener('close',()=>resolve(saved),{once:true}));
   }
 
   async function remove(item,{draftOnly=!item.savedAt}={}){
@@ -266,33 +209,19 @@ export function createResumeLibrary({api,getDocument,isDirty,settle,onOpen,onEmp
     if(!wanted())return;
     const item=historyData.library?.items.find(row=>row.id===resumeId);
     if(!item){status('请先打开一份简历。');return;}
-    const {d,body,result,footer}=dialog('版本预览');result.remove();d.classList.add('resume-history-dialog','resume-history-compact');footer.firstElementChild.textContent='关闭';const head=d.querySelector('header'),heading=head.querySelector('h2');heading.classList.add('visually-hidden');d.prepend(heading);head.remove();const rows=resumeHistoryRows(item,historyData),detail=node(body,'section');detail.className='resume-history-canvas';let ticket=0,screen,request,currentRow;
-    const restoreButton=button(footer,'恢复为新简历',async()=>{const row=currentRow;if(busy||!row)return;const restore=dialog('恢复为新简历');restore.d.classList.add('resume-name-dialog');
-      const savedAt=new Date(row.date);const source=[item.name,row.name];if(row.date&&Number.isFinite(savedAt.getTime()))source.push(savedAt.toLocaleString());
-      node(restore.body,'p',source.join(' · ')).className='resume-manager-note';
-      const label=node(restore.body,'label','新简历名称'),name=node(label,'input');name.value=row.version?item.name+' · '+row.name+' 副本':(historyData.library.items.find(x=>x.archiveSourceId===row.id)?.name??row.name+' · 编辑副本');name.disabled=!row.version;name.maxLength=200;let submitting=false;
-      const stillSelected=()=>restore.d.open&&d.open&&active===resumeId&&currentRow?.id===row.id;
-      const submit=button(restore.footer,'创建恢复副本',async()=>{
-        if(busy||submitting||!stillSelected())return;
-        if(!name.value.trim()){restore.result.textContent='请输入简历名称。';name.focus();return;}
-        const copyName=name.value;
-        submitting=true;submit.disabled=true;
-        let ownsWrite=false;
-        try{
-          if(!await guard()||!stillSelected())return;
-          busy=true;ownsWrite=true;await refresh();if(!stillSelected())return;
-          const sourceItem=data.library.items.find(x=>x.id===item.id);
-          if(row.version&&!sourceItem?.versions?.some(v=>v.id===row.id))throw Error('原简历版本已不可用');
-          const copy=await send(row.version?{operation:'from_version',id:item.id,expectedRevision:sourceItem.revision,versionId:row.id,name:copyName}:{operation:'from_archive',archiveId:row.id});
-          if(stillSelected()){await choose(data.library.items.find(x=>x.id===copy.id),false);restore.d.close();d.close();}
-        }catch(e){if(restore.d.open)failure(restore.result,e);}
-        finally{if(ownsWrite)busy=false;submitting=false;submit.disabled=false;}
-      });
-      submit.className='resume-primary';name.focus();
-    });restoreButton.className='secondary';
-    const show=async row=>{currentRow=row;d.dataset.versionId=row.id;d.setAttribute('aria-description',row.name);const turn=++ticket;request?.abort();request=new AbortController();screen?.destroy();detail.replaceChildren();detail.setAttribute('aria-busy','true');const loading=node(detail,'span','正在读取版本…');loading.className='visually-hidden';loading.role='status';const frame=node(detail,'iframe');frame.title='历史版本只读预览';frame.className='resume-library-print';screen=resumeScreenPreview(frame,{naturalHeight:true,onEscape:()=>d.close(),workspaceControls:true,minPercent:10,onReady:()=>{loading.remove();detail.removeAttribute('aria-busy');}});detail.querySelector('.resume-preview-identity')?.remove();try{const url=row.version?'/api/profile/resumes?print='+encodeURIComponent(item.id)+'&version='+encodeURIComponent(row.id):'/api/profile/career/print?id='+encodeURIComponent(row.id),response=await fetch(url,{headers:{'x-profile-key':localStorage.getItem('career-profile-local-key')},signal:request.signal});if(!response.ok)throw Error('版本读取失败');const html=await response.text();if(!d.open||turn!==ticket)return;screen.load(html);}catch(e){if(e.name!=='AbortError'&&turn===ticket){loading.className='status';detail.removeAttribute('aria-busy');failure(loading,e);}}};
-    if(rows.length)void show(rows.find(r=>r.id===selectedVersionId)??rows[0]);else{restoreButton.disabled=true;node(detail,'p','还没有保存版本。');}
-    d.addEventListener('close',()=>{ticket++;request?.abort();screen?.destroy();},{once:true});
+    mountVersionPreview(resumeHistoryRows(item,historyData),selectedVersionId,{
+      dialog, source:item, items:historyData.library.items, screen:resumeScreenPreview,
+      guard, refresh, current, send, failure,
+      isActive:()=>active===resumeId,
+      busy:()=>busy,
+      lock:value=>{busy=value;},
+      choose:id=>choose(data.library.items.find(entry=>entry.id===id),false),
+      async read(url,signal){
+        const response=await fetch(url,{headers:{'x-profile-key':localStorage.getItem('career-profile-local-key')},signal});
+        if(!response.ok)throw Error('版本读取失败');
+        return response.text();
+      },
+    });
   }
 
   async function manageLibrary(){

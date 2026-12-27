@@ -1,3 +1,5 @@
+import {mountSourceSearchMetrics,mountVerificationFailures,sourceLinkHref,verificationLabel,verificationSummary} from './appearance-page.mjs';
+import {createSourceTable,mountSourceLedger,mountSourceSamples,mountSampleFacts,mountSourceChanges,createSourceRows} from './appearance-page.mjs';
 import {installSourceFilters} from './source-evidence-filters.mjs';
 import {setNotificationView} from './notification-center.mjs';
 import {gearPreferences,autoSaveSetting} from './gear-preferences.mjs';
@@ -10,7 +12,7 @@ import {watchActionFeedback} from './action-feedback.mjs';
 import {pageState} from './session-navigation.mjs';
 import {installSourceLedger,sourceJobsLink} from './source-ledger.mjs';
 import {installBulkSources} from './source-bulk.mjs';
-import {sourceActionState,prioritizeSources,sourceLoginAction,sourceLoginSupported} from './source-priority.mjs';
+import {sourceActionState,orderSourceLedger,sourceLoginAction,sourceLoginSupported} from './source-priority.mjs';
 import {discoveryChangeCount} from '/pool-progress.mjs';
 const takeFeedbackTrigger=installFeedbackTriggers(document);
 import {chooseAction,confirmAction,protectNavigation,anchoredPopover,emptyState,dialogTitleHelp,bindHoverHelp} from './ui-surfaces.mjs';
@@ -22,7 +24,7 @@ import {taskDialog} from '/task-dialog.mjs';
 import {afterSurfaceExit,reducedSurfaceMotion} from './surface-motion.mjs';
 const $ = id => document.getElementById(id), root = $('discovery-app'), status = $('discovery-status');
 watchActionFeedback(status);
-const sourceHead=document.createElement('div');sourceHead.className='page-head';const sourceIntro=document.createElement('p');sourceIntro.textContent='管理公开招聘来源，查看同步结果。';sourceHead.append(sourceIntro);const sourceTools=document.querySelector('main>header>.actions');sourceTools.className='page-tools';const back=document.querySelector('main>header a[href="/opportunities"]');back.className='small';sourceTools.prepend(back);$('source-add-open').className='secondary small';sourceHead.append(sourceTools);root.before(sourceHead);document.querySelector('main>header').hidden=true;root.querySelector(':scope>p')?.remove();const sourceLedger=installSourceLedger({root,head:sourceHead,tools:sourceTools,onFilter:filterSources,onCategoryChange:animateSourceCategory});
+const sourceHead=document.createElement('div');sourceHead.className='page-head';const sourceIntro=document.createElement('p');sourceIntro.textContent='管理公开招聘来源，查看同步结果。';sourceHead.append(sourceIntro);const sourceTools=document.querySelector('main>header>.actions');sourceTools.className='page-tools';const back=document.querySelector('main>header a[href="/opportunities"]');back.className='small';sourceTools.prepend(back);$('source-add-open').className='secondary small';sourceHead.append(sourceTools);root.before(sourceHead);document.querySelector('main>header').hidden=true;root.querySelector(':scope>p')?.remove();const sourceLedger=installSourceLedger({mountSourceLedger,root,head:sourceHead,tools:sourceTools,onFilter:filterSources,onCategoryChange:animateSourceCategory});
 let sourcesReady=false,aiSummary,hasAIUpdate=false,openingAIChanges=false;
 dialogTitleHelp(sourceHead.querySelector('h2'),'普通来源由工作台同步。AI 检索来源可单独或批量核对原文，岗位统一在岗位池中查看。',{id:'source-management-help'});
 const bulk=installBulkSources(root,{apply:applyBulkSources,isBusy:bulkBusy,onChange:()=>paintAIGroup()});
@@ -45,7 +47,7 @@ const api = (path, method, body, signal, onProgress) => request('job-discovery/'
 let busy = false, inspected = null, preview = null;
 const activeSyncs=new Map(),lastSyncStates=new Map(),sourceMutations=new Set();
 let switchingSourceId=null;
-const platformPending=new Map(),sourceOrder=new Map(),sourceActionTimes=new Map();let sourceLoadVersion=0;
+const platformPending=new Map(),sourceActionTimes=new Map();let sourceLoadVersion=0;
 const errors = {discovery_source_busy:'该来源或同一网站正在读取，请稍后再试。',discovery_stop_pending:'停止仍在处理中，来源设置尚未改变；请等待后重试。',discovery_source_removed:'来源已删除，请先从已删除中恢复。',discovery_task_changed:'同步任务已变化，请刷新来源状态；未停止其他任务。', discovery_source_unsupported: '当前还不支持从这个来源批量发现岗位。',
   discovery_source_session_required:'该网站当前需要额外页面会话，暂不能自动采集。可保留原始链接。',
   discovery_source_access_restricted:'该网站的公开岗位接口当前受限，暂不能自动采集。',
@@ -524,19 +526,6 @@ function renderPlatformConnection(source,actions){
 let sourcePins;
 const savingPins=new Set();
 const pinned=source=>!source.removed&&(Object.hasOwn(sourcePins??{},source.id)?sourcePins[source.id]:source.defaultPinned===true);
-function paintPin(control,source){
- const on=pinned(source),label=on?'取消置顶':'置顶';
- if(!control.firstChild){
-  const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
-  icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
-  const path=document.createElementNS(icon.namespaceURI,'path');
-  path.setAttribute('d','M14.5 3 21 9.5l-1.5 1.4-1.6-.4-4.2 5.2-.2 2.5-1.2 1.1-7.6-7.6 1.1-1.2 2.5-.2 5.2-4.2-.4-1.6Z M8.5 15.5 3 21');
-  icon.append(path);control.append(icon);
- }
- control.setAttribute('aria-pressed',String(on));
- control.setAttribute('aria-label',label);
- control.title=label;
-}
 async function togglePin(control,source){
  if(savingPins.has(source.id))return;
  savingPins.add(source.id);control.setAttribute('aria-busy','true');
@@ -552,118 +541,16 @@ async function togglePin(control,source){
  }catch{showResultToast('置顶设置未保存，请重试。',{error:true});}
  finally{savingPins.delete(source.id);control.removeAttribute('aria-busy');}
 }
-// Preserve measured off-screen heights, checkboxes and focus on untouched rows.
-function publishSourceRows(list,fragment,visible){
- if(!list.childElementCount){list.append(fragment);return;}
- const current=new Map([...list.children].map(row=>[row.dataset.sourceId,row]));
- let next=list.firstElementChild;
- for(const fresh of [...fragment.children]){
-  const id=fresh.dataset.sourceId,old=current.get(id);
-  current.delete(id);
-  const reuse=old&&old.dataset.automatic===fresh.dataset.automatic&&old.dataset.pending===fresh.dataset.pending&&
-   JSON.stringify(old.source)===JSON.stringify(fresh.source);
-  const row=reuse?old:fresh;
-  if(old&&!reuse){
-   if(next===old)next=fresh;
-   // A newly mounted auto-contained row otherwise reports the off-screen
-   // estimate in the first layout read, shifting every following row.
-   if(visible.has(id)){
-    fresh.style.contentVisibility='visible';
-    requestAnimationFrame(()=>{fresh.style.contentVisibility='';});
-   }
-   old.replaceWith(fresh);
-  }
-  if(row!==next){
-   if(row.isConnected&&list.moveBefore)list.moveBefore(row,next);
-   else list.insertBefore(row,next);
-  }
-  next=row.nextElementSibling;
- }
- for(const row of current.values())row.remove();
-}
-const rowTransitions=new WeakMap();
-function visibleSourcePositions(list){
- const positions=new Map();
- const scroller=document.getElementById('main-scroll');
- // Chrome anchors to the focused button when its row moves. Keep the window
- // at the user's current location even when animations are disabled.
- if(scroller)positions.scrollTop=scroller.scrollTop;
- if(!list.childElementCount||reducedSurfaceMotion())return positions;
- const frame=list.closest('#source-ledger-scroll')?.getBoundingClientRect();
- const scroll=document.getElementById('main-scroll')?.getBoundingClientRect();
- const top=Math.max(0,frame?.top??0,scroll?.top??0),bottom=Math.min(innerHeight,frame?.bottom??innerHeight,scroll?.bottom??innerHeight);
- for(const row of list.querySelectorAll(':scope>tr[data-source-id]:not([hidden])')){
-  const rect=row.getBoundingClientRect();
-  if(rect.height&&rect.bottom>top-rect.height&&rect.top<bottom+rect.height){
-   positions.set(row.dataset.sourceId,{row,top:rect.top,height:rect.height,visible:rect.bottom>top&&rect.top<bottom});
-  }
- }
- return positions;
-}
-function moveVisibleSources(list,before){
- const scroller=document.getElementById('main-scroll');
- if(scroller&&before?.scrollTop!=null&&scroller.scrollTop!==before.scrollTop)scroller.scrollTop=before.scrollTop;
- if(!before?.size)return;
- for(const {row} of before.values())rowTransitions.get(row)?.cancel();
- const after=visibleSourcePositions(list);
- const options={duration:200,easing:'cubic-bezier(.2,.7,.25,1)'};
- const positions=new Map([...list.children].map(row=>[row.dataset.sourceId,row]));
- const leaving=[];
- let shortShift=false;
- for(const [id,old] of before){
-  if(after.has(id)||!old.visible)continue;
-  const row=positions.get(id);
-  if(!row||row.hidden){shortShift=true;continue;}
-  leaving.push({row,offset:old.top-row.getBoundingClientRect().top});
- }
- // The destination can be thousands of pixels away. Keep the departing
- // row over its old slot only while its neighbours close the gap. No clones
- // or duplicate controls, and never reveal the intermediate offscreen rows.
- for(const {row,offset} of leaving){
-  const animation=row.animate([
-   {transform:'translateY('+offset+'px)',opacity:1,pointerEvents:'none'},
-   {transform:'translateY('+(offset-Math.sign(offset)*8)+'px)',opacity:0,pointerEvents:'none'}
-  ],options);
-  rowTransitions.set(row,animation);
- }
- for(const [id,{row,top,height}] of after){
-  const old=before.get(id);
-  const delta=old?old.top-top:8;
-  if(Math.abs(delta)<1)continue;
-  const adjacent=old&&!shortShift&&Math.abs(delta)<=Math.max(height,old.height)+4;
-  const distance=adjacent?delta:Math.sign(delta)*Math.min(8,Math.abs(delta));
-  rowTransitions.set(row,row.animate([
-   {transform:'translateY('+distance+'px)',opacity:adjacent?1:.48},
-   {transform:'none',opacity:1}
-  ],options));
- }
-}
-function orderSourceRows(previousPositions,list=$('discovery-list'),onlyId){
- const rows=[...list.children].filter(row=>row.dataset.sourceId),byId=new Map(rows.map(row=>[row.source.id,row])),stateFor=source=>({state:source.status==='running'?'running':lastSyncStates.get(source.id)??source.status,pending:byId.get(source.id)?.dataset.pending==='true',active:activeSyncs.has(source.id),platformOperation:platformPending.get(source.id)});
- for(const row of rows){if(onlyId&&row.source.id!==onlyId)continue;if(!sourceOrder.has(row.source.id))sourceOrder.set(row.source.id,sourceOrder.size);const state=sourceActionState(row.source,stateFor(row.source));row.dataset.needsAction=String(state.needsAction);row.dataset.priorityGroup=state.group;const badge=row.querySelector('.source-state-label');if(state.label){badge.textContent=state.label;badge.dataset.state=state.tone??badge.dataset.state;}const enabled=row.querySelector('.source-enabled-label');if(enabled)enabled.hidden=(!row.source.searchOnly&&row.source.enabled)||badge.textContent===enabled.textContent||row.source.removed;}
- const focus=document.activeElement,focusedRow=focus?.closest?.('#discovery-list>tr[data-source-id]');
- const sorted=prioritizeSources(rows.map(row=>row.source),{order:sourceOrder,stateFor});
- const rank=s=>newSourceOrder.get(registration(s))??0;
- sorted.sort((a,b)=>Number(pinned(b))-Number(pinned(a))||rank(b)-rank(a));
- const query=$('source-search').value.trim().toLowerCase();
- // A detached batch has no previous geometry and will be filtered once on insertion.
- const changes=list.isConnected&&!previousPositions&&(sorted.some((source,i)=>source!==rows[i].source)||rows.some(row=>row.hidden===(inRun(row)&&sourceLedger.matches(row)&&row.dataset.search.includes(query))));
- const positions=previousPositions??(changes?visibleSourcePositions(list):null);
- if(onlyId&&byId.has(onlyId)){
-  const index=sorted.findIndex(item=>item.id===onlyId);
-  const row=byId.get(onlyId),next=byId.get(sorted[index+1]?.id)??null;
-  if(row.nextElementSibling!==next){
-   if(list.moveBefore)list.moveBefore(row,next);
-   else list.insertBefore(row,next);
-  }
-  if(focusedRow&&focus.isConnected&&document.activeElement!==focus)focus.focus({preventScroll:true});
-  return positions;
- }
- let position=list.firstElementChild;
- for(const source of sorted){const row=byId.get(source.id);if(row!==position){if(typeof list.moveBefore==='function')list.moveBefore(row,position);else list.insertBefore(row,position);}position=row.nextElementSibling;}
- if(focusedRow&&focus.isConnected&&document.activeElement!==focus)focus.focus({preventScroll:true});
- return positions;
-}
+const {publishSourceRows,visibleSourcePositions,moveVisibleSources,orderSourceRows,revealForMeasurement}=createSourceTable({
+ reducedSurfaceMotion,sourceActionState,orderSourceLedger,pinned,
+ activity:source=>({
+  state:source.status==='running'?'running':lastSyncStates.get(source.id)??source.status,
+  active:activeSyncs.has(source.id),platformOperation:platformPending.get(source.id)
+ }),
+ rank:source=>newSourceOrder.get(registration(source))??0,
+ matches:row=>inRun(row)&&sourceLedger.matches(row),
+ query:()=>$('source-search').value.trim().toLowerCase()
+});
 function paintSyncControls(previousPositions,ordered=false,onlyId){
  for(const card of $('discovery-list').children){if(!card.dataset.sourceId)continue;
   if(onlyId&&card.dataset.sourceId!==onlyId)continue;
@@ -697,10 +584,7 @@ function applySourceSwitch(source,automatic,result){
  fresh.className='source-ledger-row';
  layoutSource(fresh,next,{automatic,pending:old.dataset.pending==='true'});
  const before=visibleSourcePositions(list);
- if(before.has(source.id)){
-  fresh.style.contentVisibility='visible';
-  requestAnimationFrame(()=>{fresh.style.contentVisibility='';});
- }
+ if(before.has(source.id))revealForMeasurement(fresh);
  old.replaceWith(fresh);
  paintSyncControls(before,false,source.id);
  return true;
@@ -813,56 +697,25 @@ function observeSource(event){
 for(const event of ['pointerover','focusin'])sourceRows.addEventListener(event,observeSource);
 sourceRows.addEventListener('click',event=>{const row=event.target.closest('tr[data-source-id]');if(row?.parentElement===sourceRows&&!event.target.closest('button,a,input,select,label,summary')&&!getSelection()?.toString())showSourceDetails(row.source);});
 sourceRows.addEventListener('keydown',event=>{const row=event.target;if(row.parentElement===sourceRows&&row.source&&['Enter',' '].includes(event.key)){event.preventDefault();showSourceDetails(row.source);}});
-function layoutSource(card,source,{pending=false,automatic=false}={}){
- source={...source,removed:source.removed??!!source.removedAt};const observed=Date.parse(source.lastSyncAt??source.lastRunAt),local=Date.parse(sourceActionTimes.get(source.id));if(!activeSyncs.has(source.id)&&Number.isFinite(local)&&Number.isFinite(observed)&&observed>=local){lastSyncStates.delete(source.id);sourceActionTimes.delete(source.id);}card.source=source;card.dataset.sourceId=source.id;card.dataset.automatic=String(automatic);card.dataset.pending=String(pending);card.dataset.removed=String(source.removed);card.dataset.search=(source.name+' '+source.sourceUrl+' '+(source.coverage??'')).toLowerCase();card.dataset.enabled=String(!!source.enabled&&!source.removed);card.dataset.state=source.removed?'removed':pending?'verification':source.status??'never';
- const identity=add(card,'td','');identity.className='source-identity';const copy=add(identity,'div','');copy.className='grow';const titleLine=add(copy,'div','');titleLine.className='source-title-line';
- const heading=add(titleLine,'h3',source.name);
- if(!source.removed){
-  const control=button(titleLine,'',()=>togglePin(control,source));
-  control.dataset.sourcePin='';paintPin(control,source);
- }
- const id=registration(source);
- if(source.isNew&&!source.removed){
+const {layoutSource,paintPin}=createSourceRows({
+ sourceLoginAction,sourceLoginSupported,sourceHost,searchSourceScale,aiBadge,pinned,togglePin,
+ showSourceDetails,platformAction,refreshAI,manageSource,sourceJobsLink,
+ decorate:card=>bulk.decorate(card),
+ start:(source,automatic)=>sourceMutations.size?showResultToast('请先完成当前操作。'):action('正在同步岗位…',()=>syncSource(source,automatic)),
+ status:(source,automatic)=>({batch:automatic&&batchReasons.get(source.id),failureId,syncLabels,aiState}),
+ recordNew(source){
+  const id=registration(source);
   newSourceOrder.set(id,Date.parse(source.createdAt)||1);
-  if(!seenSources.has(id))add(heading,'span','新').className='source-new';
- }
- const link=add(copy,'a',sourceHost(source.sourceUrl));link.className='workbench-text-link';link.setAttribute('aria-label','打开'+source.name+'招聘入口：'+source.sourceUrl);link.href=source.sourceUrl;link.title=source.sourceUrl;link.target='_blank';link.rel='noopener noreferrer';
- if(source.searchOnly&&!source.removed)add(copy,'p','全站在招 '+searchSourceScale(source));
- if(source.kind==='ai'){card.dataset.sourceKind='ai';aiBadge(copy);}
- const state=add(card,'td',''),enabledLabel=add(state,'span',source.removed?'已删除':source.enabled?'已启用':source.activationState==='setup'?'未启用':'已停用');enabledLabel.className='source-enabled-label';enabledLabel.dataset.enabled=String(!!source.enabled&&!source.removed);
- const time=add(card,'td','');time.className='source-time';add(time,'p',source.lastSyncAt||source.lastRunAt?new Date(source.lastSyncAt??source.lastRunAt).toLocaleString('zh-CN'):'—');if(source.lastSuccessAt){const last=add(time,'p','成功：'+new Date(source.lastSuccessAt).toLocaleString('zh-CN'));last.className='source-last-success';}
- state.className='source-status';state.dataset.status=source.status??'';const label=add(state,'span',source.removed?'已删除':pending?'待核验':!source.enabled?'已停用':((source.kind==='ai'?aiState[source.status]:syncLabels[source.status])??({unsupported:'暂不覆盖',never:'尚未同步'}[source.status]??'已登记')));state.prepend(label);label.className='source-state-label';label.dataset.state=source.removed?'removed':!source.enabled?'disabled':source.status??'never';
- if(automatic&&source.verification?.status==='verified')Number.isFinite(source.jobCount)&&add(state,'p','岗位池 '+source.jobCount+' 个');if(!source.searchOnly&&source.status!=='running'&&source.connection?.status!=='busy'&&source.failureReason&&(source.enabled||source.activationState==='setup')){const reason=add(state,'p',source.failureReason);reason.className='source-failure';reason.title=source.failureReason==='网站协议限制自动读取。'?'网站限制自动读取':source.failureReason;}
- if(source.searchOnly&&!source.removed)add(state,'p','外部结果稍后显示');
- const selected=automatic&&batchReasons.get(source.id);
- if(selected){
-  const same=state.querySelector('.source-failure');
-  if(same?.textContent===selected.reason)same.remove();
-  const reason=add(state,'p','所选批次：'+(selected.reason||'读取失败'));
-  reason.className='source-failure';reason.dataset.batch=failureId;
- }
- const actions=add(card,'td','');actions.className='actions source-actions';
-  if(!source.removed){
-   const login=sourceLoginAction(source);
-   if(source.kind!=='ai'&&source.needsLogin&&source.sourceUrl){
-    const original=add(actions,'a','去原站');original.href=source.sourceUrl;original.target='_blank';original.rel='noopener noreferrer';
-   }
-   if(source.kind==='ai'){
-    const run=button(actions,'检索岗位',()=>refreshAI([source.id]));run.dataset.sourceAiRun='';run.disabled=!source.enabled;
-   }else if(login){
-    const connect=button(actions,login.label,()=>{showSourceDetails(source);void platformAction(source,login.operation);});
-    connect.dataset.platformConnect='';connect.dataset.platformLabel=login.label;
-   }else if(!source.searchOnly&&!source.policyUrl&&(!source.needsLogin||sourceLoginSupported(source)&&source.connection?.status==='connected')&&(!selected||source.status!=='completed')){
-    const sync=button(actions,'同步',()=>sourceMutations.size?showResultToast('请先完成当前操作。'):action('正在同步岗位…',()=>syncSource(source,automatic)));
-    sync.dataset.sourceSync='';sync.dataset.baseDisabled=String(pending||!source.enabled||automatic&&!source.automaticEnabled||source.automatic&&!automatic);sync.startSync=sync.onclick;sync.disabled=sync.dataset.baseDisabled==='true';
-   }
+  return !seenSources.has(id);
+ },
+ observeResult(source){
+  const observed=Date.parse(source.lastSyncAt??source.lastRunAt),local=Date.parse(sourceActionTimes.get(source.id));
+  if(!activeSyncs.has(source.id)&&Number.isFinite(local)&&Number.isFinite(observed)&&observed>=local){
+   lastSyncStates.delete(source.id);
+   sourceActionTimes.delete(source.id);
   }
- const details=button(actions,'详情',()=>showSourceDetails(source));details.dataset.sourceDetails='';
- for(const [operation,text]of source.removed?[['restore','恢复来源']]:[['toggle',source.enabled?'停用':'启用'],['remove','删除']]){const control=button(actions,text,()=>manageSource(source,operation,automatic));control.dataset.sourceManage=operation;control.dataset.baseDisabled=String(operation==='toggle'&&(pending||source.catalogDisabled));control.disabled=control.dataset.baseDisabled==='true';if(operation==='remove')control.classList.add('source-remove','danger');}
- sourceJobsLink(actions,source);bulk.decorate(card);
- details.classList.add('small');card.tabIndex=0;card.setAttribute('aria-label',source.name);
-  if(source.removed)add(state,'p','恢复后保持停用');else if(pending||source.automatic&&!automatic)add(state,'p','下次更新时核验');else if(automatic&&!source.searchOnly&&!source.automaticEnabled)add(state,'p','请先在岗位池启用岗位更新。');
-}
+ }
+});
 function setSourceActionBusy(value){
  busy=value;updateBulkAdd();paintSyncControls();
  if(value&&!addTask.dialog.open)return;
@@ -1022,24 +875,25 @@ function probeMessage(probe,trial=true){
  if(probe.error==='source_recruitment_paused')return errors.source_recruitment_paused;
  return (trial?'试读未成功。':'')+(probe.stage?probe.stage+'：':'')+(errors[probe.error]??'暂未确认读取失败的原因。')+(probe.httpStatus?'（HTTP '+probe.httpStatus+'）':'')+retry;
 }
+let unmountSamples,unmountSampleFacts;
 function showDraftProbe(probe){
  const output=$('source-probe-result'),list=$('source-sample-list');
  output.hidden=!probe;
  output.classList.toggle('visually-hidden',!alternativeDraft&&probe?.status==='readable'&&!!probe.samples?.length);
  output.textContent=probe?probeMessage(probe,!!alternativeDraft):'';
- list.replaceChildren();list.hidden=!probe?.samples?.length;
- for(const sample of probe?.samples??[]){
-  const item=add(list,'li',''),open=button(item,sample.title,()=>openSample(sample,open));
-  open.className='source-sample-link';open.setAttribute('aria-label','查看样本岗位 '+sample.title);
- }
+ unmountSamples?.();
+ list.hidden=!probe?.samples?.length;
+ unmountSamples=list.hidden?undefined:mountSourceSamples(list,probe.samples,openSample);
  $('source-probe-draft').textContent=draftProbeLabel(probe);
 }
 function openSample(sample,trigger){
  const detail=$('source-sample-detail'),title=detail.querySelector('h3'),facts=detail.querySelector('dl'),link=detail.querySelector('a');
- title.textContent=sample.title;facts.replaceChildren();
- for(const [label,value] of [['公司',sample.company],['工作地点',sample.location]])if(value){add(facts,'dt',label);add(facts,'dd',value);}
+ title.textContent=sample.title;
+ unmountSampleFacts?.();
+ unmountSampleFacts=mountSampleFacts(facts,sample);
  link.removeAttribute('href');link.hidden=true;
- if(sample.url){try{const url=new URL(sample.url);if(['https:','http:'].includes(url.protocol)&&!url.username&&!url.password){link.href=url.href;link.hidden=false;}}catch{}}
+ const href=sample.url&&sourceLinkHref(sample.url);
+ if(href){link.href=href;link.hidden=false;}
  sampleOpener=trigger;sampleScroll=detailScroller().scrollTop;setEntryMode('sample',false);title.focus({preventScroll:true});
 }
 function draftVerified(){return draftProbe?.status==='readable'||inspected?.adapterId==='public_feed'&&draftProbe?.status==='announcements';}
@@ -1109,6 +963,7 @@ $('discovery-inspect').onsubmit=event=>{
 
 const searchForm=$('source-ai-query-form'),searchField=$('source-ai-query');
 const searchStatus=$('source-ai-status'),searchResults=$('source-ai-results'),searchConfig=$('source-ai-config');
+let removeSearchMetrics,removeFailures;
 const searchDetails=$('source-ai-verification-details');
 const failureList=document.createElement('ul');failureList.className='source-verification-failures';
 const failureDialog=taskDialog({id:'source-verification-dialog',title:'未通过核验',nodes:[failureList],parent:root});
@@ -1132,7 +987,7 @@ const savePref=(name,field,check)=>autoSaveSetting(()=>{
 },value=>searchPrefs.save({[name]:value}),()=>showResultToast('搜索设置未保存，请重试。',{error:true}));
 const limitSave=savePref('searchLimit',limitField,positiveDigits);
 const validRecentDays=value=>positiveDigits(value)&&Number.isSafeInteger(Number(value));
-const evidence=installSourceFilters(searchForm,{add,searchPrefs,validRecentDays});
+const evidence=installSourceFilters(searchForm,{searchPrefs,validRecentDays});
 const {recentDays,deadline}=evidence;
 // A manual popover stays under the confirmation dialog. Native light
 // dismiss would otherwise close it before the budget input even blurs.
@@ -1291,25 +1146,11 @@ function sourceSearchFailure(error){
 }
 function searchMessage(message,config=false,loading=false,details=[]){
  searchStatus.textContent=message;searchStatus.hidden=!message;searchConfig.hidden=!config;
+ removeSearchMetrics?.();
  searchDetails.replaceChildren();
- for(const detail of details){
-  if(typeof detail==='string'){add(searchDetails,'p',detail);continue;}
-  const line=add(searchDetails,'p','');line.className='source-search-metrics';
-  for(const metric of detail)add(line,'span',metric);
- }
+ removeSearchMetrics=details.length?mountSourceSearchMetrics(searchDetails,details):undefined;
  searchDetails.hidden=!details.length;
  if(loading){showReadPlaceholder(searchStatus,message);searchStatus.querySelector('.visually-hidden')?.classList.replace('visually-hidden','source-search-progress-label');}
-}
-function verificationLabel(checked,passed){return '已核验 '+checked+' 个链接 · '+passed+' 个通过';}
-function verificationSummary(check){
- if(!check)return [];
- const {sources=0,jobs=0,notices=0,duplicates=0}=check.byOutcome??{};
- const {added=0,updated=0,active=0,unconfirmed=0}=check.jobWrites??{};
- const breakdown=['来源链接 '+sources,'岗位链接 '+jobs,'公告链接 '+notices,'重复链接 '+duplicates];
- if(check.knownDuplicates)breakdown.push('已有来源未重核 '+check.knownDuplicates);
- const writes=added||updated?['岗位入库：新增 '+added+' 条','更新 '+updated+' 条']:null;
- if(writes&&(active||unconfirmed))writes.push('确认在招 '+active+' 条','招聘状态未确认 '+unconfirmed+' 条');
- return [verificationLabel(check.checked,check.passed),breakdown,writes].filter(Boolean);
 }
 function paintSearchSummary(messages,check,notes=[]){
  const [headline,...details]=verificationSummary(check);
@@ -1323,23 +1164,18 @@ function paintVerificationFailures(rows=[]){
  searchFailures=rows;viewFailures.hidden=!rows.length;
  if(rows.length)viewFailures.textContent='查看未通过（'+rows.length+'）';
 }
-function addSearchAddress(parent,url,clickable=true){
+function addSearchAddress(parent,url){
  const address=add(parent,'p','');address.className='source-result-url';
- let target;try{target=new URL(url);}catch{}
- if(clickable&&target&&['http:','https:'].includes(target.protocol)&&!target.username&&!target.password){
-  const link=add(address,'a','');link.className='workbench-text-link';link.href=target.href;link.title=url;link.target='_blank';link.rel='noopener noreferrer';
+ const href=sourceLinkHref(url);
+ if(href){
+  const link=add(address,'a','');link.className='workbench-text-link';link.href=href;link.title=url;link.target='_blank';link.rel='noopener noreferrer';
   add(link,'span',url);
  }else{const label=add(address,'span',url);label.title=url;}
 }
 function openVerificationFailures(rows=searchFailures){
  if(!rows.length)return;
- failureList.replaceChildren();
- for(const row of rows){
-  const item=add(failureList,'li',''),header=add(item,'div','');header.className='source-verification-heading';
-  add(header,'strong',row.name);const kind=add(header,'span',({source:'来源候选',job:'岗位候选'})[row.kind]??'招聘链接');kind.className='source-verification-kind';
-  addSearchAddress(item,row.url,row.reason!=='invalidAddress');
-  const reason=add(item,'p',verificationReasons[row.reason]??verificationReasons.noEvidence);reason.className='source-verification-reason';
- }
+ removeFailures?.();
+ removeFailures=mountVerificationFailures(failureList,rows,verificationReasons);
  failureDialog.show();failureDialog.dialog.scrollTop=0;
 }
 const unreadableOriginal=new Set(['timeout','rateLimited','accessLimited','needsRendering','unreadable','notFound']);
@@ -1746,67 +1582,14 @@ aiUpdateDialog.dialog.querySelector('.drawer-close').before(updateTime,updateFil
 const updateStatus=add(updateFilter,'select','');
 updateStatus.setAttribute('aria-label','筛选更新状态');
 updateStatus.dataset.menuMinWidth='186';
-const updateLabels={added:'新增岗位',updated:'岗位更新',closed:'已停止招聘',expired:'已截止',reopened:'恢复招聘',unchanged:'无变化',duplicate:'重复发现',missing:'本轮未找到',pending:'待核实',failed:'检索失败'};
-
-function appendUpdateRecord(items,change){
- const row=add(items,'li','');
- const badge=add(row,'strong',updateLabels[change.kind]??change.kind);
- badge.dataset.kind=change.kind;
- const copy=add(row,'div','');
- add(copy,'span',change.title||change.source||'—');
- if(change.title&&change.source&&change.source!==change.title)add(copy,'span',change.source);
- if(change.url){
-  const link=add(row,'a','原文');link.href=change.url;link.target='_blank';link.rel='noopener noreferrer';
-  link.setAttribute('aria-label','查看原文：'+(change.title||change.source||change.url));
- }
-}
-
+let disposeChanges;
 function showAIChanges({counts={},changes=[],completedAt}){
- updateContent.replaceChildren();
+ disposeChanges?.();
  updateTime.textContent=completedAt?new Date(completedAt).toLocaleString('zh-CN'):'';
  updateTime.dateTime=completedAt||'';
- const frequencies=new Map();
- for(const {kind} of changes)frequencies.set(kind,(frequencies.get(kind)||0)+1);
  updateFilter.hidden=!changes.length;
- updateStatus.replaceChildren(new Option('全部状态（'+changes.length+'）',''));
- for(const [kind,n] of frequencies)updateStatus.add(new Option((updateLabels[kind]??kind)+'（'+n+'）',kind));
- updateStatus.value='';
-
- // Run totals group unchanged jobs with duplicates. A failed source may have no detail row.
- const summary=add(updateContent,'dl','');summary.className='source-update-summary';
- const metric=(label,count,key)=>{
-  const item=add(summary,'div','');item.dataset.kind=key;
-  add(item,'dt',label);add(item,'dd',String(count??0));
- };
- metric('新增岗位',counts.new,'added');
- metric('岗位更新',counts.updated,'updated');
- metric(frequencies.has('unchanged')?'重复或无变化':'重复发现',counts.duplicate,'duplicate');
- metric('待核实',counts.pending,'pending');
- if(counts.failed)metric('检索失败',counts.failed,'failed');
-
- if(!changes.length){
-  add(updateContent,'p',counts.failed?'本轮没有可查看的岗位明细。':'本轮没有岗位变化。').className='source-update-empty';
-  updateStatus.onchange=null;
- }else{
-  const list=add(updateContent,'ul','');list.tabIndex=0;
-  list.setAttribute('aria-label','本轮记录');
-  let motion;
-  function render(){
-   const kind=updateStatus.value;
-   // Keep the heading and its filter in place when fewer rows match.
-   if(kind&&!list.style.blockSize)list.style.blockSize=list.offsetHeight+'px';
-   if(!kind)list.style.removeProperty('block-size');
-   const items=document.createDocumentFragment();
-   for(const change of changes)if(!kind||change.kind===kind)appendUpdateRecord(items,change);
-   list.replaceChildren(items);list.scrollTop=0;
-   motion?.cancel();
-   if(aiUpdateDialog.dialog.open&&!reducedSurfaceMotion()){
-    motion=list.animate([{opacity:.84,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:180,easing:'cubic-bezier(.2,.65,.3,1)'});
-   }
-  }
-  updateStatus.onchange=render;render();
- }
- aiUpdateDialog.show();aiUpdateDialog.dialog.scrollTop=0;
+ disposeChanges=mountSourceChanges(updateContent,updateStatus,counts,changes,()=>aiUpdateDialog.dialog.open&&!reducedSurfaceMotion());
+ aiUpdateDialog.show();
 }
 function refreshAI(ids){
  if(!ids.length||bulkBusy())return;

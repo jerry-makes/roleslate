@@ -1,3 +1,9 @@
+// @ts-check
+/**
+ * @import {PageOptions} from '../ui/source-transport'
+ * @typedef {{signal?:AbortSignal,aiDetail?:boolean,url?:string,etag?:string|null,lastModified?:string|null,publicFeed?:boolean,beforeRequest?:()=>void,beforeRead?:(url:URL)=>unknown}} Conditions
+ * @typedef {Error&{redirectCount:number,httpStatus?:number|null}} Failure
+ */
 import { lookup } from 'node:dns/promises';
 import { resolveSourceTarget, readPublicPage, sourceURL, canonicalURL } from './job-source.mjs';
 
@@ -20,9 +26,12 @@ export const SOURCE_MESSAGES = {
   source_multiple_jobs: '页面包含多个岗位，请使用单个岗位链接或粘贴岗位描述。',
   source_timeout: '读取岗位超时，请稍后重试或粘贴岗位描述。',
 };
+/** @param {PageOptions} [options] */
 export function createPublicHttpFetcher({ resolve = lookup, read = readPublicPage, timeoutMs = SOURCE_LIMITS.timeoutMs, maxBytes = SOURCE_LIMITS.maxBytes } = {}) {
+  /** @param {string} value @param {Conditions} [conditional] */
   return async (value, conditional = {}) => {
     const signal = conditional?.signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), conditional.signal]) : AbortSignal.timeout(timeoutMs);
+    /** @template T @param {PromiseLike<T>} promise @returns {Promise<T>} */
     const bounded = promise => new Promise((done, fail) => {
       const abort = () => fail(new Error('source_timeout'));
       signal.addEventListener('abort', abort, { once: true });
@@ -36,6 +45,7 @@ export function createPublicHttpFetcher({ resolve = lookup, read = readPublicPag
       let httpStatus = null;
       try {
       const target = await bounded(resolveSourceTarget(url.href, resolve));
+      /** @type {Record<string,string>} */
       const headers = {};
       // Conditional validators belong only to the cached resource, never another redirect origin.
       if (redirectCount === 0 && (!conditional?.url || canonicalURL(conditional.url) === canonicalURL(url.href))) {
@@ -55,10 +65,10 @@ export function createPublicHttpFetcher({ resolve = lookup, read = readPublicPag
         throw Object.assign(new Error('source_rate_limited'),{retryAfter:result.headers.retryAfter});
       if ([401,403].includes(result.status)) throw new Error('source_access_required');
       if (result.status !== 200) throw Object.assign(new Error('source_fetch_failed'),{retryAfter:result.headers?.retryAfter});
-      if (!['text/html','application/xhtml+xml','text/plain','application/json','application/ld+json','text/json',...(conditional?.publicFeed===true?['application/rss+xml','application/atom+xml','application/xml','text/xml']:[])].includes(result.type)) throw new Error('source_content_type');
+      if (!['text/html','application/xhtml+xml','text/plain','application/json','application/ld+json','text/json',...(conditional?.publicFeed===true?['application/rss+xml','application/atom+xml','application/xml','text/xml']:[])].includes(/** @type {string} */(result.type))) throw new Error('source_content_type');
       if (typeof result.text !== 'string' || Buffer.byteLength(result.text) > maxResponseBytes) throw new Error('source_too_large');
       return { ...result, url: url.href, canonicalUrl: canonicalURL(url.href), redirectCount };
-      } catch (error) { error.redirectCount = redirectCount; error.httpStatus = httpStatus ?? error.httpStatus ?? null; throw error; }
+      } catch (error) { /** @type {Failure} */(error).redirectCount = redirectCount; /** @type {Failure} */(error).httpStatus = httpStatus ?? /** @type {Failure} */(error).httpStatus ?? null; throw error; }
     }
     throw new Error('source_redirect_limit');
   };

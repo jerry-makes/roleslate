@@ -1,27 +1,69 @@
+// @ts-check
+import {awaitMail} from './operation-wait.mjs';
+export {awaitMail};
 import {isIP} from 'node:net';
 // Deliberately allowlist diagnostics: never persist raw IMAP replies, exceptions or credentials.
 export const MAIL_STAGES={input:'检查邮箱信息',dns:'查找邮箱服务器',server:'连接邮箱服务器',tls:'建立 TLS 安全连接',greeting:'等待邮箱服务器欢迎消息',authentication:'协商并验证邮箱授权',readonly:'验证只读访问',list:'读取邮件列表',metadata:'读取邮件信息',body:'读取邮件正文',parsing:'整理邮件正文',reading:'读取邮件',saving:'保存邮件',stopping:'取消中'};
 export const MAIL_TIMEOUTS=Object.freeze({phaseMs:20000,authenticationMs:25000,operationMs:25000,idleMs:60000,testMs:30000,syncMs:600000});
-// Abort the wait itself, not only the underlying socket. Late results cannot reach a caller.
-export function awaitMail(run,signal){
-  return new Promise((resolve,reject)=>{
-    const done=(fn,value)=>{signal?.removeEventListener('abort',stop);fn(value);},stop=()=>done(reject,signal.reason);
-    if(signal?.aborted)return stop();signal?.addEventListener('abort',stop,{once:true});
-    Promise.resolve().then(()=>{signal?.throwIfAborted();return run();}).then(value=>done(signal?.aborted?reject:resolve,signal?.aborted?signal.reason:value),error=>done(reject,error));
-  });
-}
-export function mailDeadline({signal:outer,testOnly=false,timeouts={}}={}){
-  const limits={...MAIL_TIMEOUTS,...timeouts},controller=new AbortController(),signal=outer?AbortSignal.any([outer,controller.signal]):controller.signal;
-  let phase,phaseTimer,idleTimer;const fail=code=>controller.abort(Object.assign(Error(code),{code}));
+/**
+ * @typedef {{[K in keyof typeof MAIL_TIMEOUTS]?:number}} Timeouts
+ * @typedef {{message?:string,code?:unknown,name?:string,responseText?:unknown,response?:unknown,
+ *   authenticationFailed?:boolean,serverResponseCode?:unknown,responseStatus?:string}} Problem
+ * @typedef {{server?:string,resolvedAddresses?:unknown[],family?:string,remoteAddress?:string}} Connection
+ */
+
+/** @param {{signal?:AbortSignal,testOnly?:boolean,timeouts?:Timeouts}} [options] */
+export function mailDeadline({signal:outer,testOnly=false,timeouts={}}={}) {
+  const limits={...MAIL_TIMEOUTS,...timeouts};
+  const controller=new AbortController();
+  const signal=outer?AbortSignal.any([outer,controller.signal]):controller.signal;
+  /** @type {string|undefined} */ let phase;
+  /** @type {ReturnType<typeof setTimeout>|undefined} */ let phaseTimer;
+  /** @type {ReturnType<typeof setTimeout>|undefined} */ let idleTimer;
+
+  /** @param {string} code */
+  const fail=code=>controller.abort(Object.assign(Error(code),{code}));
   const totalTimer=setTimeout(()=>fail('MAIL_TOTAL_TIMEOUT'),testOnly?limits.testMs:limits.syncMs);
-  function progress(){clearTimeout(idleTimer);if(!signal.aborted)idleTimer=setTimeout(()=>fail('MAIL_IDLE_TIMEOUT'),limits.idleMs);}
-  function stage(value){if(phase===value||signal.aborted)return;phase=value;clearTimeout(phaseTimer);progress();if(['dns','server','tls','greeting','authentication','readonly'].includes(value))phaseTimer=setTimeout(()=>fail('MAIL_PHASE_TIMEOUT'),value==='authentication'?limits.authenticationMs:limits.phaseMs);}
+  function progress() {
+    clearTimeout(idleTimer);
+    if (!signal.aborted) idleTimer=setTimeout(()=>fail('MAIL_IDLE_TIMEOUT'),limits.idleMs);
+  }
+  /** @param {string} value */
+  function stage(value) {
+    if (phase===value||signal.aborted) return;
+    phase=value;
+    clearTimeout(phaseTimer);
+    progress();
+    if (['dns','server','tls','greeting','authentication','readonly'].includes(value)) {
+      phaseTimer=setTimeout(()=>fail('MAIL_PHASE_TIMEOUT'),
+        value==='authentication'?limits.authenticationMs:limits.phaseMs);
+    }
+  }
+  /** @template T @param {()=>T|PromiseLike<T>} run */
+  const wait=run=>awaitMail(run,signal);
   progress();
-  return {signal,stage,progress,wait:run=>awaitMail(run,signal),
-    async operation(run,name){stage(name);const timer=setTimeout(()=>fail('MAIL_OPERATION_TIMEOUT'),limits.operationMs);try{const result=await awaitMail(run,signal);progress();return result;}finally{clearTimeout(timer);}},
-    dispose(){clearTimeout(totalTimer);clearTimeout(phaseTimer);clearTimeout(idleTimer);}
+  return {
+    signal,stage,progress,wait,
+    /** @template T @param {()=>T|PromiseLike<T>} run @param {string} name */
+    async operation(run,name) {
+      stage(name);
+      const timer=setTimeout(()=>fail('MAIL_OPERATION_TIMEOUT'),limits.operationMs);
+      try {
+        const result=await wait(run);
+        progress();
+        return result;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    dispose() {
+      clearTimeout(totalTimer);
+      clearTimeout(phaseTimer);
+      clearTimeout(idleTimer);
+    },
   };
 }
+/** @type {Record<string,[string,string]>} */
 const reasons={
   invalid_email:['邮箱地址格式不正确。','请填写完整邮箱地址，例如 name@163.com。'],
   unreachable:['暂时无法连接邮箱服务器。','检查网络；自定义邮箱请核对服务器地址，然后重试。'],
@@ -39,6 +81,7 @@ const reasons={
   unknown:['邮箱操作未完成，暂时无法确定原因。','可重试；若持续失败，请提供下方安全诊断信息，不要提供授权码。'],
 };
 const knownCodes=new Set(['ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ECONNRESET','ENETUNREACH','EHOSTUNREACH','ETIMEDOUT','ETIMEOUT','CONNECT_TIMEOUT','GREETING_TIMEOUT','SOCKET_TIMEOUT','LockTimeout','NoConnection','EConnectionClosed','ClosedAfterConnectTLS','CERT_HAS_EXPIRED','CERT_NOT_YET_VALID','DEPTH_ZERO_SELF_SIGNED_CERT','SELF_SIGNED_CERT_IN_CHAIN','UNABLE_TO_VERIFY_LEAF_SIGNATURE','ERR_TLS_CERT_ALTNAME_INVALID','AUTHENTICATIONFAILED','AuthenticationFailure']);
+/** @param {Problem} error @param {string} [stage] @param {Connection} [connection] */
 export function mailFailure(error,stage='server',connection={}){
   const code=String(error?.code??''),reply=[error?.responseText,error?.response,error?.message,error?.serverResponseCode].filter(x=>typeof x==='string').join(' ');
   let kind='unknown';
@@ -61,12 +104,13 @@ export function mailFailure(error,stage='server',connection={}){
   if(['ENOTFOUND','EAI_AGAIN'].includes(code))stage='dns';
   if(code==='GREETING_TIMEOUT')stage='greeting';
   let [message,nextAction]=reasons[kind];
-  if(kind==='timeout')message=({dns:'查找邮箱服务器超时。',server:'连接邮箱服务器 TCP 端口超时。',tls:'邮箱 TLS 安全握手超时。',greeting:'安全连接已建立，但未及时收到邮箱服务器欢迎消息。',authentication:'邮箱授权协商超时；尚不能判断授权码是否正确。'})[stage]??message;
-  const target={};
+  if(kind==='timeout')message=/** @type {Record<string,string>} */({dns:'查找邮箱服务器超时。',server:'连接邮箱服务器 TCP 端口超时。',tls:'邮箱 TLS 安全握手超时。',greeting:'安全连接已建立，但未及时收到邮箱服务器欢迎消息。',authentication:'邮箱授权协商超时；尚不能判断授权码是否正确。'})[stage]??message;
+  /** @type {Connection & {port?:number,tls?:boolean}} */ const target={};
   if(typeof connection.server==='string'&&/^[a-z0-9.-]{1,253}$/i.test(connection.server))Object.assign(target,{server:connection.server,port:993,tls:true});
   if(Array.isArray(connection.resolvedAddresses))target.resolvedAddresses=connection.resolvedAddresses.filter(a=>typeof a==='string'&&isIP(a)).slice(0,16);
   if(typeof connection.remoteAddress==='string'&&isIP(connection.remoteAddress))target.remoteAddress=connection.remoteAddress;
-  if(['IPv4','IPv6'].includes(connection.family))target.family=connection.family;
-  return {kind,stage:MAIL_STAGES[stage]?stage:'server',message,nextAction,technical:{...target,code:knownCodes.has(code)||['MAIL_PHASE_TIMEOUT','MAIL_OPERATION_TIMEOUT','MAIL_IDLE_TIMEOUT','MAIL_TOTAL_TIMEOUT'].includes(code)?code:'UNCLASSIFIED',responseStatus:['NO','BAD','BYE'].includes(error?.responseStatus)?error.responseStatus:null}};
+  if(['IPv4','IPv6'].includes(/** @type {string} */(connection.family)))target.family=connection.family;
+  return {kind,stage:MAIL_STAGES[/** @type {keyof typeof MAIL_STAGES} */(stage)]?stage:'server',message,nextAction,technical:{...target,code:knownCodes.has(code)||['MAIL_PHASE_TIMEOUT','MAIL_OPERATION_TIMEOUT','MAIL_IDLE_TIMEOUT','MAIL_TOTAL_TIMEOUT'].includes(code)?code:'UNCLASSIFIED',responseStatus:['NO','BAD','BYE'].includes(/** @type {string} */(error?.responseStatus))?error.responseStatus:null}};
 }
+/** @param {Problem} error @param {string} [stage] @param {Connection} [connection] */
 export function connectionError(error,stage,connection){const failure=mailFailure(error,stage,connection);return Object.assign(Error(failure.kind==='blocked'?'mail_host_blocked':'mail_'+failure.kind),{failure});}

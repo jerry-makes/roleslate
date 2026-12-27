@@ -1,3 +1,6 @@
+// @ts-check
+/** @import {RoleProfile, RoleInput, Evidence, Suggestion, RoleOutput, Exploration, SavedDirection, RoleState, RoleEdit, FactChanges} from './role-contract' */
+/** @import {Projection} from './profile-fact-corrections.mjs' */
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { activeEvidenceSources, currentEvidenceForRefs, inspectFactCorrections, validateProfile } from "./profile.mjs";
@@ -6,18 +9,23 @@ import { createSemanticExecutor } from "./semantic.mjs";
 
 export const rolePrompt = readFileSync(new URL("./contracts/role-exploration-v1.md", import.meta.url), "utf8");
 export const roleSchema = JSON.parse(readFileSync(new URL("./contracts/role-exploration-v1.schema.json", import.meta.url), "utf8"));
+/** @param {string} name */
 const nameKey = (name) => name.trim().toLowerCase();
+/** @param {unknown} value */
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+/** @param {string[]} items */
 const distinct = (items) => new Set(items).size === items.length;
 
+/** @param {RoleProfile} profile @returns {RoleInput} */
 export function explorationInput(profile, { context = "", requested_direction = "" } = {}) {
   validateProfile(profile);
   if (typeof context !== "string" || typeof requested_direction !== "string")
     throw new Error("invalid_exploration_input");
+  /** @type {Pick<Evidence,"id"|"raw_text"|"source">[]} */
   const active = activeEvidenceSources(profile);
   const evidence = active.map((source) => {
-    const fact = profile.evidence.find((item) => item.id === source.id);
-    const experience = profile.experiences.find((item) => item.id === fact.experienceId);
+    const fact = /** @type {import("./profile-fact-corrections.mjs").Fact} */ (profile.evidence.find((item) => item.id === source.id));
+    const experience = /** @type {import("./experience-document.mjs").Experience} */ (profile.experiences.find((item) => item.id === fact.experienceId));
     return { ...source, experience_id: experience.id, experience_title: experience.title };
   });
   const skills = profile.skills.filter((item) => !item.supportLost &&
@@ -27,12 +35,14 @@ export function explorationInput(profile, { context = "", requested_direction = 
   return { evidence, skills, context: context.trim(), requested_direction: requested_direction.trim() };
 }
 
+/** @param {RoleProfile} profile */
 export function explorationSnapshot(profile) {
   // Empty Profiles are valid for invalidation/deletion checks, not generation.
   try { const { evidence, skills } = explorationInput(profile); return digest({ evidence, skills }); }
-  catch (error) { if(!["no_active_evidence","profile_evidence_needs_review"].includes(error.message))throw error; return digest({ evidence: [], skills: [] }); }
+  catch (error) { if(!["no_active_evidence","profile_evidence_needs_review"].includes(/** @type {Error} */ (error).message))throw error; return digest({ evidence: [], skills: [] }); }
 }
 
+/** @param {RoleOutput} value @param {RoleInput} input */
 export function validateRoleOutput(value, input) {
   const errors = [], directions = value?.directions;
   if (!Array.isArray(directions)) return ["Directions required"];
@@ -65,9 +75,11 @@ export function validateRoleOutput(value, input) {
   return errors;
 }
 
+/** @param {Suggestion} item @param {Evidence[]} evidence @param {Projection} corrections */
 function roleRetiredFacts(item,evidence,corrections){
   const supporting=new Set(item.supporting_evidence_ids??[]),byId=new Map(evidence.map(f=>[f.id,f]));
-  const used=(ids)=>[...ids].map(id=>byId.get(id)).filter(Boolean);
+  /** @param {Iterable<string>} ids */
+  const used=(ids)=>/** @type {Evidence[]} */ ([...ids].map(id=>byId.get(id)).filter(Boolean));
   const changes=[...retiredFactReferences(corrections,used(supporting),item.overview)];
   for(const reason of item.why_explore??[])if(reason.basis==='evidence')
     changes.push(...retiredFactReferences(corrections,used(reason.evidence_ids??[]),reason.text));
@@ -75,13 +87,13 @@ function roleRetiredFacts(item,evidence,corrections){
 }
 
 export function createRoleExplorer(execute = createSemanticExecutor()) {
-  return async (profile, options = {}) => {
+  return /** @param {RoleProfile} profile @param {Partial<Pick<RoleInput,"context"|"requested_direction">>} [options] */ async (profile, options = {}) => {
     const input = explorationInput(profile, options);
     const corrections=inspectFactCorrections(profile);
     const result = await execute({ stage: "E", input, prompt: rolePrompt, schema: roleSchema,
       validateResult: (value) => {
-        const errors=validateRoleOutput(value,input);
-        if(!errors.length&&value.directions.some(item=>roleRetiredFacts(item,input.evidence,corrections).length))
+        const errors=validateRoleOutput(/** @type {RoleOutput} */ (value),input);
+        if(!errors.length&&/** @type {RoleOutput} */ (value).directions.some(item=>roleRetiredFacts(item,input.evidence,corrections).length))
           errors.push('A career direction repeats an obsolete earlier count instead of its current cited evidence');
         return errors;
       } });
@@ -89,6 +101,7 @@ export function createRoleExplorer(execute = createSemanticExecutor()) {
   };
 }
 
+/** @param {RoleProfile} profile @param {RoleOutput} output @param {RoleInput} input @returns {Exploration} */
 export function explorationFromOutput(profile, output, input) {
   const stamp = new Date().toISOString();
   const facts = new Map(input.evidence.map((item) => [item.id, item]));
@@ -100,36 +113,40 @@ export function explorationFromOutput(profile, output, input) {
       const skillIds = new Set([...item.skill_ids, ...item.why_explore.flatMap((why) => why.skill_ids)]);
       return { ...item, id: randomUUID(), origin: input.requested_direction ? "manual" : "automatic",
         context: input.context, requestedDirection: input.requested_direction, notes: "",
-        dependencies: { evidence: [...evidenceIds].map((id) => facts.get(id)),
-          skills: [...skillIds].map((id) => skills.get(id)) },
+        dependencies: { evidence: [...evidenceIds].map((id) => /** @type {Evidence} */ (facts.get(id))),
+          skills: [...skillIds].map((id) => /** @type {RoleInput["skills"][number]} */ (skills.get(id))) },
         profileSnapshot: explorationSnapshot(profile), stale: false, created_at: stamp, updated_at: stamp };
     }) };
 }
 
 // Presentation only: keep the stored report and its original quotations
 // intact. Readers may open the old report explicitly to see them.
+/** @param {RoleState} state @param {RoleProfile} profile */
 export function presentRoleState(state,profile){
   const view=inspectFactCorrections(profile);
   if(!view.updates.size&&!view.issues.size)return state;
+  /** @param {SavedDirection} row */
   const read=row=>{
     const oldRefs=row.dependencies.evidence.filter(f=>f?.id);
     const raw=factChangesFor(view,oldRefs.map(f=>({id:f.id,archivedText:f.raw_text})));
     const contradictions=roleRetiredFacts(row,oldRefs,view);
     if(!raw&&!contradictions.length)return row;
+    /** @type {FactChanges} */
     const factChanges={needsReview:raw?.needsReview??[],
       corrected:[...new Map([...(raw?.corrected??[]),...contradictions].map(c=>[c.original.id,c])).values()]};
     const changed=new Set(factChanges.corrected.map(change=>change.current.id));
-    factChanges.retained=currentEvidenceForRefs(profile,row.supporting_evidence_ids??[]).filter(f=>!changed.has(f.id));
+    factChanges.retained=currentEvidenceForRefs(profile,row.supporting_evidence_ids??[]).filter(/** @param {import("./profile-fact-corrections.mjs").FactRow} f */ f=>!changed.has(f.id));
     return {...row,stale:true,factChanges};
   };
   return {...state,latest:state.latest?{...state.latest,directions:state.latest.directions.map(read)}:null,
     saved:state.saved.map(read),...(state.unbookmarked?{unbookmarked:state.unbookmarked.map(read)}:{})};
 }
 
+/** @param {RoleState} state @param {RoleProfile} profile */
 export function reconcileRoleDirections(state, profile) {
   let input;
   try { input = explorationInput(profile); }
-  catch (error) { if(!["no_active_evidence","profile_evidence_needs_review"].includes(error.message))throw error; input = { evidence: [], skills: [] }; }
+  catch (error) { if(!["no_active_evidence","profile_evidence_needs_review"].includes(/** @type {Error} */ (error).message))throw error; input = { evidence: [], skills: [] }; }
   const facts = new Map(input.evidence.map((item) => [item.id, item]));
   const skills = new Map(input.skills.map((item) => [item.id, item]));
   for (const direction of [...(state.latest?.directions ?? []), ...state.saved, ...(state.unbookmarked ?? [])]) {
@@ -139,13 +156,15 @@ export function reconcileRoleDirections(state, profile) {
   return state;
 }
 
+/** @param {RoleState} state @param {string} operation @param {RoleEdit} [edit] */
 export function editRoleState(state, operation, { direction_id, notes = "", scope } = {}) {
   const copy = structuredClone(state);
-  if (operation === "remove_direction" && !["all", "saved"].includes(scope)) throw new Error("invalid_role_edit");
+  if (operation === "remove_direction" && !/** @type {(string|undefined)[]} */ (["all", "saved"]).includes(scope)) throw new Error("invalid_role_edit");
   if (operation === "remove_direction" && scope === "all") {
     const current = copy.latest?.directions ?? [];
     const saved = copy.saved, retained = copy.unbookmarked ?? [];
     const result = current.find(item => item.id === direction_id);
+    /** @type {Set<string>} */
     const fallbackIds = new Set();
     // The notebook can display an older saved snapshot when the original exploration is gone.
     // Only suppress copies that backed this particular row; a future exploration has a new ID.
@@ -156,8 +175,8 @@ export function editRoleState(state, operation, { direction_id, notes = "", scop
       if (item.id === direction_id || item.displayed_result_id === direction_id) fallbackIds.add(item.id);
     }
     const excluded = new Set(copy.excludedFromAll ?? []);
-    if (!result && (!fallbackIds.has(direction_id) || excluded.has(direction_id))) throw new Error("role_direction_unavailable");
-    if (result) copy.latest.directions = current.filter(item => item.id !== direction_id);
+    if (!result && (!/** @type {ReadonlySet<string|undefined>} */ (fallbackIds).has(direction_id) || /** @type {ReadonlySet<string|undefined>} */ (excluded).has(direction_id))) throw new Error("role_direction_unavailable");
+    if (result) /** @type {Exploration} */ (copy.latest).directions = current.filter(item => item.id !== direction_id);
     if (fallbackIds.size) copy.excludedFromAll = [...new Set([...excluded, ...fallbackIds])];
   } else if (operation === "remove_direction" && scope === "saved") {
     const saved = copy.saved.find(item => item.id === direction_id);
@@ -179,7 +198,7 @@ export function editRoleState(state, operation, { direction_id, notes = "", scop
   else if (["save", "replace_saved"].includes(operation)) {
     const retained = copy.unbookmarked?.find(item => item.id === direction_id || item.displayed_result_id === direction_id);
     const current = copy.latest?.directions.find(item => item.id === direction_id);
-    if (!current && copy.excludedFromAll?.includes(direction_id)) throw new Error("role_direction_unavailable");
+    if (!current && /** @type {readonly (string|undefined)[]|undefined} */ (copy.excludedFromAll)?.includes(direction_id)) throw new Error("role_direction_unavailable");
     const item = current ?? retained;
     if (!item || (operation === "replace_saved" && item.stale && !retained)) throw new Error("role_direction_unavailable");
     const index = copy.saved.findIndex((old) => nameKey(old.name) === nameKey(item.name));
@@ -192,7 +211,7 @@ export function editRoleState(state, operation, { direction_id, notes = "", scop
         const restored = structuredClone(retained);
         delete restored.displayed_result_id;
         copy.saved.push(restored);
-        copy.unbookmarked = copy.unbookmarked.filter(row => row.id !== retained.id);
+        copy.unbookmarked = /** @type {SavedDirection[]} */ (copy.unbookmarked).filter(row => row.id !== retained.id);
       } else copy.saved.push(structuredClone(item));
     }
   } else if (operation === "notes") {
@@ -203,6 +222,7 @@ export function editRoleState(state, operation, { direction_id, notes = "", scop
   return copy;
 }
 
+/** @param {RoleState} state */
 export function validateRoleState(state) {
   if (!state || !Array.isArray(state.saved) || state.latest !== null &&
       (!state.latest || !Array.isArray(state.latest.directions))) throw new Error("invalid_role_state");

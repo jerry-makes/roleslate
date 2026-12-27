@@ -1,7 +1,7 @@
 {
   "name": "ai-job-assistant-prototypes",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "main": "desktop/main.mjs",
   "description": "RoleSlate 求职工作台",
   "author": "Career Workbench",
@@ -9,10 +9,13 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "postinstall": "npm run setup:ui",
+    "setup:ui": "npm --prefix ui ci --include=dev --ignore-scripts --no-audit --no-fund && npm run build:ui",
+    "build:ui": "npm --prefix ui run typecheck && npm --prefix ui run build",
     "dev:web": "node --env-file-if-exists=.env scripts/dev-web.mjs",
     "dev:desktop": "npm run desktop:dev",
     "desktop:dev": "electron .",
-    "desktop:package": "electron-builder --win nsis --x64 --publish never",
+    "desktop:package": "npm run build:ui && electron-builder --win nsis --x64 --publish never",
     "check:desktop": "node scripts/check-desktop.mjs",
     "app": "node --env-file-if-exists=.env app/server.mjs",
     "check:app": "node scripts/check-app.mjs"
@@ -63,7 +66,11 @@
       "!**/fixtures/**",
       "!**/screenshots/**",
       "!**/.scratch/**",
-      "!**/desktop-dist/**"
+      "!**/desktop-dist/**",
+      "!desktop/**/*.d.mts",
+      "!app/**/*.ts",
+      "!app/public/appearance-page.mjs",
+      "app/public/build/appearance-page.mjs"
     ],
     "electronLanguages": [
       "en-US",

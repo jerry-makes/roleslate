@@ -1,3 +1,4 @@
+// @ts-check
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -15,7 +16,9 @@ export async function preparePilotLocalLive() {
     fetchImpl:async()=>{throw Error('pilot_preparation_network_denied');}});
 }
 
+/** @param {{method:string, url?:string}} request */
 export function pilotPreparationRequestAllowed(request) {
   return ['GET','HEAD'].includes(request.method)||request.method==='POST'&&request.url==='/api/beta-access';
 }
+/** @param {string} name */
 export const pilotPreparationIpcAllowed=name=>['status','diagnostics','backup-status'].includes(name);

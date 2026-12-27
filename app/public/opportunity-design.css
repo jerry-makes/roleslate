@@ -217,7 +217,7 @@ body[data-route='/opportunities'] #opportunity-dialog #opportunity-detail>#oppor
  #opportunity-app[data-header-layout=a] .pool-search #pool-query{column-gap:8px}
  #opportunity-app[data-header-layout=a] #pool-query :is(#pool-ai-match,#pool-add){min-height:36px;padding-inline:12px;font-size:13px}
 }
-#opportunity-app #pool-query .pool-search-line>#pool-q{width:0;min-width:0;flex:1 1 auto;height:36px;font-size:13px}
+#opportunity-app #pool-query .pool-search-line>#pool-q{width:0;min-width:0;flex:1 1 auto}
 #opportunity-app .pool-matching-panel,#opportunity-app .pool-matching-actions{display:flex;align-items:center;gap:5px;flex:none}
 #opportunity-app .pool-matching-actions>button{min-height:34px;padding:5px 8px;white-space:nowrap;gap:5px}
 #opportunity-app .pool-matching-actions>button[hidden]{display:none}

@@ -1,3 +1,4 @@
+// @ts-check
 // Non-secret settings/domain boundary. Keys remain server-side environment references.
 export function readAppSettings(env = process.env) {
   return { ai_provider: env.AI_PROVIDER || "deepseek", model: env.AI_MODEL || "deepseek-flash",

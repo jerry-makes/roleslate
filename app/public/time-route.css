@@ -1,5 +1,5 @@
 /* Time route tokens are opt-in. Other routes keep their existing presentation. */
-body.time-route{--tr-blue:var(--ui-accent);--tr-deep:#243e76;--tr-mint:#99ddc8;--tr-ink:var(--v3-ink);--tr-muted:var(--ui-muted);--tr-line:var(--ui-line);background:#fff;color:var(--tr-ink);font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.65}
+body.time-route{--tr-blue:var(--ui-accent);--tr-deep:#243e76;--tr-mint:#99ddc8;--tr-ink:var(--v3-ink);--tr-muted:var(--ui-muted);--tr-line:var(--ui-line);--tr-detail-line:#dce5f1;background:#fff;color:var(--tr-ink);font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.65}
 body.time-route.has-context-rail.context-rail-wide{padding-right:366px}.time-route .page{width:100%;max-width:1600px;margin:0 auto 40px;padding:25px 24px;min-width:0}.time-route .page>header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 15px;margin:0 0 15px;padding:0;min-height:55px;background:none;border:0;border-radius:0;box-shadow:none}.time-route .page>header>:not(h1):not(.time-header-actions):not(.time-route-total){display:none!important}.time-route .page>header h1{font-size:27px;line-height:1.3;letter-spacing:-.7px;margin:0;grid-column:1;grid-row:1}.time-route .time-route-total{grid-column:1;grid-row:2;margin:0;font-size:13px;color:var(--tr-muted)}.time-route .time-header-actions{grid-column:2;grid-row:1/3;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.time-route .time-header-actions a,.time-route .time-header-actions button{font-size:13px;white-space:nowrap;padding:8px 10px;min-height:36px}.time-route .time-pool-link{background:var(--tr-blue);color:white;border-radius:7px;text-decoration:none}.time-route #context-rail-launcher{margin:0;min-height:0;gap:6px}.time-route #context-rail-launcher button{font-size:13px;min-height:34px;padding:7px 9px}.time-route #job-tabs{display:none}.time-route .career-legacy{border-top:1px solid var(--tr-line);margin-top:20px;padding-top:12px}.time-route .career-legacy>summary{color:var(--tr-blue)}
 .time-route .visually-hidden{position:absolute!important;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
 .time-route button,.time-route input,.time-route select,.time-route textarea{font:inherit}.time-route button{border-radius:7px;min-height:34px;padding:7px 11px;font-size:14px;box-shadow:none;transition:background-color .16s,transform .12s}.time-route button:active{filter:brightness(.96)}.time-route button:not(.secondary):not(.danger):not(.drawer-close){background:var(--tr-blue);color:white}.time-route input,.time-route select,.time-route textarea{border:1px solid #b9cbe2;border-radius:7px;color:var(--tr-ink);background:#fff;min-width:0;padding:8px 10px;font-size:14px}.time-route button:focus-visible,.time-route a:focus-visible{outline:2px solid var(--tr-blue);outline-offset:3px}.time-route [hidden]{display:none!important}.time-route #tracked-opportunities{margin:0}.time-route #tracked-opportunities>.status:empty{display:none}.time-route #tracked-opportunities>.status:not(:empty){font-size:13px;margin:8px 0}.time-route .time-route-workspace{margin:0}
@@ -437,7 +437,7 @@ body.time-route #career-management-dialog .job-stage-node[aria-pressed=true]{bac
 
 /* Journey uses questions and semantic draft state, not focus-dependent forms. */
 body.time-route #career-management-dialog form.journey-form{display:block;margin:0;padding:0}
-body.time-route #career-management-dialog .journey-question{min-width:0;padding:18px;border:1px solid #dce5f1;border-radius:9px;background:#fff;margin:0;align-self:start}
+body.time-route #career-management-dialog .journey-question{min-width:0;padding:18px;border:1px solid var(--tr-detail-line);border-radius:9px;background:#fff;margin:0;align-self:start}
 body.time-route #career-management-dialog .journey-question h3{font-size:18px;margin:0}
 body.time-route #career-management-dialog .journey-prompt{font-size:17px;line-height:1.7;margin:16px 0}
 body.time-route #career-management-dialog .journey-answer{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
@@ -449,7 +449,7 @@ body.time-route #career-management-dialog .journey-applied-fields{display:grid;g
 body.time-route #career-management-dialog .journey-configuration{display:flex;justify-content:flex-end;margin:0 0 16px;padding:0}
 body.time-route #career-management-dialog .journey-config-row{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto);gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid #edf1f6}
 body.time-route #career-management-dialog .journey-config-row button{min-height:32px;padding:4px 9px}
-body.time-route #career-management-dialog .journey-history{min-width:0;padding:18px;border-left:1px solid #dce5f1}
+body.time-route #career-management-dialog .journey-history{min-width:0;padding:18px;border-left:1px solid var(--tr-detail-line)}
 body.time-route #career-management-dialog .journey-record-empty{display:grid;place-items:center;text-align:center;min-height:150px;color:var(--ui-muted);font-size:15px}
 body.time-route #career-management-dialog .journey-record-list{list-style:none;margin:0;padding:0}
 body.time-route #career-management-dialog .journey-record-list li{display:grid;gap:6px;padding:14px 0 14px 14px;border-left:2px solid #dbe5f4}
@@ -462,8 +462,8 @@ body.time-route .managed-progress-summary li[aria-current=step]{color:var(--ui-a
 body.time-route .managed-progress-summary li:is([data-state=visited],[data-state=passed]){color:#28765c}
 body.time-route .managed-progress-summary li[data-state=failed]{color:#b24246}
 body.time-route .managed-current-stage{font-size:18px;font-weight:600;margin:10px 0}
-body.time-route #career-management-dialog [data-management-tab=岗位信息] .job-information-facts{padding:18px 0;margin:16px 0 0;border-top:1px solid #dce5f1}
-body.time-route #career-management-dialog [data-management-tab=岗位信息]>div>section{padding:20px 0 0;margin:20px 0 0;border-top:1px solid #dce5f1}
+body.time-route #career-management-dialog [data-management-tab=岗位信息] .job-information-facts{padding:18px 0;margin:16px 0 0;border-top:1px solid var(--tr-detail-line)}
+body.time-route #career-management-dialog [data-management-tab=岗位信息]>div>section{padding:20px 0 0;margin:20px 0 0;border-top:1px solid var(--tr-detail-line)}
 body.time-route #career-management-dialog [data-management-tab=岗位信息]>div>section>h3{color:var(--v3-ink);font-size:17px;padding-left:10px;border-left:3px solid #91abd2;margin:0 0 16px}
 body.time-route #career-management-dialog .time-footer-save:disabled{opacity:.65;cursor:default}
 @media(max-width:600px){body.time-route #career-management-dialog .journey-applied-fields{grid-template-columns:1fr}body.time-route #career-management-dialog .job-stage-node:nth-child(3n):after{display:none}.journey-prompt{font-size:16px}}
@@ -477,29 +477,29 @@ body.time-route #career-management-dialog .journey-source-unavailable{font-size:
 body.time-route #career-management-dialog .journey-round-dialog{width:min(540px,calc(100vw - 32px));max-height:calc(100dvh - 48px);box-sizing:border-box;margin:auto;padding:0;border:1px solid #ccd9eb;border-radius:12px;background:#fff;box-shadow:0 16px 64px #20344e33;color:var(--v3-ink)}
 body.time-route #career-management-dialog .journey-round-dialog[open]{display:flex;flex-direction:column;gap:0}
 body.time-route #career-management-dialog .journey-round-dialog::backdrop{background:#20344e38}
-body.time-route #career-management-dialog .journey-round-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:16px 20px;border-bottom:1px solid #dce5f1;background:var(--surface-secondary)}
+body.time-route #career-management-dialog .journey-round-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:16px 20px;border-bottom:1px solid var(--tr-detail-line);background:var(--surface-secondary)}
 body.time-route #career-management-dialog .journey-round-dialog h3{margin:0;font-size:17px}
 body.time-route #career-management-dialog .journey-round-body{flex:1;min-height:0;overflow:auto;padding:12px 20px;margin:0}
-body.time-route #career-management-dialog .journey-round-dialog>footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid #dce5f1}
+body.time-route #career-management-dialog .journey-round-dialog>footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid var(--tr-detail-line)}
 body.time-route #career-management-dialog .journey-round-dialog>footer button:last-child{background:var(--ui-accent);color:white;border-color:var(--ui-accent)}
-@media(max-width:900px){body.time-route #career-management-dialog .journey-body{grid-template-columns:minmax(0,1fr);gap:14px}body.time-route #career-management-dialog .journey-history{padding:18px 0;border-left:0;border-top:1px solid #dce5f1}}
+@media(max-width:900px){body.time-route #career-management-dialog .journey-body{grid-template-columns:minmax(0,1fr);gap:14px}body.time-route #career-management-dialog .journey-history{padding:18px 0;border-left:0;border-top:1px solid var(--tr-detail-line)}}
 @media(max-width:600px){body.time-route #career-management-dialog .journey-question{padding:14px}body.time-route #career-management-dialog .journey-prompt{font-size:16px}}
 body.time-route #career-management-dialog .journey-round-help{font-size:13px;line-height:1.7;color:var(--ui-muted);margin:0 0 14px}
 body.time-route #career-management-dialog .journey-round-delete{color:#a94045;border-color:#dfc7ca}
 body.time-route #career-management-dialog .managed-resumes{display:grid;gap:22px;min-width:0;max-width:900px;margin:0 auto}
 body.time-route #career-management-dialog .managed-resumes h3{font-size:17px;margin:0 0 12px}
-body.time-route #career-management-dialog .resume-current{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:18px;border:1px solid #dce5f1;border-radius:9px;background:#f7faff}
+body.time-route #career-management-dialog .resume-current{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:18px;border:1px solid var(--tr-detail-line);border-radius:9px;background:#f7faff}
 body.time-route #career-management-dialog .resume-current>div{flex:1;min-width:160px}
 body.time-route #career-management-dialog .resume-current p{margin:6px 0;overflow-wrap:anywhere}
 body.time-route #career-management-dialog .resume-main-actions{margin:0;gap:10px;flex-wrap:wrap}
-body.time-route #career-management-dialog .resume-version-picker,body.time-route #career-management-dialog .resume-history{padding-top:20px;border-top:1px solid #dce5f1;min-width:0}
+body.time-route #career-management-dialog .resume-version-picker,body.time-route #career-management-dialog .resume-history{padding-top:20px;border-top:1px solid var(--tr-detail-line);min-width:0}
 body.time-route #career-management-dialog form.resume-link-form{display:block;margin:0;padding:0;border:0;min-width:0;background:transparent}
 body.time-route #career-management-dialog .resume-link-form label{display:grid;gap:8px;margin:0;max-width:100%;font-size:14px}
 body.time-route #career-management-dialog .resume-link-form select{box-sizing:border-box;width:100%;max-width:100%;min-height:40px;padding:8px 10px;font-size:14px}
-body.time-route #career-management-dialog .resume-history-item{margin:10px 0;padding:0;border:1px solid #dce5f1;border-radius:8px;min-width:0}
+body.time-route #career-management-dialog .resume-history-item{margin:10px 0;padding:0;border:1px solid var(--tr-detail-line);border-radius:8px;min-width:0}
 body.time-route #career-management-dialog .resume-history-item>summary{font-size:14px;padding:12px 14px;overflow-wrap:anywhere}
 body.time-route #career-management-dialog .resume-history-item>:not(summary){margin:12px 14px}
-body.time-route #career-management-dialog .resume-schedule{padding-top:16px;border-top:1px solid #dce5f1}
+body.time-route #career-management-dialog .resume-schedule{padding-top:16px;border-top:1px solid var(--tr-detail-line)}
 @media(max-width:600px){body.time-route #career-management-dialog .resume-link-form select{font-size:16px}body.time-route #career-management-dialog .resume-current{padding:14px}.resume-main-actions{align-items:stretch}}
 
 /* Progress owns two surfaces; history length never resizes the stage task. */
@@ -539,11 +539,11 @@ body.time-route #career-management-dialog .journey-progression{flex:none;margin-
 body.time-route #career-management-dialog .journey-progression>.journey-prompt{margin-top:0}
 body.time-route #career-management-dialog .journey-retreat:empty{display:none}
 body.time-route #career-management-dialog .journey-applied-fields{flex:none;margin:0}
-body.time-route #career-management-dialog .journey-mail-item,body.time-route #career-management-dialog .journey-schedule-item{display:grid;gap:10px;padding:16px;margin:12px 0;border:1px solid #dce5f1;border-radius:8px;overflow-wrap:anywhere}
+body.time-route #career-management-dialog .journey-mail-item,body.time-route #career-management-dialog .journey-schedule-item{display:grid;gap:10px;padding:16px;margin:12px 0;border:1px solid var(--tr-detail-line);border-radius:8px;overflow-wrap:anywhere}
 body.time-route #career-management-dialog .journey-mail-item :is(h4,p),body.time-route #career-management-dialog .journey-schedule-item :is(h4,p){margin:0}
 body.time-route #career-management-dialog .journey-mail-item button,body.time-route #career-management-dialog .journey-schedule-item button{justify-self:start}
 body.time-route #career-management-dialog .journey-mail-body{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7;margin:0}
-body.time-route #career-management-dialog .journey-schedule-editor,body.time-route #career-management-dialog .journey-unassigned-schedules{border-top:1px solid #dce5f1;padding-top:16px;margin-top:16px}
+body.time-route #career-management-dialog .journey-schedule-editor,body.time-route #career-management-dialog .journey-unassigned-schedules{border-top:1px solid var(--tr-detail-line);padding-top:16px;margin-top:16px}
 @media(max-width:900px){body.time-route #career-management-dialog[data-management-window="概览"] .journey-question{flex:1}}
 @media(max-width:600px){body.time-route #career-management-dialog .journey-feature-grid{grid-template-columns:minmax(0,1fr)}body.time-route #career-management-dialog .journey-feature{min-height:68px;padding:10px}body.time-route #career-management-dialog .journey-feature-copy small{font-size:12px}}
 body.time-route #career-management-dialog .journey-question[data-stage-type=offer] .journey-progression{margin-top:0;padding-top:0;border-top:0}

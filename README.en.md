@@ -28,7 +28,7 @@ AI connections are optional and can incur provider fees. Review the information 
 
 ## Install or upgrade
 
-Download the [Windows x64 installer](https://github.com/jerry-makes/roleslate/releases/download/v1.0.0/workbench-1.0.0-win-x64.exe) and [SHA256SUMS.txt](https://github.com/jerry-makes/roleslate/releases/download/v1.0.0/SHA256SUMS.txt). Compare the file's SHA-256 digest with the matching entry. Close the app before upgrading.
+Download the [Windows x64 installer](https://github.com/jerry-makes/roleslate/releases/download/v1.0.1/workbench-1.0.1-win-x64.exe) and [SHA256SUMS.txt](https://github.com/jerry-makes/roleslate/releases/download/v1.0.1/SHA256SUMS.txt). Compare the file's SHA-256 digest with the matching entry. Close the app before upgrading.
 
 RoleSlate checks GitHub Releases for stable updates. It verifies the manifest signature, file size and digest before offering installation. No account credentials or external search catalog are bundled.
 

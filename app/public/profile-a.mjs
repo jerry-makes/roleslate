@@ -8,7 +8,8 @@ import {requestJson} from './request-json.mjs';
 import {acknowledgeButton,confirmAction,unsavedChanges,protectNavigation,dropdownChevron} from './ui-surfaces.mjs';
 import {openOrganization} from './profile-organization.mjs';
 import {exportProfileFile,isProfileBundle,PROFILE_BUNDLE_TYPE,PROFILE_FILE_LIMIT} from './profile-archive.mjs';
-import {certificateForm,ACTIVE_SOURCE_FULL,PROFILE_ARCHIVE_BYTES,personalInformationError,personalInformationGroups,personalLocationLabel} from './profile-fields.mjs';
+import {certificateForm,skillForm,profileArchiveTools,personalForm} from './appearance-page.mjs';
+import {ACTIVE_SOURCE_FULL,PROFILE_ARCHIVE_BYTES,personalInformationError,personalInformationGroups,personalLocationLabel} from './profile-fields.mjs';
 import {factCategories,experienceKinds,categoryOf,formatPeriod,textPoints,reviewContext} from './profile-content.mjs';
 import {experienceStructure,experienceDetailLabels,normalizedMonth} from './experience-structure.mjs';
 import {experienceLayout,experienceDetailsPatch} from './experience-fields.mjs';
@@ -30,9 +31,9 @@ async function api(path,input){return requestJson(path,{method:input===undefined
 function errorText(e){return ({input_too_large:'单份 JSON 档案超过 15 MB。',profile_bundle_too_large:'经历档案超过 64 MB，操作未执行。',invalid_profile_archive:'档案格式或分卷校验失败，请重新选择完整的档案文件。',profile_revision_conflict:'资料已在其他窗口更新。请保留当前输入，重新读取后再保存。',invalid_experience_dates:'结束年月不能早于开始年月。',invalid_skill:'请检查技能名称与声明长度。',invalid_user_fact:'请填写真实内容并检查类别。',invalid_profile_source:'请填写原文，最多 10 万字。',source_archive_full:ACTIVE_SOURCE_FULL,beta_access_required:'需要测试访问授权，请重新进入产品。'})[e.message]??(/[一-鿿]/.test(e.message)?e.message:'操作未完成，当前输入已保留，请重试。');}
 function toast(text,error=false){showResultToast(text,{error});}
 function snapshot(d){return JSON.stringify([...d.querySelectorAll('form input[name]:not([type=file]),form textarea[name],form select[name]')].map(n=>[n.name,['checkbox','radio'].includes(n.type)?[n.value,n.checked]:n.value.trim()]));}
-function modal(title,body,{save,label='保存修改',creating=false,wide=false,id='',subtitle='',noteOwner}={}){
+function modal(title,body,{save,dispose,label='保存修改',creating=false,wide=false,id='',subtitle='',noteOwner}={}){
  const opener=document.activeElement,d=document.createElement('dialog');d.className='profile-a-dialog'+(wide?' wide':'');d.id=id||'profile-a-dialog-'+(++serial);if(noteOwner){d.dataset.noteEditorContext=noteOwner.context;d.dataset.noteObject=noteOwner.id;}d.innerHTML=`<div class="pool-detail-surface profile-a-surface"><header class="dialog-head opportunity-dialog-heading"><div class="grow"><h2>${esc(title)}</h2>${subtitle?`<p class="muted">${esc(subtitle)}</p>`:''}</div><button type="button" class="icon close-modal drawer-close" aria-label="关闭${esc(title)}">${icon('close')}</button></header><div class="dialog-body">${typeof body==='string'?body:''}<p class="form-error" role="alert"></p></div><footer class="dialog-footer pool-detail-footer"><button type="button" class="cancel-modal">${save?'取消':'关闭'}</button>${save?`<button type="button" class="primary save-modal">${label}</button>`:''}</footer></div>`;if(body instanceof Node)d.querySelector('.dialog-body').prepend(body);let saving=false;document.body.append(d);for(const n of d.querySelectorAll('.form-error,.file-status'))watchActionFeedback(n);dialogs.add(d);d.showModal();d.signature=()=>snapshot(d);d.initial=d.signature();d.hasChanges=()=>!!save&&d.signature()!==d.initial;
- d.finish=()=>{if(!d.isConnected)return;if(d.id==='profile-a-detail'&&document.body.classList.contains('pool-agent-in-detail'))document.querySelector('#job-agent')?.close();d.close();dialogs.delete(d);removeSurface(d);if(opener?.isConnected)opener.focus({preventScroll:true});else root.querySelector(`[data-id="${selected}"]`)?.focus({preventScroll:true});};
+ d.finish=()=>{if(!d.isConnected)return;if(d.id==='profile-a-detail'&&document.body.classList.contains('pool-agent-in-detail'))document.querySelector('#job-agent')?.close();d.close();dialogs.delete(d);void removeSurface(d).then(removed=>{if(removed)dispose?.();});if(opener?.isConnected)opener.focus({preventScroll:true});else root.querySelector(`[data-id="${selected}"]`)?.focus({preventScroll:true});};
  d.requestClose=async()=>{if(saving)return;if(d.hasChanges()&&!await unsavedChanges({copyId:"P093",parent:d,save:()=>d.submit()}))return;d.finish();};d.querySelector('.close-modal').onclick=d.querySelector('.cancel-modal').onclick=()=>void d.requestClose();d.addEventListener('cancel',e=>{if(e.target!==d)return;e.preventDefault();void d.requestClose();});
  if(save){const b=d.querySelector('.save-modal');b.dataset.reserveLabel=creating?'保存中':label;const paint=()=>{if(!saving&&label==='保存修改'){b.disabled=!d.hasChanges();b.textContent=creating?'保存':b.disabled?'已保存':'保存修改';}};const submit=async()=>{if(saving||busy||b.disabled)return;const form=d.querySelector('form');if(form&&!form.reportValidity())return;const sent=d.signature();if(label==='保存修改'&&!d.hasChanges())return;saving=true;if(form&&(creating||label!=='保存修改'))form.inert=true;b.disabled=true;b.setAttribute('aria-busy','true');const before=b.textContent;b.textContent='保存中';d.querySelector('.form-error').textContent='';try{const outcome=await save(d);if(outcome===false)return;const newer=d.signature()!==sent;d.initial=d.savedSignature?.()??sent;if(!newer||!d.hasChanges())d.finish();}catch(e){d.querySelector('.form-error').textContent='';toast(errorText(e),true);}finally{saving=false;if(form)form.inert=false;b.removeAttribute('aria-busy');if(d.isConnected){b.disabled=false;b.textContent=before;paint();}}};d.submit=submit;b.onclick=()=>void submit();d.querySelector('form')?.addEventListener('submit',e=>{e.preventDefault();void submit();});d.addEventListener('input',paint);d.addEventListener('change',paint);paint();}
  queueMicrotask(()=>d.querySelector('form input:not([type=hidden]):not([type=file]),form textarea,form select')?.focus({preventScroll:true}));return d;
@@ -92,10 +93,15 @@ function skills(){
  d.querySelector('[data-profile-action=skill-add]').onclick=()=>{add({});d.dispatchEvent(new Event('input'));list.lastElementChild.querySelector('input').focus();};d.signature=()=>JSON.stringify(read());d.initial=d.signature();d.dispatchEvent(new Event('input'));return d;
 }
 function skill(skillId){
- const old=profile.skills.find(item=>item.id===skillId);const d=modal(old?'编辑技能':'添加技能',`<form class="book-single-skill"><label>技能名称<input name="name" aria-label="技能名称" required placeholder="例如 Python" value="${esc(old?.name??'')}"></label><label>技能声明<textarea name="declaration" aria-label="技能声明" rows="4" placeholder="例如 使用 Python 清理问卷数据">${esc(old?.declaration??'')}</textarea></label></form>`,{id:'profile-a-skill',creating:!old,save:async d=>{
-  const item={...(old?{id:old.id}:{}),name:value(d,'name'),declaration:value(d,'declaration')};
-  const items=profile.skills.map(s=>({id:s.id,name:s.name,declaration:s.declaration??''}));const index=items.findIndex(s=>s.id===skillId);if(old){if(index<0)throw Error('资料已变化 请重新打开后编辑');items[index]=item;}else items.push(item);await mutate('set_skills',{items});toast('技能已保存');
- }});return d;
+ const old=profile.skills.find(item=>item.id===skillId);
+ const {form,read,dispose}=skillForm(old);
+ return modal(old?'编辑技能':'添加技能',form,{
+  id:'profile-a-skill',creating:!old,dispose,
+  save:async()=>{
+   await mutate('set_skills',{items:read(profile.skills)});
+   toast('技能已保存');
+  }
+ });
 }
 function fileChoice(id,label,accept,nameFirst=false){
  const name=`<span class="file-name" data-file-name="${id}" role="status">未选择文件</span>`,choose=button(icon('file')+label,'choose-file',{input:id});
@@ -109,27 +115,18 @@ function importSource(text=currentSource()?.text??'',options={}){
 function personal(){
  const p=profile.personalInformation??{};let locationEdited=false,photo=p.photo??'';
  const groups=personalInformationGroups(p,{editing:true});
- const gender=[['','请选择性别'],['男','男'],['女','女'],['不便透露','不便透露']];if(p.gender&&!gender.some(([v])=>v===p.gender))gender.push([p.gender,p.gender]);
- const avatar=`<section class="personal-avatar-area" aria-label="头像"><div class="personal-avatar-preview"><img class="personal-photo" alt="个人头像" ${photo?`src="${esc(photo)}"`:'hidden'}><span class="avatar-empty" ${photo?'hidden':''}>${icon('user')}</span></div><div class="personal-avatar-actions"><h3>头像</h3><input id="profile-a-photo" type="file" accept="image/jpeg,image/png" hidden><div class="avatar-action-buttons">${button('<span class="avatar-upload-label">'+(photo?'更换头像':'上传头像')+'</span>','choose-file',{input:'profile-a-photo'},'avatar-action')}${button('移除头像','remove-photo',{},'avatar-action danger')}</div><p id="profile-photo-requirements" class="muted">JPEG 或 PNG，最大 200 KB</p></div></section>`;
- const sections=groups.slice(1).map(({title,fields})=>{
-  const grid=`<div class="form-grid">${fields.map(([k,t])=>k==='gender'?select(k,t,gender,p[k]??''):field(k,t,p[k],k==='email'?'email':k==='phone'?'tel':k==='birthDate'?'date':k==='birthMonth'?'month':['website','linkedin'].includes(k)?'url':['height','weight'].includes(k)?'number':'text')).join('')}</div>`;
-  return title==='其他信息'?`<details class="personal-info-section personal-optional-fields"><summary>其他信息（选填）${dropdownChevron().outerHTML}</summary>${grid}</details>`:
-    `<section class="personal-info-section" aria-label="${title}"><h3>${title}</h3>${grid}</section>`;
- }).join('');
- const contact=['name','phone','email'].map((k,i)=>field(k,['姓名','电话','邮箱'][i],p[k],['text','tel','email'][i])).join('');
- const locationField=`<div class="personal-region"><label for="personal-location">现居城市</label><input id="personal-location" name="location" maxlength="500" autocomplete="off" value="${esc(personalLocationLabel(p.location)??'')}"></div>`;
- const identity=`<section class="personal-info-section personal-identity"><h3>基本信息</h3><div class="personal-identity-body">${avatar}<div class="form-grid personal-contact">${contact}${locationField}</div></div></section>`;
+ const {form,dispose}=personalForm({
+  groups,values:p,locationLabel:personalLocationLabel(p.location)??'',paths,chevron:dropdownChevron
+ });
  const keys=groups.flatMap(group=>group.fields.map(([key])=>key));
  const comparable=data=>JSON.stringify([...keys.map(key=>String(data[key]??'').trim()),data.photo??'']);
  const readData=d=>({...profile.personalInformation,...Object.fromEntries(keys.map(key=>[key,key==='location'&&!locationEdited?(p.location??''):value(d,key)])),photo});
- const d=modal('个人资料',`<form class="personal-details-form">${identity}${sections}</form>`,{wide:true,noteOwner:{context:'personal-details',id:'personal'},save:async d=>{
+ const d=modal('个人资料',form,{dispose,wide:true,noteOwner:{context:'personal-details',id:'personal'},save:async d=>{
   const data=readData(d);const error=personalInformationError(data);if(error){if(personalInformationError({height:data.height,weight:data.weight,birthDate:data.birthDate,birthMonth:data.birthMonth}))d.querySelector('.personal-optional-fields').open=true;throw Error(error);}await mutate('set_personal_information',data);
   const edit=root.querySelector('[data-book-action=edit-basic],[data-book-action=basics]');
   if(!edit||!edit.isConnected){toast('个人资料已保存');return;}
   acknowledgeButton(edit,'个人资料已保存');
  }});
- const placeholders={phone:'请输入常用联系电话',email:'例如 name@example.com',targetRole:'例如 产品经理',location:'例如 浙江 温州',expectedCity:'例如 上海 杭州',website:'https://example.com',linkedin:'https://www.linkedin.com/in/用户名',height:'例如 170',weight:'例如 60',ethnicity:'例如 汉族',hometown:'例如 浙江 温州',politicalStatus:'例如 群众',maritalStatus:'例如 未婚',birthYear:'例如 2000'};for(const [key,text]of Object.entries(placeholders)){const input=d.querySelector('[name='+key+']');if(input)input.placeholder=text;}
- d.querySelector('[data-input="profile-a-photo"]').setAttribute('aria-describedby','profile-photo-requirements');
  d.querySelector('[name=location]').oninput=()=>{locationEdited=true;};
  for(const key of ['height','weight']){const n=d.querySelector('[name='+key+']');n.min='0.01';n.step='0.01';}
  d.querySelector('[type=file]').onchange=async e=>{try{
@@ -141,33 +138,33 @@ function personal(){
  d.signature=()=>comparable(readData(d));d.savedSignature=()=>comparable(profile.personalInformation);d.initial=d.signature();d.dispatchEvent(new Event('input'));return d;
 }
 
-function certificate(certificateId){const old=profile.certificates?.find(c=>c.id===certificateId)??{};return modal(certificateId?'编辑证书或荣誉':'新增证书或荣誉',certificateForm(old),{creating:!certificateId,save:async d=>{await mutate('save_certificate',{certificateId,...Object.fromEntries(['name','issuer','date','description'].map(k=>[k,value(d,k)]))});toast('证书已保存');}});}
-function archive(){const d=modal('经历档案备份与恢复',`<div class="archive-layout"><section class="archive-row"><div class="archive-copy"><h3>导出备份</h3><p>保存在本机 妥善保管</p></div>${button(icon('download')+'导出档案','export')}</section><section class="archive-row archive-restore"><div class="archive-copy"><h3>恢复档案</h3><p>从此前导出的档案文件恢复</p></div>${fileChoice('profile-a-restore','选择文件','.json,.jobprofile,application/json',true)}<p class="restore-status form-error" role="alert"></p></section><section class="archive-row"><div class="archive-copy"><h3>原始资料</h3></div><div class="row wrap">${button('查看原文','source')}${button('待核对事项','pending')}</div></section><section class="archive-row archive-danger"><div class="archive-copy"><h3>删除档案</h3><p>清空经历，保留岗位和投递记录。</p></div>${button('删除档案','delete-all',{},'danger')}</section></div>`);const input=d.querySelector('[type=file]');
- input.onchange=async()=>{
-  const file=input.files[0],status=d.querySelector('.restore-status');
-  if(!file||input.disabled)return;
-  input.disabled=true;status.textContent='';
-  const revision=profile.revision;
-  try{
-   if(file.size>PROFILE_FILE_LIMIT)throw Error('profile_bundle_too_large');
-   const bundle=await isProfileBundle(file);
-   let restored;
-   if(!bundle){
-    if(/\.jobprofile$/i.test(file.name))throw Error('invalid_profile_archive');
-    if(file.size>PROFILE_ARCHIVE_BYTES)throw Error('input_too_large');
-    try{const data=JSON.parse(await file.text());restored=data?.profile??data;}catch{throw Error('invalid_profile_archive');}
-    if(restored?.schemaVersion!==1||!Array.isArray(restored.experiences)||!Array.isArray(restored.evidence)||!Array.isArray(restored.skills))throw Error('invalid_profile_archive');
-   }
-   const restore=validateOnly=>bundle?requestJson('/api/profile/restore',{method:'POST',headers:{
-    'content-type':PROFILE_BUNDLE_TYPE,'x-profile-key':localStorage.getItem('career-profile-local-key')??'',
-    'x-archive-revision':String(revision),'x-archive-action':validateOnly?'validate':'restore'},body:file})
-    :api('/api/profile/restore',{expected_revision:revision,profile:restored,...(validateOnly?{validateOnly:true}:{})});
-   await restore(true);
-   if(!d.open||!await confirmAction('恢复将替换当前经历资料。请确认已保留备份。',{copyId:"P048",title:'恢复档案',confirmLabel:'确认恢复'})||!d.open)return;
-   const result=await restore(false);
-   profile=result.profile;render();refreshDetail();d.finish();document.dispatchEvent(new Event('career-data-changed'));toast('档案已恢复');
-  }catch(e){if(d.open)status.textContent=errorText(e);}finally{input.disabled=false;input.value='';}
- };return d;}
+function certificate(certificateId){
+ const {form,read,dispose}=certificateForm(profile.certificates?.find(c=>c.id===certificateId));
+ return modal(certificateId?'编辑证书或荣誉':'新增证书或荣誉',form,{
+  creating:!certificateId,dispose,
+  save:async()=>{
+   await mutate('save_certificate',{certificateId,...read()});
+   toast('证书已保存');
+  }
+ });
+}
+function archive({includeSources=true}={}){
+ const {body,dispose}=profileArchiveTools({
+  paths,includeSources,maxFile:PROFILE_FILE_LIMIT,maxJson:PROFILE_ARCHIVE_BYTES,
+  revision:()=>profile.revision,isBundle:isProfileBundle,errorText,
+  sendBundle:(file,revision,validateOnly)=>requestJson('/api/profile/restore',{method:'POST',headers:{
+   'content-type':PROFILE_BUNDLE_TYPE,'x-profile-key':localStorage.getItem('career-profile-local-key')??'',
+   'x-archive-revision':String(revision),'x-archive-action':validateOnly?'validate':'restore'},body:file}),
+  sendJson:request=>api('/api/profile/restore',request),
+  confirm:()=>confirmAction('恢复将替换当前经历资料。请确认已保留备份。',{copyId:"P048",title:'恢复档案',confirmLabel:'确认恢复'}),
+  accepted:restored=>{
+   profile=restored;render();refreshDetail();d.finish();
+   document.dispatchEvent(new Event('career-data-changed'));toast('档案已恢复');
+  }
+ });
+ const d=modal('经历档案备份与恢复',body,{dispose});
+ return d;
+}
 async function readSource(){const source=currentSource();return modal('原始资料',source?`<div class="stack"><h3>${esc(source.name)}</h3><blockquote class="source-quote">${esc(source.text)}</blockquote><div class="row wrap">${button('导入新原文','import')}${button(source.id==='legacy'?'删除当前简历来源':'移出当前来源','archive-source',{id:source.id},'danger')}</div></div>`:empty('还没有原始资料','',button('导入与整理','import',{},'secondary')),{wide:true});}
 const actions={add:()=>experienceForm(),edit:d=>experienceForm(d.id),open:d=>openExperience(d.id),filter:d=>{kind=d.kind;render();},clear:()=>{query=kind='';render();},personal,skills,certificate,import:()=>importSource(),archive,source:readSource,organize:()=>{const existing=document.querySelector('.v3-organization-dialog[open]');if(existing){existing.focus();return;}return openOrganization({sourceText:currentSource()?.text??''});},'add-fact':d=>editFact(d.id),'edit-fact':d=>editFact(d.id,d.fact),
  'fact-source':async d=>{const f=profile.evidence.find(f=>f.id===d.fact);if(!f)return;const info=await sourceContext(f);modal('事实来源',`<div class="fact-source-layout"><div class="source-origin-label">${icon('source')}<span>${pending(f)&&f.organizationSourceId?'AI 整理待确认':factOrigin(f)}</span></div><section><h3>当前记录</h3>${copy(f.text)}</section><section class="source-original"><h3>原始依据</h3><blockquote class="source-quote">${esc(info.quote)}</blockquote></section>${info.source?`<details class="source-full"><summary>查看完整来源${dropdownChevron().outerHTML}</summary><blockquote class="source-quote">${esc(info.source)}</blockquote></details>`:''}${info.history.length>1?'<section class="source-corrections"><h3>此前记录</h3>'+info.history.slice(1).map(f=>`<blockquote class="source-quote">${esc(f.text)}</blockquote>`).join('')+'</section>':''}</div>`,{wide:true});},

@@ -1,8 +1,11 @@
+// @ts-check
 import {reducedSurfaceMotion} from './surface-motion.mjs';
 
 // A panel swap never holds up rendering or changes the scrollable area. Keep
 // size tracking, tab indicators and animations owned by child controls intact.
+/** @type {WeakMap<Element, Animation>} */
 const reveals = new WeakMap();
+/** @param {Element | null | undefined} panel */
 export function revealPanelContent(panel) {
   if (!panel?.isConnected) return;
   const previous = reveals.get(panel);
@@ -19,6 +22,7 @@ export function revealPanelContent(panel) {
 // A tab owns its pending read. Keep the previous panel visible but inert
 // until either the result or the slow state takes its place. Callers still
 // own request identity, cancellation, focus and data.
+/** @param {HTMLElement | null | undefined} previous @param {Element | null | undefined} trigger @param {() => void} showSlow */
 export function holdPanel(previous,trigger,showSlow){
   let pending=true,slow=false;
   const locked=previous?.inert;
@@ -28,7 +32,7 @@ export function holdPanel(previous,trigger,showSlow){
   function release(){
     trigger?.removeAttribute('data-panel-pending');
     if(!previous)return;
-    previous.inert=locked;
+    previous.inert=/** @type {boolean} */ (locked);
     if(busy==null)previous.removeAttribute('aria-busy');
     else previous.setAttribute('aria-busy',busy);
   }
@@ -46,6 +50,7 @@ export function holdPanel(previous,trigger,showSlow){
   };
 }
 
+/** @param {Element} host @param {string} label */
 export function panelPlaceholder(host,label){
   const block=document.createElement('div');
   block.className='read-indicator';
@@ -59,14 +64,17 @@ export function panelPlaceholder(host,label){
   return block;
 }
 
+/** @type {WeakMap<Element, Animation>} */
 const folds = new WeakMap();
-const edges = ['marginTop','marginBottom','paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'];
+const edges = /** @type {const} */ (['marginTop','marginBottom','paddingTop','paddingBottom','borderTopWidth','borderBottomWidth']);
 const closed = Object.fromEntries(['height',...edges].map(prop=>[prop,'0px']));
+/** @param {Element} panel */
 function frame(panel) {
   const style = getComputedStyle(panel);
-  return Object.fromEntries(['height','opacity',...edges].map(prop=>[prop,style[prop]]));
+  return Object.fromEntries(['height','opacity',...edges].map(prop=>[prop,style[/** @type {'height' | 'opacity' | typeof edges[number]} */ (prop)]]));
 }
 
+/** @param {HTMLElement} panel @param {HTMLElement} control */
 export function togglePanel(panel, control, expanded = control.getAttribute('aria-expanded') !== 'true') {
   const collapsed = {...closed,opacity:'0'};
   const start = panel.hidden ? collapsed : frame(panel);

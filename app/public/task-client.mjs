@@ -1,4 +1,12 @@
+// @ts-check
 import { taskLabel } from "/task-actions.mjs";
+/**
+ * @template T
+ * @param {import('../task-contract').TaskView<T>} task
+ * @param {(url:string)=>Promise<import('../task-contract').TaskResponse<T>>} request
+ * @param {(label:string, stage:string|null)=>void} [onStatus]
+ * @param {{waitForAnalysis?:boolean}} [options]
+ */
 export async function waitForTask(task, request, onStatus = () => {}, {waitForAnalysis = false} = {}) {
   while (["pending", "running"].includes(task.status)) {
     onStatus(taskLabel(task.task_type),task.analysisStage??null);
@@ -9,6 +17,7 @@ export async function waitForTask(task, request, onStatus = () => {}, {waitForAn
     task = next;
   }
   if (task.status !== "completed") {
+    /** @type {Error & {body?:T|null, task?:import('../task-contract').TaskView<T>}} */
     const error = new Error(task.error ?? "task_execution_failed");
     error.body = task.result; error.task = task;
     throw error;

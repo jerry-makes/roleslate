@@ -1,6 +1,9 @@
+// @ts-check
+import {materialLabels} from './assistant-material-kinds.mjs';
 // A category is a property of a saved record. The contents of a free-form
 // message, a summary or an existing section cannot be attributed that way.
-const labels={project:'项目',internship:'实习',work:'工作',education:'教育',organization:'组织',campus:'校园',competition:'竞赛',other:'其他'};
+const labels=materialLabels(['project', 'internship', 'work', 'education', 'organization', 'campus', 'competition', 'other']);
+/** @typedef {{text:string;role:string;documentId?:string}} Turn */
 const allKinds=Object.keys(labels);
 const typeName=Object.values(labels).join('|');
 const namedType=new RegExp('('+typeName+')(?:的?(?:经历|经验)|(?=、|和|与|以及|及))','gu');
@@ -15,9 +18,10 @@ const generic=/通用(?:的)?(?:面试|问题|题)|不涉及个人/u;
 
 // null keeps the normal transcript-only path. An empty list is a positive
 // boundary: the current instruction must stand alone.
+/** @param {string} text @returns {string[]|null} */
 function requested(text){
-  const include=new Set(),exclude=new Set();
-  let all=false,only=null,mentioned=false;
+  const include=/** @type {Set<string>} */ (new Set()),exclude=/** @type {Set<string>} */ (new Set());
+  let all=false,only=/** @type {string[]|null} */ (null),mentioned=false;
   for(const part of text.normalize('NFKC').replace(/[ \t]/gu,'').split(/[,。;!?\n]|但是|但|而且/u)){
     if(!part)continue;
     // Resolve exclusions against the entire clause before looking for a
@@ -52,6 +56,7 @@ function requested(text){
   return mentioned||generic.test(text)?[]:null;
 }
 
+/** @param {string} instruction @param {string} kind @param {Turn[]} conversation @param {string} [documentId] */
 export function documentScope(instruction,kind,conversation,documentId){
   const current=requested(instruction);
   if(current!==null)return kind==='qa'?current:[];
@@ -83,6 +88,7 @@ export function documentScope(instruction,kind,conversation,documentId){
 
 // A new discussion after a scoped document remains useful. Pass only this
 // suffix to the packer, without reusing a summary that spans the boundary.
+/** @param {Turn[]} messages */
 export function discussionStart(messages){
   const index=messages.findLastIndex(m=>m.role==='user'&&m.documentId&&requested(m.text)!==null);
   if(index<0)return 0;
@@ -90,6 +96,7 @@ export function discussionStart(messages){
   return start<0?messages.length:start;
 }
 
+/** @param {{scope:string[]|null,experiences:{facts:unknown[]}|null,lookup:unknown,editing:boolean,hasHistory:boolean,discussionOffset:number}} input */
 export function describeDocumentMaterials({scope,experiences,lookup,editing,hasHistory,discussionOffset}){
   const parts=['本次指令'];
   if(lookup)parts.push('岗位检索条件及匹配的岗位资料');
@@ -101,7 +108,7 @@ export function describeDocumentMaterials({scope,experiences,lookup,editing,hasH
     if(!scope.length)parts.push('不使用已保存的经历');
     else{
       const label=scope.length===Object.keys(labels).length?'全部可用经历':'仅'+scope.map(k=>labels[k]).join('、')+'经历';
-      parts.push(label+'（'+experiences.facts.length+' 条，不含已排除的事实）');
+      parts.push(label+'（'+/** @type {{facts:unknown[]}} */ (experiences).facts.length+' 条，不含已排除的事实）');
     }
     parts.push(editing?'不发送旧对话和原章节，将重新生成该节':'不发送旧对话或摘要');
   }

@@ -1,3 +1,4 @@
+// @ts-check
 import {WebContentsView,session} from 'electron';
 import {fileURLToPath} from 'node:url';
 import {pointerSeed,arrowPalette} from '../app/public/pointer-palette.mjs';
@@ -7,6 +8,12 @@ import {windowPreferences,trustedSender} from './security.mjs';
 // A child view of the existing window survives native document navigations.
 // It gets only static markup, selection and appearance. No site session,
 // desktop API, URL navigation, profile data or permission is shared with it.
+/**
+ * @typedef {import('../ui/preload-contract.ts').SidebarEvents} SidebarEvents
+ * @param {Electron.BrowserWindow} owner
+ * @param {string} origin
+ * @param {()=>string|undefined} practiceOrigin
+ */
 export async function attachSidebar(owner,origin,practiceOrigin){
   const isolated=session.fromPartition('workbench-navigation');
   isolated.setPermissionRequestHandler((_web,_permission,reply)=>reply(false));
@@ -19,8 +26,16 @@ export async function attachSidebar(owner,origin,practiceOrigin){
   rail.on('will-attach-webview',event=>event.preventDefault());
   // The workspace can be destroyed before BrowserWindow.closed. A close
   // request alone may be cancelled or just hide the window in the tray.
-  let loading=false,pending,visible=false,tourStyle,disposed=false;
+  let loading=false;
+  /** @type {number|null|undefined} */
+  let pending;
+  let visible=false;
+  /** @type {import('../ui/preload-contract.ts').RailTheme|undefined} */
+  let tourStyle;
+  let disposed=false;
+  /** @type {string|undefined} */
   let pointerColor;
+  /** @type {Array<()=>void>} */
   const subscriptions=[];
   const live=()=>!disposed&&!host.isDestroyed()&&!owner.isDestroyed()&&!rail.isDestroyed();
   function dispose(){
@@ -29,13 +44,20 @@ export async function attachSidebar(owner,origin,practiceOrigin){
     for(const off of subscriptions.splice(0))off();
     if(!rail.isDestroyed())rail.close();
   }
+  /**
+   * @template {keyof SidebarEvents} K
+   * @param {NodeJS.EventEmitter} emitter
+   * @param {K} name
+   * @param {(...args:SidebarEvents[K])=>void} handler
+   */
   function listen(emitter,name,handler){
     // An emitter may already have copied its listeners for this dispatch.
+    /** @param {SidebarEvents[K]} args */
     const forward=(...args)=>{if(live())handler(...args);};
     emitter.on(name,forward);
     subscriptions.push(()=>emitter.off(name,forward));
   }
-  for(const [target,event] of [[host,'destroyed'],[owner,'closed'],[rail,'destroyed']]){
+  for(const [target,event] of /** @type {Array<[NodeJS.EventEmitter,string]>} */ ([[host,'destroyed'],[owner,'closed'],[rail,'destroyed']])){
     target.once(event,dispose);
     subscriptions.push(()=>target.off(event,dispose));
   }
@@ -50,6 +72,7 @@ export async function attachSidebar(owner,origin,practiceOrigin){
   view.setVisible(false);
   owner.contentView.addChildView(view);
 
+  /** @param {boolean} next */
   function show(next){
     if(visible===next)return;
     if(!next&&rail.isFocused())host.focus();

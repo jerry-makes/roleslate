@@ -1,5 +1,19 @@
+// @ts-check
+/**
+ * @typedef {import('../../ui/src/resume-guidance.ts').Guidance} Guidance
+ * @typedef {import('../../ui/src/resume-guidance.ts').Pending} Pending
+ * @typedef {import('../../ui/src/resume-guidance.ts').DocumentDraft} DocumentDraft
+ * @typedef {import('../../ui/src/resume-guidance.ts').Startup} Startup
+ * @typedef {import('../../ui/src/resume-guidance.ts').References} References
+ * @typedef {import('../../ui/src/resume-guidance.ts').Personal} Personal
+ * @typedef {import('../../ui/src/resume-guidance.ts').Layout} Layout
+ * @typedef {import('../../ui/src/resume-guidance.ts').FieldMap} FieldMap
+ */
+import {RESUME_EXPERIENCE_KINDS} from './resume-experience-source.mjs';
+
 // Legacy view-only helpers stay compatible. Initial drafts use the document
 // editor and real resume save API, never the shared Profile write API.
+/** @param {Layout} [presentation] */
 export function exampleResume(presentation){return {
   previewOnly:'example',presentation,basics:{name:'林知夏',phone:'138 0000 0000',email:'example@example.com',location:'杭州',education:[{title:'示例大学',institution:'示例大学（虚构）',major:'信息管理与信息系统',degree:'本科',start:'2021.09',end:'2025.06',courses:'数据库、统计学、项目管理'}]},
   targetRole:'产品运营 / 业务分析',
@@ -12,22 +26,28 @@ export function exampleResume(presentation){return {
 
 // Compose a disposable view, never enrich the editor's factual document.
 // Explicitly cleared fields restore the example; absent fields may use shared data.
+/** @param {DocumentDraft} draft @param {Personal} [shared] */
 export function guidedResume(draft,shared={}){
   const sample=exampleResume(draft.presentation),real=structuredClone(draft),basics=real.basics??{};
+  /** @param {unknown} value */
   const filled=value=>typeof value==='string'?!!value.trim():value!==undefined&&value!==null;
+  /** @param {"name"|"phone"|"email"|"location"} key @param {string} fallback */
   const pick=(key,fallback)=>{const value=Object.hasOwn(basics,key)?basics[key]:shared[key];return filled(value)?value:fallback;};
   const education=Object.hasOwn(basics,'education')?basics.education:shared.education;
-  const groups=[['work','internship'],['project'],['campus','organization']];
-  const experiences=[...(real.experiences??[])];
-  for(const kinds of groups)if(!experiences.some(e=>kinds.includes(e.kind))&&!real.manualEntries?.some(e=>e.section===({internship:'work',work:'work',project:'project',campus:'campus',organization:'campus'}[kinds[0]])&&(e.title?.trim()||e.body?.trim())))experiences.push(...sample.experiences.filter(e=>kinds.includes(e.kind)));
+    const experiences=[...(real.experiences??[])];
+  for(const section of /** @type {const} */(['work','project','campus'])){
+    const kinds=RESUME_EXPERIENCE_KINDS[section];
+    if(!experiences.some(e=>kinds.includes(e.kind))&&!real.manualEntries?.some(e=>e.section===section&&(e.title?.trim()||e.body?.trim())))experiences.push(...sample.experiences.filter(e=>kinds.includes(e.kind)));
+  }
   return {...real,previewOnly:'example',basics:{...sample.basics,...basics,
-    ...Object.fromEntries(['name','phone','email','location'].map(key=>[key,pick(key,sample.basics[key])])),
+    ...Object.fromEntries(/** @type {const} */(['name','phone','email','location']).map(key=>[key,pick(key,sample.basics[key])])),
     education:education?.some(e=>e.title?.trim()||e.institution?.trim())?structuredClone(education):real.experiences?.some(e=>e.kind==='education')?[]:sample.basics.education},
     targetRole:filled(real.targetRole)?real.targetRole:sample.targetRole,experiences,
     skills:real.skills?.length?real.skills:sample.skills,summary:filled(real.summary)?real.summary:sample.summary};
 }
 
 export function editableDemoResume(){
+ /** @param {string} section @param {string} title @param {string} body @param {Record<string,string>} [details] */
  const entry=(section,title,body,details={})=>({id:crypto.randomUUID(),section,source:'user_authored',title,body,details});
  return {id:crypto.randomUUID(),workspaceId:null,revision:0,status:'draft',editorVersion:2,
   basics:{photo:'',name:'林知行',phone:'138 0000 0000',email:'lin.zhixing@example.invalid',location:'杭州',expectedCity:'杭州 / 上海',employmentType:'应届全职',availability:'两周内',website:'https://portfolio.example.invalid/lin',languages:'英语：可阅读常见产品文档',education:[{institution:'江南信息大学',major:'信息管理与信息系统',degree:'本科',start:'2022-09',end:'2026-06',courses:'相关课程：统计学、数据库原理、产品设计与数据分析。\n在课程项目中完成需求梳理、数据清洗与成果展示。'}]},targetRole:'产品运营',experiences:[],skills:[],certificates:[],
@@ -43,6 +63,7 @@ export function editableDemoResume(){
 }
 
 // The reference structure is a starting view, not a write to the user's profile.
+/** @param {DocumentDraft} base @param {Personal["education"]} [previousEducation] */
 export function starterReferenceResume(base, previousEducation){
  const sample=editableDemoResume(),{id,workspaceId,revision,status,presentation}=base;
  const result={...base,...sample,id,workspaceId,revision,status,presentation:structuredClone(presentation)};
@@ -51,36 +72,44 @@ export function starterReferenceResume(base, previousEducation){
  return result;
 }
 
+/** @param {References} [profile] */
 export function hasPersonalSource(profile={}){
   return !!profile.resumeText?.trim()||!!profile.evidence?.length||Object.values(profile.personalInformation??{}).some(v=>typeof v==='string'&&v.trim())||
-    ['experiences','skills','certificates','sources'].some(k=>profile[k]?.length>0);
+    /** @type {const} */(['experiences','skills','certificates','sources']).some(k=>/** @type {number} */(profile[k]?.length)>0);
 }
+/** @param {Startup} state */
 export function initialResumeDraft(state,{recovered=false}={}){
   return guidedInitialDraft(state,{recovered})?.document??null;
 }
 
 // Provenance is kept beside the local recovery document, never in Profile or
 // the server document contract. Existing drafts, including empty ones, win.
+/** @param {Startup} state */
 export function guidedInitialDraft(state,{recovered=false}={}){
   if(recovered||state.draft||state.expectedRevision||state.history?.length)return null;
-  const sample=editableDemoResume(),document=structuredClone(state.variant),pending=[];
+  const sample=editableDemoResume(),document=structuredClone(state.variant);
+  /** @type {Pending[]} */
+  const pending=[];
   document.editorVersion=2;document.schemaVersion??=1;document.language??='zh';
   document.basics??={};document.manualEntries??=[];document.experiences??=[];
   document.skills??=[];document.certificates??=[];document.presentation??=sample.presentation;
   const deleted=new Set(document.presentation?.deletedSections??[]);
+  /** @param {unknown} v */
   const filled=v=>typeof v==='string'?!!v.trim():!!v;
   // Real personal sources are applied only after the user selects a saved snapshot.
-  const put=(section,path,value)=>{let target=document;for(const key of path.slice(0,-1))target=target[key];target[path.at(-1)]=structuredClone(value);pending.push({section,path});};
+  /** @param {string} section @param {string[]} path @param {unknown} value */
+  const put=(section,path,value)=>{let target=/** @type {FieldMap} */(document);for(const key of path.slice(0,-1))target=/** @type {FieldMap} */(target[key]);target[/** @type {string} */(path.at(-1))]=structuredClone(value);pending.push({section,path});};
   for(const [key,value]of Object.entries(sample.basics)){
     if(key==='education'||deleted.has('basics'))continue;
     if(['phone','email'].includes(key)&&filled(document.basics.contact)&&!filled(document.basics.phone)&&!filled(document.basics.email))continue;
-    if(filled(value)&&!filled(document.basics[key]))put('basics',['basics',key],value);
+    if(filled(value)&&!filled(document.basics[/** @type {keyof Personal} */(key)]))put('basics',['basics',key],value);
   }
   if(!deleted.has('basics')&&!filled(document.targetRole))put('basics',['targetRole'],sample.targetRole);
   if(!deleted.has('education')&&!document.basics.education?.length&&!document.experiences.some(e=>e.kind==='education')){
     put('education',['basics','education'],sample.basics.education);
   }
-  const kindSection=k=>({internship:'work',organization:'campus'}[k]??k);
+  /** @param {string} k */
+  const kindSection=k=>(/** @type {Record<string,string>} */({internship:'work',organization:'campus'})[k]??k);
   for(const section of ['work','project','campus','other','skills','certificates']){
     if(deleted.has(section))continue;
     const exists=document.manualEntries.some(e=>e.section===section)||document.experiences.some(e=>kindSection(e.kind)===section)||(section==='skills'&&document.skills.length)||(section==='certificates'&&document.certificates.length);
@@ -91,7 +120,9 @@ export function guidedInitialDraft(state,{recovered=false}={}){
   if(!deleted.has('summary')&&!filled(document.summary)&&!document.manualEntries.some(e=>e.section==='summary'))put('summary',['summary'],sample.summary);
   // Track factual leaves independently. Typing a project title never adopts its
   // unchanged dates or body, and reordering education cannot transfer consent.
+  /** @type {Guidance[]} */
   const leaves=[];
+  /** @param {unknown} value @param {{section:string;entryId?:string;educationId?:string}} marker @param {string[]} [path] */
   const collect=(value,marker,path=[])=>{
     for(const [key,child]of Object.entries(value??{})){
       if(['id','source','section'].includes(key))continue;
@@ -101,27 +132,34 @@ export function guidedInitialDraft(state,{recovered=false}={}){
   };
   for(const item of pending){
     if(item.entryId)collect(document.manualEntries.find(e=>e.id===item.entryId),{section:item.section,entryId:item.entryId});
-    else if(item.path.join('.')==='basics.education')for(const row of document.basics.education){row.id??=crypto.randomUUID();collect(row,{section:'education',educationId:row.id});}
-    else leaves.push({...item,referenceValue:item.path.reduce((o,k)=>o?.[k],document)});
+    else if(/** @type {string[]} */(item.path).join('.')==='basics.education')for(const row of /** @type {NonNullable<Personal['education']>} */(document.basics.education)){row.id??=crypto.randomUUID();collect(row,{section:'education',educationId:row.id});}
+    else leaves.push({...item,referenceValue:/** @type {string[]} */(item.path).reduce((o,k)=>/** @type {FieldMap} */(o)?.[k],/** @type {unknown} */(document))});
   }
   return leaves.length?{document,pending:leaves}:null;
 }
 
+/** @param {DocumentDraft} document @param {Guidance} item */
 function guidanceRoot(document,item){
   return item.entryId?document.manualEntries?.find(e=>e.id===item.entryId):item.educationId?document.basics?.education?.find(e=>e.id===item.educationId):document;
 }
+/** @param {DocumentDraft} document @param {Guidance[]} [pending] */
 export function pendingGuidance(document,pending=[]){
   return pending.filter(item=>{
-    const root=guidanceRoot(document,item),value=item.path?.reduce((o,k)=>o?.[k],root)??(!item.path?root:undefined);
+    const root=guidanceRoot(document,item),value=item.path?.reduce((o,k)=>/** @type {FieldMap} */(o)?.[k],/** @type {unknown} */(root))??(!item.path?root:undefined);
     if(Object.hasOwn(item,'referenceValue'))return value===item.referenceValue;
     return typeof value==='string'?!!value.trim():Array.isArray(value)?!!value.length:!!value;
   });
 }
+/** @param {DocumentDraft} document @param {Guidance[]} [pending] @param {string[]} [approved] */
 export function confirmedGuidanceDocument(document,pending=[],approved=[]){
   const result=structuredClone(document);
   for(const item of pendingGuidance(document,pending)){if(approved.includes(item.section))continue;
     if(item.entryId&&!item.path)result.manualEntries=result.manualEntries?.filter(e=>e.id!==item.entryId)??[];
-    else{let target=guidanceRoot(result,item);for(const key of item.path.slice(0,-1))target=target?.[key];if(target)target[item.path.at(-1)]=Array.isArray(target[item.path.at(-1)])?[]:'';}
+    else{
+      let target=/** @type {FieldMap|undefined} */(guidanceRoot(result,item));
+      for(const key of /** @type {string[]} */(item.path).slice(0,-1))target=/** @type {FieldMap|undefined} */(target?.[key]);
+      if(target)target[/** @type {string} */(/** @type {string[]} */(item.path).at(-1))]=Array.isArray(target[/** @type {string} */(/** @type {string[]} */(item.path).at(-1))])?[]:'';
+    }
   }
   result.manualEntries=result.manualEntries?.filter(e=>e.title?.trim()||e.body?.trim()||Object.values(e.details??{}).some(v=>typeof v==='string'&&v.trim()))??[];
   if(result.basics?.education)result.basics.education=result.basics.education.filter(e=>Object.entries(e).some(([k,v])=>k!=='id'&&typeof v==='string'&&v.trim()));

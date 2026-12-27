@@ -1,13 +1,18 @@
+// @ts-check
 // Dates are evidence from this turn, never from a summary or a prior tool result.
+/** @param {string} text */
 export function statedDays(text){
   const matches=String(text).normalize('NFKC').matchAll(/(?<!\d)(\d{4})(?:年(\d{1,2})月(\d{1,2})[日号]|-(\d{1,2})-(\d{1,2})(?!\d))/gu);
   return Array.from(matches,([,y,m,d,mm,dd])=>[y,(m??mm).padStart(2,'0'),(d??dd).padStart(2,'0')].join('-'));
 }
 const literal=/「([^「」\n]+)」|“([^“”\n]+)”|"([^"\n]+)"/gu;
+/** @param {unknown} s */
 const clean=s=>String(s??'').normalize('NFKC').replace(/\s+/gu,'');
 // Derive a single envelope from the user's words. Title literals cannot grant or
 // withdraw permission. Restricting the storage location is not an item limit.
+/** @param {string} text */
 export function reminderScope(text){
+  /** @type {string[]} */
   const titles=[];
   const intent=clean(text).replace(literal,(_,a,b,c)=>{titles.push(a??b??c);return '□'});
   const days=statedDays(intent);
@@ -22,6 +27,7 @@ export function reminderScope(text){
 
 // A veto is independent of BOTH the proposal and the semantic review.
 // An unrelated restriction (e.g. no external sending) is not a creation veto.
+/** @param {string} intent */
 function vetoed(intent){
   const negative=/(?:不(?:要|用|得|想|必|再|能|许|可以)?|无需|禁止|请勿|(?<![分区识])别|do(?:not|n['’]t)|never)/iu;
   const effect=/创建|新建|新增|添加|安排|记录|设[置个]|建|提醒|待办|日程|写入|保存|执行|create|schedule|add/iu;
@@ -34,6 +40,7 @@ function vetoed(intent){
     return /算了|作罢|(?:取消|撤回|撤销)(?:$|.*(?:创建|请求|操作|安排|指令|计划))|(?:只|仅)(?:需|要)?(?:解释|说明|模拟|演示)|^cancel/iu.test(part);
   });
 }
+/** @param {string} text @param {{dueAt?:string;title?:string}} args */
 export function contradictsCreation(text,args){
   const {intent,titles,index,days,multiple,explicit}=reminderScope(text);
   if(vetoed(intent))return true;

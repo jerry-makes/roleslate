@@ -1,15 +1,30 @@
+// @ts-check
 import {showResultToast,protectNavigation,chooseAction} from './ui-surfaces.mjs';
+/** @param {string|null} profileKey @param {string} storageKey */
 const draftKey=(profileKey,storageKey)=>'career-autosave:'+profileKey+':'+storageKey;
+/** @param {string|null} profileKey @param {string} storageKey */
 export function hasPausedDraft(profileKey,storageKey){
- try{return JSON.parse(sessionStorage.getItem(draftKey(profileKey,storageKey)))?.paused===true;}catch{return false;}
+ try{return JSON.parse(/** @type {string} */(sessionStorage.getItem(draftKey(profileKey,storageKey))))?.paused===true;}catch{return false;}
 }
 // One writer per form. Failed snapshots stay ahead of newer input, so a retry
 // repeats the exact request rather than duplicating an event or reordering edits.
+/** @template T, Result, Extra
+ * @param {import("../../ui/autosave-contract").FormWriter<T,Result,Extra>} options
+ * @returns {import("../../ui/autosave-contract").Autosave} */
 export function createAutosave({host,read,write,accept=()=>{},valid=()=>true,delay=500,onState=()=>{},profileKey=localStorage.getItem('career-profile-local-key'),storageKey,restore,capture=()=>null,forgetRequest=()=>{}}){
  const area=document.createElement('div');area.className='local-autosave';area.hidden=true;const label=document.createElement('span');label.role='status';label.setAttribute('aria-live','polite');const retry=document.createElement('button');retry.type='button';retry.className='secondary';retry.textContent='重试';retry.hidden=true;area.append(label,retry);host.append(area);
- let baseline=JSON.stringify(read()),pending=null,running=null,timer,failed=false,disposed=false,conflict=false;
+ let baseline=JSON.stringify(read());
+ /** @type {import('../../ui/autosave-contract').Snapshot<T>|null} */
+ let pending=null;
+ /** @type {Promise<boolean>|null} */
+ let running=null;
+ /** @type {ReturnType<typeof setTimeout>|undefined} */
+ let timer;
+ let failed=false,disposed=false,conflict=false;
  const key=storageKey?draftKey(profileKey,storageKey):null;
- let parked=false,pausedDraft=false,controller;
+ let parked=false,pausedDraft=false;
+ /** @type {AbortController|undefined} */
+ let controller;
  const checkpoint=(paused=pausedDraft)=>{
   if(!key||disposed)return false;
   try{
@@ -19,7 +34,9 @@ export function createAutosave({host,read,write,accept=()=>{},valid=()=>true,del
   }catch{return false;}
  };
  const dirty=()=>!disposed&&(!!pending||JSON.stringify(read())!==baseline);
+ /** @type {ReturnType<typeof setTimeout>|undefined} */
  let savingIndicator;
+ /** @param {import("../../ui/autosave-contract").SaveState} state */
  function paint(state,text=''){
   clearTimeout(savingIndicator);
   area.dataset.state=state;
@@ -29,6 +46,7 @@ export function createAutosave({host,read,write,accept=()=>{},valid=()=>true,del
   if(state==='saving')savingIndicator=setTimeout(()=>{area.hidden=false;label.textContent=text;},350);
   onState(state,visible?text:'');
  }
+ /** @returns {Promise<boolean>} */
  async function flush(){clearTimeout(timer);if(disposed||pausedDraft||navigating)return false;if(running)return running.then(ok=>ok&&dirty()?flush():ok);if(!dirty())return true;if(conflict){paint('error','资料已在其他页面更改，输入仍保留，请核对后再处理。');return false;}
   running=(async()=>{while(!navigating&&dirty()){
    // Edits may have arrived while a previous snapshot was in flight.
@@ -40,18 +58,20 @@ export function createAutosave({host,read,write,accept=()=>{},valid=()=>true,del
      if(parked)return false;
      // Only an explicit rejection can retire a snapshot. A lost response must
      // be replayed with its original mutation ID, even after further edits.
-     if(error.inputRejected){
+     if((/** @type {{inputRejected?:boolean}} */(error)).inputRejected){
       pending=null;forgetRequest(submitted.id);
       if(JSON.stringify(submitted.value)!==JSON.stringify(read())){checkpoint();continue;}
      }
-     failed=true;pausedDraft=!!pending;checkpoint();paint('error',error.message||'未保存，输入已保留');return false;
+     failed=true;pausedDraft=!!pending;checkpoint();paint('error',(/** @type {Error} */(error)).message||'未保存，输入已保留');return false;
     }
   }return !dirty();})();const result=await running;running=null;return result;
  }
  function change(immediate=false){clearTimeout(timer);if(disposed)return;checkpoint();if(running)return;if(!dirty()){paint('idle','');return;}if(failed&&pending)return;failed=false;paint('pending','待保存');timer=setTimeout(()=>void flush(),immediate?0:delay);}
  function retrySave(){pausedDraft=false;return flush();}
- retry.onclick=retrySave;const input=e=>{if(!e.isComposing)change(e.type==='change'&&e.target.matches('select,input[type=checkbox],input[type=radio]'));};
- host.addEventListener('input',input);host.addEventListener('change',input);host.addEventListener('compositionend',input);host.addEventListener('focusout',event=>{if(event.relatedTarget?.closest?.('button[type=button]'))return;if(!disposed&&!closing&&dirty()&&!failed)void flush();});
+ retry.onclick=retrySave;
+ /** @param {Event} e */
+ const input=e=>{if(!(/** @type {InputEvent} */(e)).isComposing)change(e.type==='change'&&(/** @type {Element} */(e.target)).matches('select,input[type=checkbox],input[type=radio]'));};
+ host.addEventListener('input',input);host.addEventListener('change',input);host.addEventListener('compositionend',input);host.addEventListener('focusout',event=>{if((/** @type {Element|null} */(event.relatedTarget))?.closest?.('button[type=button]'))return;if(!disposed&&!closing&&dirty()&&!failed)void flush();});
  // Chromium can run the pending debounce between accepting a native exit
  // prompt and committing the destination. Suspend the writer immediately.
  let navigating=false;
@@ -69,11 +89,11 @@ export function createAutosave({host,read,write,accept=()=>{},valid=()=>true,del
  addEventListener('career-navigation-stayed',stay,listeners);
  // Browsers lack the desktop prompt callback. Only a new edit may resume
  // on the old page. Cursor movements during a slow departure are not consent.
- if(!window.desktopAPI){
+ if(!(/** @type {Window & {desktopAPI?:unknown}} */(window)).desktopAPI){
   window.navigation?.addEventListener('navigateerror',stay,listeners);
   host.addEventListener('input',stay,{...listeners,capture:true});
  }
- if(key&&restore){try{const saved=JSON.parse(sessionStorage.getItem(key));if(saved){const current=baseline;restore(saved.value,saved.extra);baseline=saved.baseline;pending=saved.pending;conflict=current!==baseline&&!pending;
+ if(key&&restore){try{const saved=/** @type {import('../../ui/autosave-contract').PausedSession<T,Extra>|null} */(JSON.parse(/** @type {string} */(sessionStorage.getItem(key))));if(saved){const current=baseline;restore(saved.value,saved.extra);baseline=saved.baseline;pending=saved.pending;conflict=current!==baseline&&!pending;
   if(saved.paused){pausedDraft=true;failed=true;paint('error','已恢复未确认的草稿，请核对后重试。');}else change();}}catch{}}
  // A close intent never silently resubmits a failed mutation. A slow request
  // may have committed, so retain its exact ID and body until an explicit retry.
@@ -84,6 +104,7 @@ export function createAutosave({host,read,write,accept=()=>{},valid=()=>true,del
   closing=true;
   try{
    if(!failed||running){
+    /** @type {ReturnType<typeof setTimeout>|undefined} */
     let timerId;
     const result=flush().catch(()=>false);
     const slow=new Promise(resolve=>{timerId=setTimeout(()=>resolve('slow'),1600);});
@@ -91,6 +112,7 @@ export function createAutosave({host,read,write,accept=()=>{},valid=()=>true,del
     if(state===true)return true;
     if(state==='slow'){
      const decision=new AbortController();
+     /** @type {boolean|undefined} */
      let settled;
      result.then(ok=>{settled=ok;decision.abort();});
      const choice=await chooseAction({title:'还在等待保存结果',message:'请求可能已送达。可在本次打开工作台期间保留草稿，重开后核对并重试。',signal:decision.signal,
@@ -107,13 +129,14 @@ export function createAutosave({host,read,write,accept=()=>{},valid=()=>true,del
    const choice=await chooseAction({title:'还有修改未保存',message:pending?'已发出的请求可能已保存。放弃只会清除本地未保存的输入。':'放弃会清除本次未保存的输入。',
      actions:[{label:'继续编辑',value:'stay'},{label:'放弃并关闭',value:'discard',danger:true}]});
    if(choice==='discard'){discard();return true;}
-   host.querySelector('input:invalid,textarea:invalid,select:invalid')?.focus({preventScroll:true});
+   (/** @type {HTMLElement|null} */(host.querySelector('input:invalid,textarea:invalid,select:invalid')))?.focus({preventScroll:true});
    return false;
   }finally{closing=false;}
  }
  // A cancelled native prompt never reaches pagehide. Once navigation is
  // accepted, do not replay the local snapshot on Back or on a later visit.
  // Explicitly retained drafts have already detached this listener.
+ /** @param {PageTransitionEvent} event */
  function leaving(event){
   if(!dirty())return;
   parked=true;controller?.abort();clearDraft();

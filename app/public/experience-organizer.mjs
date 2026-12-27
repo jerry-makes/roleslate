@@ -1,3 +1,4 @@
+import {mountQuestions,reviewView,mountDrafts,importedFiles,batchText,captureSourceEdit,connectImportQueue} from './appearance-page.mjs';
 import {readOrganizerCheckpoint,removeOrganizerCheckpoint,importBatch,organizerDraftList,draftTime,draftDecision,draftEpoch,guardDraftLinks} from './organization-drafts.mjs';
 import {openAISettings} from './ai-settings-surface.mjs';
 import {analysisText} from './analysis-display-copy.mjs';
@@ -10,12 +11,13 @@ import {openResumePhoto} from '/resume-photo.mjs';
 import {requestJson} from './request-json.mjs';
 import {groupQuestions,draftAnswer,setDraftAnswer,previouslyAnswered} from './organization-questions.mjs';
 import {organizationRun,emptyMaterialMessage} from './organization-run.mjs';
-import {appendElement as node,closeIcon,dropdownChevron,confirmAction,unsavedChanges,protectNavigation,showBookSource,changeWorkspacePage} from './ui-surfaces.mjs';
+import {closeIcon,dropdownChevron,confirmAction,unsavedChanges,protectNavigation,showBookSource,changeWorkspacePage} from './ui-surfaces.mjs';
 import {experienceKinds} from './profile-content.mjs';
 import {importProjectFacts,importProjectKey,importProjectMatch} from './experience-structure.mjs';
 import {experienceLayout,reportArchiveFieldQuestions} from './experience-fields.mjs';
 
 const api=(path,input,options)=>requestJson(path,{method:input===undefined?'GET':'POST',headers:{...(input&&((path==='/api/profile/tasks'&&input.input?.organizerDraft?.mode==='import')||input.action==='saveImportCheckpoint')?{'x-workbench-import':'1'}:{}),'x-profile-key':localStorage.getItem('career-profile-local-key')??'',...(input===undefined?{}:{'content-type':'application/json'})},...(input===undefined?{}:{body:JSON.stringify(input)}),...(options?.signal?{signal:options.signal}:{})},options?.fetchRequest,options);
+const node=(p,tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;p.append(n);return n;};
 const button=(p,text,fn,cls='')=>{const b=node(p,'button',text,cls);b.type='button';b.onclick=fn;return b;};
 const input=(p,label,value='',tag='input')=>{const l=node(p,'label',label),n=node(l,tag);n.value=value;n.setAttribute('aria-label',label);return n;};
 const errors={task_in_progress:'另一份材料正在整理，请完成后再试。',task_interrupted:'上次整理已中断，请重新整理。',task_timeout:'整理超时，当前材料已保留。',organization_project_match_review:'同名项目的角色、日期或已有记录存在冲突。请在保存位置选择要补充的项目，或确认是不同项目后新建。',ai_organization_context_exceeded:'这段材料超出当前模型的上下文容量，请分开整理。',draft_read_failed:'草稿读取失败，请重试。',
@@ -24,68 +26,27 @@ const errors={task_in_progress:'另一份材料正在整理，请完成后再试
  resume_ai_service_failed:'AI 服务暂时无法完成整理，请重试。',extraction_unavailable:'未能取得整理结果，请重试。',ai_rate_limited:'AI 服务请求过于频繁，请稍后重试。',ai_balance_insufficient:'当前 AI 服务余额不足。',organization_save_failed:'整理结果未能保存，请重试。',
  ai_configuration_changed:'AI 服务已更换，请重新开始整理。',source_archive_full:ACTIVE_SOURCE_FULL,no_extractable_text:'PDF 未读取到文字 请直接粘贴内容','原文不能超过 100000 字符':'原文不能超过 100000 字符',file_too_large:'文件不能超过 15 MB',unsupported_file:'请选择 PDF、TXT 或 DOCX 文件',legacy_doc:'暂不支持旧版 DOC 请在 Word 中另存为 DOCX 后导入',docx_invalid:'DOCX 文件已损坏或结构不完整 请重新另存为 DOCX',docx_encrypted:'DOCX 已加密 请移除密码后重新导入',docx_encrypted_or_legacy:'文件已加密或属于旧版 Word 请解除密码并另存为 DOCX',docx_zip_unsupported:'此 DOCX 的压缩格式暂不支持 请在 Word 中重新另存',docx_not_supported:'文件不是普通 DOCX 文档 请另存为 DOCX 后导入',docx_too_complex:'DOCX 解压后内容过大或结构过于复杂 请精简文档',docx_runtime_unsupported:'当前浏览器不支持 DOCX 解压 请更新应用或粘贴正文',docx_no_text:'DOCX 正文未读取到文字 图片或扫描内容请手动粘贴',text_encoding_invalid:'TXT 编码无法读取 请另存为 UTF-8 文本后导入',pdf_encrypted:'PDF 需要密码 请解除密码后导入',pdf_invalid:'PDF 已损坏或格式无效 请重新导出',file_read_failed:'文件读取失败 请重新选择文件或直接粘贴内容',empty_file:'未读取到文字 请直接粘贴内容',material_too_long:'内容超过 95000 字 请精简后粘贴',organization_origin_invalid:'来源信息不完整 请重新打开岗位分析后整理',organization_origin_changed:'原岗位回答已变化 请重新打开分析后整理',organization_unresolved_declaration:'这项技能或证书仍有疑问 请补充确认或暂不采用',configuration_required:'请先配置 AI 服务',configuration_required_for_action:'请先配置 AI 服务',governance_capability_disabled:'当前授权未开放此 AI 操作',resume_ai_configuration_required:'请先配置 AI 服务',resume_ai_auth_failed:'AI 服务验证失败 请检查配置',resume_ai_timeout:'AI 服务超时 原始材料已保留',resume_ai_network_failed:'AI 请求未完成 请重试',resume_output_empty:'AI 已结束生成，但正文为空。原文已保留，请重试。',resume_output_limit:'AI 输出达到长度上限，整理未完成。原文已保留，可分段重试。',resume_output_incomplete:'AI 未返回完整正文。原文已保留，可重试或分段整理。',resume_structure_invalid:'AI 返回的格式或原文引用未通过校验。原文已保留，请重试。',task_cancelled:'已停止整理',task_stopped:'已停止整理',profile_revision_conflict:'资料已在其他窗口更新 请重新核对后保存',organization_metadata_conflict:'追加的资料有冲突，请更换保存位置或暂不采用这段经历。',organization_duplicate_experience:'已有同名经历 请选择补充到该经历',organization_no_new_facts:'所选内容已存在 无需重复保存'};
 
-const shortQuestionFields=new Set(['institution','role','start','end','major','degree','location']);
 
 function conflictingDetail(stored,proposed){
  const normalize=value=>String(value??'').normalize('NFKC').replace(/\s+/g,' ').trim();
  return Boolean(stored&&normalize(proposed)&&normalize(stored)!==normalize(proposed));
 }
 
-function renderQuestionSheet(list,questions,experiences,drafts){
- const form=node(list,'form',undefined,'question-sheet');
- form.setAttribute('aria-label','补充关键信息');
- form.onsubmit=event=>event.preventDefault();
- form.addEventListener('focusin',event=>{
-  const group=event.target.closest('.sheet-group'),title=group?.querySelector('.sheet-title');
-  if(!title)return;
-  const scroll=form.closest('.dialog-body');
-  if(!scroll)return;
-  group.style.setProperty('--sheet-heading-height',title.offsetHeight+'px');
-  const top=event.target.getBoundingClientRect().top,limit=title.getBoundingClientRect().bottom+6;
-  if(top<limit)scroll.scrollTop-=limit-top;
- });
- const groups=new Map();
- for(const [index,q] of questions.entries()){
-  let group=groups.get(q.experienceId);
-  if(!group){
-   group=node(form,'section',undefined,'sheet-group');
-   groups.set(q.experienceId,group);
-   const owner=experiences.find(e=>e.id===q.experienceId);
-   if(owner)node(group,'h3',owner.title,'sheet-title');
-  }
-  const row=node(group,'div',undefined,'sheet-row');
-  const fields=node(row,'div',undefined,'sheet-fields');
-  const label=node(fields,'label',q.displayQuestion??q.question);
-  const saved=draftAnswer(q,drafts);
-  const short=shortQuestionFields.has(q.field)&&!/[\r\n]/.test(saved);
-  const answer=node(fields,short?'input':'textarea');
-  answer.id='book-organizer-answer-'+index;
-  label.htmlFor=answer.id;
-  if(!short)answer.rows=2;
-  if(short&&['start','end','expectedGraduation'].includes(q.field))answer.dataset.calendarKind='month';
-  answer.dataset.question=q.question;answer.dataset.questionKey=q.key;
-  answer.value=saved;
-  answer.oninput=()=>setDraftAnswer(q,drafts,answer.value);
-  if(!q.source_quote)continue;
-  const details=node(row,'details',undefined,'sheet-source');
-  details.id=answer.id+'-source';
-  const summary=node(details,'summary','查看原文');
-  summary.hidden=true;
-  node(details,'blockquote',q.source_quote);
-  const toggle=button(fields,'查看原文',()=>{
-   details.open=!details.open;
-   toggle.setAttribute('aria-expanded',String(details.open));
-  },'small sheet-source-toggle');
-  toggle.append(dropdownChevron());
-  toggle.setAttribute('aria-expanded','false');
-  toggle.setAttribute('aria-controls',details.id);
- }
-}
-
 // The same real task + proposal API serves profile additions and analysis supplements.
 // Nothing is added to profile evidence before an explicit whole-experience confirmation.
 let openingImport;
-export async function openExperienceOrganizer({sourceText='',importMode=false,backIcon='',onManual,onSaved,targetExperienceId=null,origin=null,questionLayout='cards',descriptionEntry=false}={}){
+/**
+ * @param {object} [options]
+ * @param {string} [options.sourceText]
+ * @param {boolean} [options.importMode]
+ * @param {(row:{generation:number})=>void} [options.onManual]
+ * @param {()=>void|Promise<void>} [options.onSaved]
+ * @param {string|null} [options.targetExperienceId]
+ * @param {(import('../analysis-feedback-contract').AnswerSource & {label:string,report?:object})|null} [options.origin]
+ * @param {string} [options.questionLayout]
+ * @param {boolean} [options.descriptionEntry]
+ */
+export async function openExperienceOrganizer({sourceText='',importMode=false,onManual,onSaved,targetExperienceId=null,origin=null,questionLayout='cards',descriptionEntry=false}={}){
  const existing=document.querySelector('.book-organizer[open]');if(existing){existing.querySelector('input,textarea,button')?.focus();return existing;}
  const opener=document.activeElement,mount=importMode&&location.pathname==='/profile'?document.querySelector('.experience-book'):null;
  if(mount&&openingImport)return openingImport;
@@ -109,7 +70,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,ba
  if(mount){
   const row=node(head,'div',undefined,'return-title-row');
   const back=button(row,'',()=>void close(),'book-back');
-  back.innerHTML=backIcon;
+  back.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
   node(back,'span','返回经历列表');back.title='返回经历列表';back.setAttribute('aria-label',back.title);
   row.append(heading);head.prepend(row);
  }else closeIcon(button(actions,'',()=>void close()),'关闭整理经历');
@@ -124,7 +85,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,ba
    done();onManual?.({generation:current.generation});
   }catch(error){if(d.open)report(error);}
  }
- let callVersion=0,stopRequested=false,fileReadVersion=0,cancelFileRead=null,fileRows=[],materialSpans=[],manualMaterial=sourceText,manualFilename=filename,savedPhoto='',resumedDraft=false;
+ let callVersion=0,stopRequested=false,cancelFileRead=null,fileRows=[],materialSpans=[],manualMaterial=sourceText,manualFilename=filename,savedPhoto='',resumedDraft=false;
  let boundMaterial=null,boundFilename=null,recoveredFrom=[],checkpointVersions=new Map();
  let draftId=crypto.randomUUID(),activeKeys=[],resumeButton=null;
  const draftKey='career-organizer-draft:'+localStorage.getItem('career-profile-local-key')+':'+(origin?.evidenceId??targetExperienceId??'general');
@@ -276,36 +237,15 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,ba
  }
  function paintDrafts(){
    heading.textContent=importEntry?'导入草稿':'继续草稿';
-   const list=importEntry?node(content,'div',undefined,'book-import-draft-list'):content;
-   for(const row of draftRows()){
-    const item=node(list,'section',undefined,'book-source book-draft-row');
-    const title=row.displayLabel??row.qualifiedLabel??row.label;
-    const info=node(item,'div',undefined,'book-draft-info');
-    node(info,'strong',title);
-    if(importEntry&&row.saved?.filename&&row.saved.filename!==title)node(info,'span',row.saved.filename,'book-caption');
-    const at=row.saved?.updatedAt??row.proposal?.createdAt,valid=at&&Number.isFinite(Date.parse(at));
-    const time=node(info,'time',(importEntry&&valid?'保存于 ':'')+draftTime(at));if(valid)time.dateTime=at;
-    const buttons=node(item,'div',undefined,'book-row-actions');
-    const observed=new Map(row.keys.map(key=>[key,localStorage.getItem(key)]));
-    const fresh=()=>{if([...observed].every(([key,v])=>localStorage.getItem(key)===v))return true;paint();report(Error('profile_revision_conflict'));return false;};
-    if(importEntry){
-     const preview=button(buttons,'预览',async()=>{
-      if(!fresh())return;
-      preview.disabled=true;
-      try{
-       const saved=await readSavedDraft(row);
-       if(!d.open||step!=='drafts'||!preview.isConnected||!fresh())return;
-       const text=saved?.material??(row.proposal?originalMaterial(row.proposal,saved):'');
-       const edits=(saved?.edits??[]).filter(entry=>entry?.adopt!==false).flatMap(entry=>[entry.title,...Object.values(entry.text??{})].filter(Boolean).join('\n'));
-       const previewText=[text||'这份草稿没有可预览的正文。',...(edits.length?['已保存的整理结果\n'+edits.join('\n\n')]:[])].join('\n\n');
-       showBookSource('草稿预览：'+(saved?.filename||title),previewText,preview);
-      }catch(e){if(d.open&&preview.isConnected)report(errors[e.message]?e:Error('draft_read_failed'));}
-      finally{preview.disabled=false;}
-     },'secondary small');
-    }
-    button(buttons,importEntry?'继续编辑':'继续',()=>{if(fresh())void restoreDraft(row);},importEntry?'primary small':'secondary small');
-    button(buttons,'舍弃草稿',()=>{if(fresh())void discardDraft(row);},'secondary small');
-   }
+   reviewRoots.push(mountDrafts(content,{
+    rows:draftRows(),importEntry,clock:draftTime,
+    conflict(){paint();report(Error('profile_revision_conflict'));},
+    active:()=>d.open&&step==='drafts',read:readSavedDraft,
+    fallback:(row,saved)=>originalMaterial(row.proposal,saved),
+    open:showBookSource,
+    error(e){if(d.open)report(errors[e.message]?e:Error('draft_read_failed'));},
+    restore:restoreDraft,discard:discardDraft
+   }));
    button(foot,'返回',()=>{step=importEntry||descriptionEntry?'source':'mode';paint();});
  }
  async function discardDraft(row){
@@ -518,7 +458,8 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,ba
   step=saved?.step==='source'&&(keepSource||material!==boundMaterial)?'source':questions().length?'questions':'review';
   paint();baseline=signature();
  }
- function paint(keepStatus=false){cancelFileRead?.();body.insertBefore(status,content);if(!keepStatus){status.textContent='';clearAIRecovery();}content.replaceChildren();foot.replaceChildren();heading.textContent=step==='mode'?'新增经历':step==='source'?(importMode?'导入资料':'描述这段经历'):step==='questions'?'补充关键信息':'确认整理结果';d.dataset.step=step;resumeButton=null;syncDraftActions();
+ const reviewRoots=[];
+ function paint(keepStatus=false){cancelFileRead?.();for(const release of reviewRoots.splice(0))release();body.insertBefore(status,content);if(!keepStatus){status.textContent='';clearAIRecovery();}content.replaceChildren();foot.replaceChildren();heading.textContent=step==='mode'?'新增经历':step==='source'?(importMode?'导入资料':'描述这段经历'):step==='questions'?'补充关键信息':'确认整理结果';d.dataset.step=step;resumeButton=null;syncDraftActions();
   if(step==='drafts'){paintDrafts();return;}
   const steps=node(content,'nav',undefined,'book-flow-steps');steps.setAttribute('aria-label','整理步骤');const phases=trackedAnswer?[['source','原始材料'],['review','核对并保存']]:[['source','原始材料'],['questions','补充与整理'],['review','整段确认']];
   const currentPhase=trackedAnswer&&step==='questions'?'source':step;
@@ -537,7 +478,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,ba
       if(busy)return;
       if((material.trim()||fileRows.length||proposal)&&!await confirmAction('只清空当前未保存的内容。已保存的草稿和经历会保留。',{title:'清空本次导入？',confirmLabel:'清空本次导入',danger:true,parent:d}))return;
       if(!d.open||step!=='source'||!clearImport.isConnected)return;
-      cancelFileRead?.();fileReadVersion++;cancelFileRead=null;
+      cancelFileRead?.();cancelFileRead=null;
       manualMaterial=material='';manualFilename=filename='';fileRows=[];materialSpans=[];proposal=null;stoppedImport=null;
       edits=[];answers=[];skipped.clear();questionDrafts.clear();selectedIndex=0;
       draftId=crypto.randomUUID();remoteVersion=null;resumedDraft=false;
@@ -549,107 +490,30 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,ba
     const avatar=node(upload,'img',undefined,'book-import-avatar');avatar.alt='已保存的个人头像';avatar.hidden=!savedPhoto;if(savedPhoto)avatar.src=savedPhoto;
     fileList=node(upload,'ul',undefined,'book-import-file-list');
     fileList.setAttribute('aria-label','本次导入的原件');
-     paintFiles=()=>{
-      fileList.replaceChildren();
-      fileList.hidden=!fileRows.length;
-      const avatarCount=fileRows.filter(row=>row.kind).length;
-      for(const row of fileRows){
-       const {file,kind,code,unreadablePages=[],ocrPages=[]}=row;
-       const item=node(fileList,'li',undefined,'book-import-file');
-       const meta=node(item,'div',undefined,'book-import-file-meta');if(code)meta.role='alert';
-       const title=node(meta,'span',file.name,'book-import-file-name');title.title=file.name;
-       node(meta,'span',code?errors[code]:unreadablePages.length?'第 '+unreadablePages.join('、')+' 页有文字没读到':ocrPages.length?'已读取 · 含本机文字识别':'已读取','book-import-file-state'+(code||unreadablePages.length?' has-warning':''));
-       if(kind){
-        const actions=node(item,'div',undefined,'book-import-file-actions');
-        const choose=button(actions,'选取头像',async()=>{
-         choose.disabled=true;
-         try{const bytes=await file.arrayBuffer();if(!d.open||!fileRows.includes(row))return;await openResumePhoto({bytes,kind,api,onSaved:photo=>{savedPhoto=photo;avatar.src=photo;avatar.hidden=false;status.role='status';status.textContent='个人头像已保存';}});}
-         catch{if(d.open&&fileRows.includes(row))report(Error('file_read_failed'));}finally{if(choose.isConnected)choose.disabled=false;}
-        },'secondary small');
-        choose.setAttribute('aria-label',avatarCount===1?'从简历选取头像':'从 '+file.name+' 选取头像');
-       }
-       const clear=button(item,'清空',()=>{
-        if(busy||!fileRows.includes(row))return;
-        const index=fileRows.indexOf(row);
-        fileRows.splice(index,1);refreshMaterial();paintFiles();
-        const next=fileList.children[Math.min(index,fileRows.length-1)]?.querySelector('.book-import-file-clear');
-        (next??fileButton).focus({preventScroll:true});
-        status.role='status';status.textContent='已移除 '+file.name;
-       },'secondary small book-import-file-clear');
-       clear.setAttribute('aria-label','清空 '+file.name);
-      }
-     };
+    const originals=importedFiles(fileList,{
+     files:fileRows,errors,idle:()=>!busy,current:row=>d.open&&fileRows.includes(row),
+     choosePhoto:(bytes,kind)=>openResumePhoto({bytes,kind,api,onSaved:photo=>{
+      savedPhoto=photo;avatar.src=photo;avatar.hidden=false;status.role='status';status.textContent='个人头像已保存';
+     }}),
+     failed:()=>report(Error('file_read_failed')),
+     changed:()=>refreshMaterial(),fallback:fileButton,
+     removed:name=>{status.role='status';status.textContent='已移除 '+name;}
+    });
+    reviewRoots.push(originals.dispose);
+    paintFiles=originals.paint;
     paintFiles();
    }
    const editor=importMode?node(layout,'section',undefined,'book-import-paste'):layout;if(importMode)node(editor,'h3','直接输入或粘贴');
    const text=input(editor,'原始描述',material,'textarea');text.name='material';text.rows=importMode?6:10;if(!importMode)text.maxLength=95000;text.placeholder=importMode?'粘贴简历文字 或描述一段真实经历':organizerText('描述你参与的事情 实际做过的工作及结果');
    const enable=()=>{if(clearImport)clearImport.hidden=!(material.trim()||filename||fileRows.length||proposal||text.disabled);if(importResume||resumeButton)syncDraftActions();for(const b of foot.querySelectorAll('[data-source-action]'))b.disabled=!material.trim()||text.disabled;};
-   // Track editable ranges so adding or removing an original does not replace
-   // what the user typed or edited in another original.
-   const normalized=value=>value.replace(/\r\n?/g,'\n');
-   function batchText(){
-    const seen=new Set();
-    const included=fileRows.filter(row=>{
-     if(row.body===undefined||!row.body.trim()||seen.has(row.body))return false;
-     seen.add(row.body);return true;
-    });
-    const spans=[];let value='';
-    const add=(row,body,header='')=>{
-     if(!body)return;
-     if(value)value+='\n\n';
-     value+=header;
-     spans.push({row,start:value.length,end:value.length+body.length});
-     value+=body;
-    };
-    for(const [i,row]of included.entries()){
-     const header=included.length>1?'【原件 '+(i+1)+'：'+row.file.name.replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,80)+'】\n':'';
-     add(row,normalized(row.body),header);
-    }
-    add(null,normalized(manualMaterial));
-    return {value,spans};
-   }
-   function captureSourceEdit(next,selection){
-    const before=material;
-    if(next===before)return;
-    if(!materialSpans.length){manualMaterial=next;materialSpans=next?[{row:null,start:0,end:next.length}]:[];material=next;return;}
-    let start=0,end=before.length,after=next.length;
-    while(start<end&&start<after&&before[start]===next[start])start++;
-    while(end>start&&after>start&&before[end-1]===next[after-1]){end--;after--;}
-    const selectedEnd=selection?selection.end-before.length+next.length:-1;
-    if(selection&&selection.end-selection.start<=end-start&&selectedEnd>=selection.start&&before.slice(0,selection.start)===next.slice(0,selection.start)&&before.slice(selection.end)===next.slice(selectedEnd)){
-     start=selection.start;end=selection.end;after=selectedEnd;
-    }
-    const inserted=next.slice(start,after),delta=after-end;
-    const owner=materialSpans.find(s=>start>=s.start&&end<=s.end);
-    const remaining=[];
-    for(const span of materialSpans){
-     if(span===owner)remaining.push({...span,end:span.end+delta});
-     else if(span.end<=start)remaining.push(span);
-     else if(span.start>=end)remaining.push({...span,start:span.start+delta,end:span.end+delta});
-     else {
-      if(span.start<start)remaining.push({...span,end:start});
-      if(span.end>end)remaining.push({...span,start:after,end:span.end+delta});
-     }
-    }
-    if(!owner&&inserted)remaining.push({row:null,start,end:after});
-    for(const row of new Set(materialSpans.map(span=>span.row).filter(Boolean)))row.body='';
-    materialSpans=remaining.sort((x,y)=>x.start-y.start);
-    manualMaterial='';
-    for(const span of materialSpans){
-     const part=next.slice(span.start,span.end);
-     if(span.row)span.row.body+=part;
-     else manualMaterial+=part;
-    }
-    material=next;
-   }
    if(importMode){
-    const display=batchText();
+    const display=batchText(fileRows,manualMaterial);
     if(display.value===text.value)materialSpans=display.spans;
     else if(!fileRows.length)materialSpans=text.value?[{row:null,start:0,end:text.value.length}]:[];
     material=text.value;
     refreshMaterial=()=>{
      clearEmptyResult();
-     const display=batchText();materialSpans=display.spans;
+     const display=batchText(fileRows,manualMaterial);materialSpans=display.spans;
      material=text.value=display.value;
      const included=fileRows.filter(row=>row.body?.trim());
      filename=included.length===1?included[0].file.name.slice(0,200):included.length?included.length+' 份原件':manualFilename;
@@ -658,18 +522,12 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,ba
    }
    let selection;
    if(importMode)text.onbeforeinput=()=>{selection={start:text.selectionStart,end:text.selectionEnd};};
-   text.oninput=()=>{if(importMode)captureSourceEdit(text.value,selection);else material=text.value;selection=null;enable();};
+   text.oninput=()=>{
+    if(importMode)({material,materialSpans,manualMaterial}=captureSourceEdit(material,materialSpans,manualMaterial,text.value,selection));
+    else material=text.value;
+    selection=null;enable();
+   };
    if(fileInput){
-    let dragDepth=0;
-    const dragging=event=>Array.from(event.dataTransfer?.types??[]).includes('Files');
-    upload.ondragenter=event=>{if(dragging(event)){event.preventDefault();dragDepth++;upload.classList.add('drag-over');}};
-    upload.ondragover=event=>{if(dragging(event)){event.preventDefault();event.dataTransfer.dropEffect='copy';}};
-    upload.ondragleave=event=>{if(dragging(event)&&--dragDepth<=0){dragDepth=0;upload.classList.remove('drag-over');}};
-    upload.ondrop=event=>{
-     if(!dragging(event))return;event.preventDefault();dragDepth=0;upload.classList.remove('drag-over');
-     if(event.dataTransfer.files.length)void readFiles(Array.from(event.dataTransfer.files));
-    };
-    fileInput.onchange=()=>{const files=Array.from(fileInput.files);fileInput.value='';if(files.length)void readFiles(files);};
     async function readOne(file,signal){
      if(!/\.(txt|pdf|docx)$/i.test(file.name))throw Error(/\.doc$/i.test(file.name)?'legacy_doc':'unsupported_file');
      if(file.size>15000000)throw Error('file_too_large');
@@ -686,32 +544,18 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,ba
      if(!content?.trim())throw Error('empty_file');
      return {file,kind,text:content.trim(),unreadablePages,ocrPages};
     }
-    const pendingFiles=[];
-    async function readFiles(files){
-     pendingFiles.push(...files);
-     if(cancelFileRead)return;
-     const version=++fileReadVersion,controller=new AbortController();
-     const current=()=>version===fileReadVersion&&d.open&&upload.isConnected;
-     cancelFileRead=()=>{controller.abort();pendingFiles.length=0;if(current()){fileReadVersion++;fileLabel.textContent='';text.disabled=false;enable();}cancelFileRead=null;};
-     try{
+    connectImportQueue({
+     upload,input:fileInput,errors,read:readOne,
+     pending:()=>!!cancelFileRead,current:()=>d.open,
+     start:cancel=>{
+      cancelFileRead=cancel;
       text.disabled=true;status.role='status';status.textContent='';enable();
-      while(current()&&pendingFiles.length){
-       const file=pendingFiles.shift();
-       fileLabel.textContent='正在读取 '+file.name;
-       try{
-        const result=await readOne(file,controller.signal);
-        if(!current())return;
-        fileRows.push({...result,body:result.text.replace(/\r\n?/g,'\n')});
-       }catch(error){
-        if(!current())return;
-        const code=errors[error.message]?error.message:error.name==='PasswordException'?'pdf_encrypted':error.name==='InvalidPDFException'?'pdf_invalid':'file_read_failed';
-        const kind=/\.pdf$/i.test(file.name)&&['no_extractable_text','empty_file'].includes(code)?'pdf':null;
-        fileRows.push({file,kind,code});
-       }
-       refreshMaterial();paintFiles();
-      }
-     }finally{if(current()){cancelFileRead=null;fileLabel.textContent='';text.disabled=false;enable();}}
-    }
+     },
+     progress:name=>{fileLabel.textContent='正在读取 '+name;},
+     clear:()=>{cancelFileRead=null;},
+     finish:()=>{fileLabel.textContent='';text.disabled=false;enable();},
+     append:row=>{fileRows.push(row);refreshMaterial();paintFiles();}
+    });
    }
    if(origin?.label)node(content,'p','来源 '+origin.label,'book-caption');
    if(!busy){const start=button(foot,recovery.dataset.retry?'重试整理':'开始整理',()=>void extract(),'primary');start.dataset.sourceAction='organize';start.disabled=!material.trim();}
@@ -719,8 +563,12 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,ba
   }
   if(step==='questions'){
    const list=node(content,'div',undefined,'book-questions'),pending=questions();
-   if(questionLayout==='sheet')renderQuestionSheet(list,pending,proposal.candidate.experiences,questionDrafts);
-   else for(const q of pending){const card=node(list,'section',undefined,'book-question');const owner=proposal.candidate.experiences.find(e=>e.id===q.experienceId);if(owner)node(card,'p',owner.title,'book-caption');node(card,'h3',q.displayQuestion);if(q.source_quote)node(card,'blockquote',q.source_quote);const answer=input(card,'你的补充',draftAnswer(q,questionDrafts),'textarea');answer.disabled=busy;answer.oninput=()=>setDraftAnswer(q,questionDrafts,answer.value);answer.rows=2;answer.dataset.question=q.question;answer.dataset.questionKey=q.key;}
+   reviewRoots.push(mountQuestions(list,{
+    pending, owners:proposal.candidate.experiences, layout:questionLayout, busy,
+    read:q=>draftAnswer(q,questionDrafts),
+    write:(q,value)=>setDraftAnswer(q,questionDrafts,value),
+    dropdownChevron
+   }));
    const review=()=>{
     const onlySkipping=trackedAnswer&&!hasEdits();
     pending.forEach(skipGroup);
@@ -735,10 +583,9 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,ba
    if(!edits.length)node(content,'div',organizerText('未发现可整理的经历 可返回补充原文'),'book-empty');
    else{
     const layout=node(content,'div',undefined,'book-review-layout'),index=node(layout,'nav',undefined,'book-review-index');index.setAttribute('aria-label','整理的经历');
-    for(const [i,e] of edits.entries()){
-     const nav=button(index,e.title+(e.adopt?'':'\uff08\u6682\u4e0d\u91c7\u7528\uff09'),()=>{capture();selectedIndex=i;paint();content.querySelector('[data-review-nav="'+i+'"]')?.focus({preventScroll:true});},i===selectedIndex?'selected':'');
-     nav.dataset.reviewNav=i;
-    }
+    reviewRoots.push(reviewView.index(index,{edits,selected:selectedIndex,visit(i){
+     capture();selectedIndex=i;paint();content.querySelector('[data-review-nav="'+i+'"]')?.focus({preventScroll:true});
+    }}));
     const e=edits[selectedIndex],source=proposal.candidate.experiences[selectedIndex],meta=proposal.candidate.organizationItems?.find(m=>m.experienceId===e.id),main=node(layout,'section',undefined,'book-review-main');main.dataset.reviewIndex=selectedIndex;
     const adopt=input(main,'采用这段整理结果',true);adopt.type='checkbox';adopt.checked=e.adopt;adopt.onchange=()=>{e.adopt=adopt.checked;clearResolvedConflict();};
     let targets;
@@ -753,7 +600,10 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,ba
      else if([existing.status,sameBatch.status].includes('uncertain'))node(main,'p','\u53ea\u6709\u9879\u76ee\u540d\u76f8\u540c\uff0c\u9ed8\u8ba4\u5206\u5f00\u4fdd\u5b58\u3002','book-caption');
     }
     const title=input(main,meta?.category==='skill'?'技能名称':meta?.category==='certificate'?'证书名称':'经历名称',e.title);title.name='title';title.maxLength=200;
-    if(!['skill','certificate'].includes(meta?.category)){const types=node(main,'div',undefined,'book-choices');types.setAttribute('role','group');types.setAttribute('aria-label','经历类型');for(const [key,label]of Object.entries(experienceKinds)){const b=button(types,label,()=>{if(standaloneReview&&e.kind===key)return;capture();e.kind=key;e.target='';paint();},key===e.kind?'selected':'');b.setAttribute('aria-pressed',String(key===e.kind));}
+    if(!['skill','certificate'].includes(meta?.category)){const types=node(main,'div',undefined,'book-choices');types.setAttribute('role','group');types.setAttribute('aria-label','经历类型');
+     reviewRoots.push(reviewView.kinds(types,experienceKinds,e.kind,key=>{
+      if(standaloneReview&&e.kind===key)return;capture();e.kind=key;e.target='';paint();
+     }));
      const locations=[['',importMode&&e.kind==='project'?'自动归并或新增项目':'新增经历'],...data.profile.experiences.filter(o=>o.kind===e.kind).map(o=>[o.id,o.title])];
      locations.push(...peers.map(row=>['batch:'+row.id,'补充到本批第 '+(edits.indexOf(row)+1)+' 条：'+row.title]));
      if(bottomPlacement&&!locations.some(([id])=>id===e.target))e.target=locations[0][0];
@@ -774,23 +624,13 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,ba
       hint.replaceChildren(document.createTextNode(text));
       if(importMode&&e.kind==='project'&&existing)button(hint,'沿用已有值',()=>{e.details[n.name]=existing;updateHint(n);clearResolvedConflict();},'secondary small');
      }
-     for(const f of experienceLayout(e.kind).fields){
-      const wrap=f.key==='end'?node(fields,'div',undefined,'book-end-field'):fields;
-      const n=input(wrap,f.label);n.name=f.key;n.dataset.meta='';n.maxLength=500;if(['start','end','expectedGraduation'].includes(f.key))n.dataset.calendarKind='month';
-      n.oninput=()=>updateHint(n);
-      if(f.key==='end'){
-       const heading=node(wrap,'div',undefined,'book-date-heading');wrap.prepend(heading);
-       const caption=n.parentElement;caption.htmlFor=n.id='organizer-end-month';wrap.append(n);heading.append(caption);
-       const label=node(heading,'label',undefined,'book-ongoing'),check=node(label,'input');check.type='checkbox';check.dataset.organizerOngoing='';label.append('至今');
-       check.onchange=()=>{
-        capture();
-        if(check.checked){e.previousEnd=n.value;e.details.end='至今';}
-        else e.details.end=e.previousEnd??'';
-        showTargetFields();
-        n.dispatchEvent(new Event('input',{bubbles:true}));
-       };
-      }
-     }
+     reviewRoots.push(reviewView.fields(fields,{fields:experienceLayout(e.kind).fields,changed:updateHint,ongoing(checked,n){
+      capture();
+      if(checked){e.previousEnd=n.value;e.details.end='至今';}
+      else e.details.end=e.previousEnd??'';
+      showTargetFields();
+      n.dispatchEvent(new Event('input',{bubbles:true}));
+     }}));
      function showTargetFields(){
       const old=data.profile.experiences.find(o=>o.id===e.target);
       for(const n of fields.querySelectorAll('[data-meta]')){

@@ -143,7 +143,7 @@
   grid-column:1/-1;grid-row:auto;
  }
  html:root #opportunity-app[data-header-layout=a] .pool-search:not(.pool-filters-open) #pool-query>:is(.pool-header-primary-actions,.pool-gallery-fields,.pool-search-actions),
- html:root #opportunity-app[data-header-layout=a] .pool-search:not(.pool-filters-open):has(#pool-query:not([hidden])) .pool-toolbar-tools {
+ html:root #opportunity-app[data-header-layout=a] .pool-search:not(.pool-filters-open):has(#pool-query:not([hidden])) .pool-toolbar-tools > :not(.pool-view-tools) {
   display:none;
  }
  html:root #opportunity-app:has(#pool-query:not([hidden])):not(:has(.pool-filters-open)) .pool-update-actions>button {display:none;}

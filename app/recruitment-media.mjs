@@ -1,17 +1,24 @@
+// @ts-check
+/** @import {MediaOptions,MediaLocation} from '../ui/source-transport' */
+import {observeResolutionAbort} from './source-resolution-abort.mjs';
 import {parseDocument,DomUtils} from 'htmlparser2';
 import {readPublicPoster} from './public-poster-reader.mjs';
 import {officialArticleUrl,publicNoticeLink} from './public-notice.mjs';
 import {readPublicPage,resolveSourceTarget} from './job-source.mjs';
 import {extractPdfText} from './pdf.mjs';
 
+/** @param {string} value */
 export function recruitmentMediaKind(value){
  try{const path=new URL(value).pathname;return /\.pdf$/i.test(path)?'pdf':/\.(?:jpe?g|png)$/i.test(path)?'image':null;}catch{return null;}
 }
+/** @param {string} text @param {string} url */
 export function recruitmentMediaLinks(text,url){
  if(!/<img\b|\.pdf/i.test(text))return [];
  const document=parseDocument(text);
  const scope=DomUtils.findOne(n=>n.attribs?.id==='js_content'||n.name==='article'||n.name==='main',document.children)??document;
- const base=new URL(url),links=new Map();
+ const base=new URL(url);
+ /** @type {Map<string,MediaLocation&{priority:number}>} */
+ const links=new Map();
  for(const node of DomUtils.findAll(n=>n.name==='img'||n.name==='a',scope.children)){
   const a=node.attribs??{},image=node.name==='img';
   const address=publicNoticeLink(image?a['data-src']||a['data-original']||a.src:a.href,url);
@@ -24,18 +31,18 @@ export function recruitmentMediaLinks(text,url){
  }
  return [...links.values()].sort((a,b)=>a.priority-b.priority).slice(0,3);
 }
+/** @param {MediaLocation} location @param {MediaOptions} options */
 export async function readRecruitmentMedia({url,kind},{signal,resolve=resolveSourceTarget,read=readPublicPage,ocr}){
  const bounded=AbortSignal.any([signal,AbortSignal.timeout(22000)]);
  if(new URL(url).protocol!=='https:')throw Error('source_access_required');
  if(kind==='image'){
   const {bytes}=await readPublicPoster(url,{signal:bounded,resolve,read,maxBytes:2000000});
-  return ocr(bytes.toString('base64'),{signal:bounded});
+  return ocr(/** @type {Buffer} */(bytes).toString('base64'),{signal:bounded});
  }
- let abort;
- const stopped=new Promise((_,reject)=>{abort=()=>reject(bounded.reason);bounded.addEventListener('abort',abort,{once:true});});
+ const pending=observeResolutionAbort(bounded,()=>bounded.reason);
  let target;
- try{bounded.throwIfAborted();target=await Promise.race([resolve(url),stopped]);}
- finally{bounded.removeEventListener('abort',abort);}
+ try{bounded.throwIfAborted();target=await Promise.race([resolve(url),pending.interrupted]);}
+ finally{pending.dispose();}
  bounded.throwIfAborted();
  const {status,type,bytes}=await read(target,{signal:bounded,maxBytes:4000000,pdfAttachment:true});
  if(status!==200||type!=='application/pdf'||!Buffer.isBuffer(bytes)||bytes.length>4000000||bytes.subarray(0,5).toString('ascii')!=='%PDF-')throw Error('source_content_type');

@@ -1,5 +1,6 @@
 import {retiredPlatform} from './recruitment-search-policy.mjs';
-import {assistantNotifications,poolNotification} from './notification-events.mjs';
+import {workbenchUrl} from './public/workbench-paths.mjs';
+import {handleWorkbenchRequest} from './workbench-routes.mjs';
 import {scopeSummary} from './pool-match-results.mjs';
 import appPackage from '../package.json' with {type:'json'};
 import {createAIModelAgent} from './ai-agent-transport.mjs';
@@ -7,22 +8,25 @@ import {isReusableAnalysisAnswer,resolveAnalysisOrganizationOrigin} from './publ
 import {continuationContext} from './organization-provenance.mjs';
 import {createOrganizationExtractor} from './organization-extractor.mjs';
 import { createServer } from "node:http";
-import {PROFILE_BUNDLE_TYPE,PROFILE_FILE_LIMIT,readProfileBundle} from './public/profile-archive.mjs';
-import {PROFILE_ARCHIVE_BYTES,profileArchiveText,PROFILE_URL_LIMIT,profileUrlFields,TARGET_ROLE_ERROR,EXPECTED_CITY_ERROR} from './public/profile-fields.mjs';
-import { shellDocument } from './shell-document.mjs';
-import { arrowPalette, pointerSeed } from './public/pointer-palette.mjs';
+import {checkRestore, commitRestore} from './profile-restore-http.mjs';
+import {readJson, importPayload, progressReporter, reportingStage, sendJson} from './workbench-http.mjs';
+import {PROFILE_URL_LIMIT,profileUrlFields,TARGET_ROLE_ERROR,EXPECTED_CITY_ERROR} from './public/profile-fields.mjs';
+import { loadBrowserAssets } from './browser-assets.mjs';
+import {createBrowserResponse} from './browser-response.mjs';
 import {aiUsageSummary} from './ai-usage-summary.mjs';
 import {createAIModels} from './ai-models.mjs';
+import {handleAgentRequest} from './agent-http.mjs';
+import {handleAIModels} from './ai-model-http.mjs';
 import {createGlobalMatching} from './global-matching.mjs';
 import {createJobAIRiskReview,riskState,visibleAIRisk,jdHash} from './job-ai-risk.mjs';
 import {inspectJobRisk} from './job-risk.mjs';
 import {independentDocument} from './independent-resumes.mjs';
-import {optimizationContext,jobMaterialsContext,proposeResumeOptimization} from './resume-optimization.mjs';
+import {proposeResumeOptimization} from './resume-optimization.mjs';
+import {handleResumeContext, handleResumeLibrary, handleResumeSubmission, handleResumeEditor} from './resume-http.mjs';
 import {expressResumeExperience} from './resume-expression.mjs';
 import { configurationView } from './configuration-view.mjs';
-import { applicationOverview } from './applications.mjs';
-import { createHash,createHmac,randomBytes,randomUUID } from 'node:crypto';
-import { readFile } from "node:fs/promises";
+import {handleCareerRequest, handleApplicationRequest} from './career-http.mjs';
+import { createHmac,randomBytes,randomUUID } from 'node:crypto';
 import { fileURLToPath } from "node:url";
 import {join} from 'node:path';
 import {createSignedSourceCatalog} from './signed-source-catalog.mjs';
@@ -66,10 +70,11 @@ import { createJobScreening, SCREEN_ACTION } from './job-screening.mjs';
 import { aiProviderConfig } from './app-settings.mjs';
 import {assistantDocumentArchive,documentErrors} from './assistant-documents.mjs';
 import {createJobAgent,AGENT_ERRORS} from './job-agent.mjs';
-import {createWorkbenchService,workbenchError} from './workbench-service.mjs';
-import {workbenchTools,WORK_SCHEMAS,workbenchFormSchema} from './workbench-tools.mjs';
-import {validateToolArgs} from './agent-tools.mjs';
-import { createRoleExplorer, explorationFromOutput, presentRoleState, explorationSnapshot } from "./role-exploration.mjs";
+import {createWorkbenchService} from './workbench-service.mjs';
+import {workbenchTools} from './workbench-tools.mjs';
+import { createRoleExplorer } from "./role-exploration.mjs";
+import { workspaceAction,serveWorkspace } from './workspace-http.mjs';
+import { serveRoleRequest } from "./role-http.mjs";
 import { addUserFact, addOwnedUserFact, applyProfileEdit, evidenceSnapshotId, activeEvidenceSources,
   removeResumeSource, replaceResumeSource, validateProfile } from "./profile.mjs";
 import { createResumeExtractor } from "./resume-facts.mjs";
@@ -86,6 +91,7 @@ const clientComponent = name => [clientModule(name), clientStyle(name)];
 const assets = new Map([
   clientModule("matching-record-name"),
   clientStyle("notification-center"),
+  clientModule("notification-items"),
   clientModule("notification-center"),
   clientModule("notification-badge-state"),
   clientModule("notification-motion"),
@@ -117,7 +123,7 @@ const assets = new Map([
   clientStyle("workbench-theme"),
  ['/read-watchdog.js',['public/read-watchdog.js','text/javascript; charset=utf-8']],
   clientModule("action-feedback"),
-  clientModule("appearance-page"),
+  ["/appearance-page.mjs", ["public/build/appearance-page.mjs", "text/javascript; charset=utf-8"]],
  ['/workbench-icon.png',['../desktop/assets/icon.png','image/png']],
   clientModule("settings-workspace"),
   clientModule("update-notice"),
@@ -169,6 +175,7 @@ const assets = new Map([
   ['/assistant',['public/assistant.html','text/html; charset=utf-8']],
   ['/mailbox',['public/workbench.html','text/html; charset=utf-8']],
   ['/automations',['public/workbench.html','text/html; charset=utf-8']],
+  clientModule("workbench-paths"),
   clientModule("workbench-client"),
   clientModule("operation-feedback"),
   ...clientComponent("automation-workspace"),
@@ -218,6 +225,7 @@ const assets = new Map([
   clientModule("agent-workspace"),
   clientModule("agent-history-motion"),
   ...clientComponent("pool-agent-sidebar"),
+  clientModule("surface-navigation"),
   ...clientComponent("ui-surfaces"),
   clientStyle("agent-workspace"),
   clientModule("agent-scenes"),
@@ -312,6 +320,7 @@ const assets = new Map([
   clientModule("global-matching-client"),
   clientModule("matching-progress"),
   clientModule("pool-matching"),
+  clientModule("presentation-values"),
   clientModule("presentation-settings"),
   clientModule("tour-feature-region"),
   ...['tour','map','pointer','region','steps'].map(name=>['/roadmap-'+name+'.mjs',['public/roadmap-'+name+'.mjs','text/javascript; charset=utf-8']]),
@@ -347,92 +356,7 @@ const assets = new Map([
   ["/pdfjs/pdf.worker.mjs", ["../node_modules/pdfjs-dist/build/pdf.worker.mjs", "text/javascript; charset=utf-8"]],
   clientStyle("styles"),
 ]);
-const notificationClips = new Map(['cycle','basketball','rope','wave'].map(kind => {
-  const filename = 'notification-clip-'+kind+'.mjs';
-  return ['/'+filename,['public/'+filename,'text/javascript; charset=utf-8']];
-}));
-
-// Keep browser assets aligned with the server modules loaded by this process.
-// Build the archive with its own selected tab before the first paint.
-let archiveDocument,desktopJobsDocument;
-const assetBytes = new Map(await Promise.all([...assets].map(async ([route, [file, type]]) => {
-  const bytes = await readFile(new URL(file, import.meta.url));
-  // Desktop follow-up has its own editor and identity. The old profile
-  // bundle only checks web beta access here, then immediately returns.
-  if(route==='/my-jobs')desktopJobsDocument=Buffer.from(shellDocument(bytes.toString('utf8')
-    .replace('<script type="module" src="/profile-client.mjs"></script>',''),route));
-  if(route==='/profile')archiveDocument=Buffer.from(shellDocument(bytes.toString('utf8'),route,{archive:true}));
-  return [route, type.startsWith('text/html') && route !== '/preparation/print' ?
-    Buffer.from(shellDocument(bytes.toString('utf8'), route)) : bytes];
-})));
-async function readArchiveRequest(request) {
-  const type=request.headers['content-type']?.split(';')[0];
-  const bundle=type===PROFILE_BUNDLE_TYPE;
-  if(!bundle&&type!=='application/json')throw Error('json_required');
-  const limit=bundle?PROFILE_FILE_LIMIT:PROFILE_ARCHIVE_BYTES+1024;
-  const tooLarge=bundle?'profile_bundle_too_large':'input_too_large';
-  if(Number(request.headers['content-length'])>limit){request.resume();throw Error(tooLarge);}
-  const revision=request.headers['x-archive-revision'],action=request.headers['x-archive-action'];
-  if(bundle&&(!/^(0|[1-9]\d*)$/.test(revision??'')||!Number.isSafeInteger(Number(revision))||!['validate','restore'].includes(action))){request.resume();throw Error('invalid_profile_archive');}
-  const chunks = [];
-  let bytes = 0;
-  for await (const chunk of request.iterator({destroyOnReturn:false})) {
-    bytes += chunk.length;
-    if (bytes > limit) {request.resume();throw Error(tooLarge);}
-    chunks.push(chunk);
-  }
-  const buffer=Buffer.concat(chunks,bytes);
-  if(bundle)return {expected_revision:Number(revision),profile:await readProfileBundle(buffer),...(action==='validate'?{validateOnly:true}:{})};
-  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer));
-}
-function importPayload(url,input){
-  if(url==='/api/profile/tasks')return input?.action==='/api/profile/organization/extract'&&importPayload(input.action,input.input);
-  if(url==='/api/profile/organization/extract')return input?.organizerDraft?.mode==='import'&&!input.analysis_origin;
-  return url==='/api/profile/organization'&&input?.action==='saveImportCheckpoint';
-}
-async function readJson(request) {
-  if (request.headers["content-type"]?.split(";")[0] !== "application/json") throw new Error("json_required");
-  let body = "";
-  const largeImport=request.headers['x-workbench-import']==='1'&&['/api/profile/tasks','/api/profile/organization/extract','/api/profile/organization'].includes(request.url);
-  let bytes=0;
-  const decoder=new TextDecoder('utf-8',{fatal:true});
-  for await (const chunk of request) {
-    body += typeof chunk==='string'?chunk:decoder.decode(chunk,{stream:true});
-    bytes+=Buffer.byteLength(chunk);
-    if (largeImport?bytes>64*1024*1024:body.length>1_000_000) throw new Error("input_too_large");
-  }
-  body+=decoder.decode();
-  const value=JSON.parse(body);
-  if(body.length>1_000_000){
-    if(!importPayload(request.url,value))throw Error('input_too_large');
-  }
-  return value;
-}
-
-const streamingAnalysis=new WeakSet();
-function progressReporter(request,response,field){
-  if(request.headers.accept!=='application/x-ndjson')return ()=>{};
-  return stage=>{
-    if(response.destroyed||response.writableEnded)return;
-    if(!streamingAnalysis.has(response)){
-      response.writeHead(200,{'content-type':'application/x-ndjson; charset=utf-8','cache-control':'no-store'});
-      streamingAnalysis.add(response);
-    }
-    response.write(JSON.stringify({[field]:stage})+'\n');
-  };
-}
-function reportingStage(report,stage,analyze){
-  return (...args)=>{report?.(stage);return analyze(...args);};
-}
-function sendJson(response, status, value) {
-  if(streamingAnalysis.has(response)){
-    if(!response.destroyed)response.end(JSON.stringify({status,value})+'\n');
-    return;
-  }
-  response.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-  response.end(JSON.stringify(value));
-}
-
+const browserPages = await loadBrowserAssets(assets);
 function preparationTasks(job, workspace) {
   if (job.decision.applicationAdvice !== "先补关键信息") return [];
   const assessments = new Map(job.candidateAnalysis.assessments.map((item) =>
@@ -458,28 +382,12 @@ function preparationTasks(job, workspace) {
     followUp: workspace.followUps.find((question) => question.requirement_ids.includes(item.requirement_id)) ?? null }));
 }
 
-// A fast second press can land in the new document before its blocking
-// modules run. Ship the three validated arrows before the first head script;
-// keep all other gestures and live theme updates in the normal stylesheet.
-function initialPointerStyle(accent,mode) {
-  const seed=pointerSeed(typeof accent==='string' && accent.startsWith('#')?'custom':accent,accent,mode);
-  const palette=arrowPalette(seed);
-  const vars=['--wb-arrow','--wb-point','--wb-press'].map(k=>k+':'+palette[k]).join(';');
-  return '<style>@media screen and (pointer:fine) and (hover:hover) and (forced-colors:none) and (prefers-contrast:no-preference){'
-    +'html{'+vars+'}html:active-view-transition,html:has(>head:only-child){cursor:var(--wb-point)}'
-    // Before the shell sheet loads, a second release may hit the in-document
-    // sidebar logo, which still occupies the future tab's coordinates.
-    +':where(#app-sidebar,#workspace-topbar,.local-nav){cursor:var(--wb-arrow)}'
-    +':where(#app-sidebar,.local-nav) a[href]{cursor:var(--wb-point)}'
-    +':where(#app-sidebar,.local-nav) a[href]:active{cursor:var(--wb-press)}}</style>';
-}
-
 export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCandidate,
   fetchJobSource = createJobSourceFetcher({ render: createJobBrowserReader() }),
   jobSearchSource = createLocalDiscovery(),
   generateResumeVariant, extractResumeFacts, extractOrganizationFacts, exploreRoles, profileStore = createProfileStore(),
   betaConfig = readBetaConfig(), now = Date.now, logEvent = () => {}, taskTimeoutMs = taskDeadline(), configurationEnv = process.env,
-  semanticOptions = {}, aiModelOptions = {}, riskReviewOptions = {}, desktopResumeImport, configurationStatus, requestGuard, customDesktopPage, acceptanceEdition = false, roadmapTutorial = false, roadmapPractice = false, pointerAccent, pointerMode, checkRecruitment, desktopProfileKey, cacheSessionAssets = false, publicSourceOptions = {}, discoverySourceOptions = {}, sourceSearchOptions = {}, opportunityDiscoveryOptions = {}, bossSourceOptions = {}, jobPlatformOptions = {}, screeningOptions = {}, agentOptions = {}, workbenchOptions = {}, governanceFactory, registerConsentPreview, registerPilotPreview,registerWorkbenchRuntime } = {}) {
+  semanticOptions = {}, aiModelOptions = {}, riskReviewOptions = {}, desktopResumeImport, configurationStatus, requestGuard, customDesktopPage, acceptanceEdition = false, roadmapTutorial = false, roadmapPractice = /** @type {false|{single:object,sidebarMode?:string,pointerMode?:string}} */(false), pointerAccent, pointerMode, checkRecruitment, desktopProfileKey, cacheSessionAssets = false, publicSourceOptions = {}, discoverySourceOptions = {}, sourceSearchOptions = {}, opportunityDiscoveryOptions = {}, bossSourceOptions = {}, jobPlatformOptions = {}, screeningOptions = {}, agentOptions = {}, workbenchOptions = {}, governanceFactory, registerConsentPreview, registerPilotPreview,registerWorkbenchRuntime } = {}) {
   const taskContext = new AsyncLocalStorage();
   const riskModelContext = new AsyncLocalStorage();
   const workspaceContext = new AsyncLocalStorage();
@@ -719,6 +627,9 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
     const task=await tasksFor(scope).read(key);
     return id===undefined||task?.task_id===id?task:null;
   }
+  const serveResource = createBrowserResponse(assets,browserPages,{
+    desktopProfileKey,acceptanceEdition,roadmapTutorial,roadmapPractice,pointerAccent,pointerMode,cacheSessionAssets
+  });
   const handleRequest = async (request, response) => {
     if (configurationStatus && !request[acceptedTask] && request.method === 'POST' &&
         (TASK_ACTIONS.has(request.url) ||
@@ -785,97 +696,17 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
             sendJson(response,200,await baseStore.readSidebar(key,url.searchParams.get('page')??'/',zone));
           }catch{sendJson(response,400,{error:'sidebar_unavailable'});}return;
         }
-        if(request.url?.startsWith('/api/profile/workbench')){
-          try{
-            const url=new URL(request.url,'http://localhost'),path=url.pathname;let result;
-            if(request.method==='GET'&&path==='/api/profile/workbench')result=await workbench.view(key,url.searchParams.has('page')?url.searchParams:null);
-            else if(request.method==='GET'&&path==='/api/profile/workbench/notifications'){
-              let pool=poolNotification(opportunityDiscovery.progress(key));
-              if(!pool)pool=await baseStore.readPoolNotification(key);
-              const settings=await baseStore.readNotificationSettings(key);
-              const checkedAt=now();
-              const [status,calendar,replies,inView,disposition]=await Promise.all([
-                workbench.notificationSnapshot(key),
-                settings.calendar===false?[]:baseStore.readCalendarNotifications(key,checkedAt),
-                settings.assistant===false?[]:Promise.resolve(baseStore.readAgent?.(key)).then(a=>assistantNotifications(a?.sessions??[],checkedAt)),
-                baseStore.readNotificationInView(key),
-                baseStore.readNotificationDisposition(key)
-              ]);
-              result={...status,settings,calendar,replies,inView,disposition,sourceSearches:sourceJobs.notifications(key),motionObservedAt:checkedAt,motionReadAt:now(),pool};
-            }
-            else if(request.method==='GET'&&path==='/api/profile/workbench/history')result=await workbench.historyPage(key,url.searchParams);
-            else if(request.method==='GET'&&path==='/api/profile/workbench/summary-page')result=await workbench.summaryPage(key,url.searchParams.get('run'),Number(url.searchParams.get('page')));
-            else if(request.method==='GET'&&path==='/api/profile/workbench/connection-progress')result=workbench.connectionProgress(key);
-            else if(request.method==='GET'&&path==='/api/profile/workbench/mail/association')result=await workbench.mailAssociation(key,url.searchParams.get('id'));
-            else if(request.method==='GET'&&path==='/api/profile/workbench/mail')result=await workbench.mail(key,url.searchParams.get('id'));
-            else if(request.method==='POST'){
-              const input=await readJson(request);
-              if(path==='/api/profile/workbench/notifications/settings')result=await baseStore.setNotificationSetting(key,input);
-              else if(path==='/api/profile/workbench/notifications/in-view')result=await baseStore.rememberNotificationInView(key,input);
-              else if(path==='/api/profile/workbench/notifications/disposition')result=await baseStore.editNotificationDisposition(key,input);
-              else if(path==='/api/profile/workbench/account/sync-on-open'&&input.confirmed===true)result=await baseStore.setMailOnOpen(key,input);
-              else if(path==='/api/profile/workbench/account/save')result=await workbench.saveAccount(key,input);
-              else if(path==='/api/profile/workbench/account/connect')result=await workbench.testAccount(key,input,{save:true});
-              else if(path==='/api/profile/workbench/account/test')result=await workbench.testAccount(key,input);
-              else if(path==='/api/profile/workbench/account/sync-limit'&&input.confirmed===true)result=await workbench.setManualSyncLimit(key,input.id,input.limit);
-              else if(path==='/api/profile/workbench/account/remove'&&input.confirmed===true)result=await workbench.removeAccount(key,input.id,{removeCache:input.removeCache===true});
-              else if(path==='/api/profile/workbench/sync'&&input.confirmed===true)result=await workbench.startSync(key,input.accountId);
-              else if(path==='/api/profile/workbench/mail/paste')result=await workbench.pasteMail(key,input);
-              else if(path==='/api/profile/workbench/mail/body')result=await workbench.refreshMailBody(key,input);
-              else if(path==='/api/profile/workbench/mail-stop')result=workbench.stopMail(key,input.accountId);
-              else if(path==='/api/profile/workbench/run'&&input.confirmed===true)result=await workbench.startTask(key,input.id,{localOnly:input.localOnly===true,confirmedRevision:input.confirmedRevision,confirmedDestination:input.confirmedDestination});
-              else if(path==='/api/profile/workbench/stop')result=workbench.stopTask(key,input.runId);
-              else if(path==='/api/profile/workbench/preview'&&WORK_SCHEMAS[input.action]){validateToolArgs(input.args,workbenchFormSchema(input.action,input.args));const p=workbench.prepare(await workflowSnapshot(key,input.args),input.action,input.args,now());
-                if(input.targetVersion!==undefined&&input.targetVersion!==p.input.targetVersion)throw Error('assistant_revision_conflict');
-                result={preview:p.preview,revision:p.input.expectedRevision,scheduleConfirmation:p.input.scheduleConfirmation};}
-              else if(path==='/api/profile/workbench/action'&&input.confirmed===true&&WORK_SCHEMAS[input.action]){
-                validateToolArgs(input.args,workbenchFormSchema(input.action,input.args));const state=await workflowSnapshot(key,input.args),prepared=workbench.prepare(state,input.action,input.args,now());if(prepared.input.scheduleConfirmation!==input.scheduleConfirmation)throw Error('ai_configuration_changed');if(prepared.input.expectedRevision!==input.expectedRevision&&(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(state.assistantData?.revision??0)))throw Error('assistant_revision_conflict');
-                result=await workbench.action(key,{...prepared.input,expectedRevision:input.expectedRevision});
-              }else throw Error('assistant_invalid_input');
-            }else{sendJson(response,404,{error:'not_found'});return;}
-            sendJson(response,200,result);
-          }catch(error){sendJson(response,['assistant_revision_conflict','career_revision_conflict'].includes(error.message)?409:400,{error:workbenchError(error),...(error.failure?{failure:error.failure}:{})});}return;
+        if(request.url?.startsWith(workbenchUrl.view)){
+          await handleWorkbenchRequest(request, response, key, {
+            baseStore, workbench, opportunityDiscovery, sourceJobs, workflowSnapshot, now,
+          });
+          return;
         }
         if(request.url?.startsWith('/api/profile/agent')){
-          const url=new URL(request.url,'http://localhost'),path=url.pathname;
-          try{
-            let body;
-            if(request.method==='GET'&&path==='/api/profile/agent')body=await jobAgent.view(key,{...(url.searchParams.has('context')?{context:JSON.parse(url.searchParams.get('context'))}:{}),...(url.searchParams.has('index')?{index:true}:{}),...(url.searchParams.has('session')?{sessionId:url.searchParams.get('session')}:{}),...(url.searchParams.has('before')?{before:Number(url.searchParams.get('before'))}:{})});
-            else if(path.startsWith('/api/profile/agent/documents')){
-              if(workspaceContext.getStore())throw Error('document_scope');
-              if(request.method==='GET'&&path==='/api/profile/agent/documents')body=url.searchParams.has('id')?await assistantDocs.get(key,url.searchParams.get('id')):await assistantDocs.list(key);
-              else {sendJson(response,403,{error:'我可以在聊天里起草文字，但没有权限生成、编辑或导出文件。'});return;}
-            }
-            else if(request.method==='POST'&&path==='/api/profile/agent/history-plan')body=await jobAgent.plan(key,await readJson(request));
-            else if(request.method==='POST'&&path==='/api/profile/agent/session')body=await jobAgent.create(key,await readJson(request));
-            else if(request.method==='GET'&&path==='/api/profile/agent/context'){
-              // Only the authenticated, separately seeded desktop practice origin may use GET.
-              if(!roadmapPractice||!requestGuard||!desktopProfileKey||key!==desktopProfileKey){sendJson(response,404,{error:'not_found'});return;}
-              const values=url.searchParams.getAll('context');
-              if(values.length!==1||!values[0]||values[0].length>2048)throw Error('agent_invalid_arguments');
-              body=await jobAgent.resolveContext(key,JSON.parse(values[0]));
-            }
-            else if(request.method==='POST'&&path==='/api/profile/agent/context')body=await jobAgent.resolveContext(key,await readJson(request));
-            else if(request.method==='POST'&&path==='/api/profile/agent/session/manage')body=await jobAgent.manage(key,await readJson(request));
-            else if(request.method==='POST'&&path==='/api/profile/agent/session/reorder')body=await jobAgent.reorder(key,await readJson(request));
-            else if(request.method==='POST'&&path==='/api/profile/agent/guide'){
-              body=await jobAgent.send(key,await readJson(request),{navigationOnly:true});sendJson(response,202,body);return;
-            }
-            else if(request.method==='POST'&&path==='/api/profile/agent/experience-review'){
-              body=await jobAgent.send(key,await readJson(request),{localReview:true});sendJson(response,202,body);return;
-            }
-            else if(request.method==='POST'&&path==='/api/profile/agent/message'){
-              if(configurationStatus&&!modelExecution&&!(await configurationStatus()).configured&&!agentOptions.model)throw Error('agent_not_configured');
-              if(!beta.allowPaid(request.headers.cookie)){sendJson(response,429,{error:'请求过于频繁，请稍后再试。'});return;}
-              body=await jobAgent.send(key,await readJson(request));sendJson(response,202,body);return;
-            }
-            else if(request.method==='POST'&&path==='/api/profile/agent/transfer')body=jobAgent.transfer(key,await readJson(request));
-            else if(request.method==='POST'&&path==='/api/profile/agent/schedule-decision')body=await jobAgent.scheduleDecision(key,await readJson(request));
-            else if(path==='/api/profile/agent/decision'){sendJson(response,403,{error:'旧请求不能再确认。我可以帮你核对资料，但没有权限修改记录。请到相应页面手动操作。'});return;}
-            else if(request.method==='POST'&&path==='/api/profile/agent/stop'){const input=await readJson(request);if(!input||Array.isArray(input)||typeof input!=='object')throw Error('agent_invalid_arguments');const fields=Object.keys(input);if(fields.length&&(fields.length!==2||typeof input.runId!=='string'||typeof input.sessionId!=='string'))throw Error('agent_invalid_arguments');body=jobAgent.stop(key,fields.length?input:null);}
-            else {sendJson(response,404,{error:'not_found'});return;}
-            sendJson(response,200,body);
-          }catch(error){sendJson(response,['agent_busy','document_conflict'].includes(error.message)?409:400,{error:documentErrors[error.message]??AGENT_ERRORS[error.message]??({ai_model_missing:'请在 AI 配置选择求职助理使用的模型。',ai_model_required:'请在 AI 配置选择求职助理使用的模型。',ai_configuration_changed:'模型已改变，请重新确认生成。',ai_busy:'已有模型请求正在处理，请稍后重试。',ai_network_failed:'无法连接服务商，请检查网络后重试。',ai_provider_failed:'模型请求未完成，请核对模型上下文容量或连接后重试。',ai_rate_limited:'服务商限流，请稍后重试。',ai_balance_insufficient:'服务商余额不足。',ai_auth_failed:'服务商拒绝授权，请检查 AI 配置。'}[error.message])??'求职助理操作未完成，请刷新后重试。'});}
+          await handleAgentRequest(request,response,key,{
+            jobAgent,assistantDocs,workspaceContext,roadmapPractice,requestGuard,desktopProfileKey,
+            configurationStatus,modelExecution,agentOptions,beta,documentErrors,AGENT_ERRORS
+          });
           return;
         }
         if(request.url?.startsWith('/api/profile/opportunity-discovery')) {
@@ -1063,67 +894,12 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
           return;
         }
         if(request.url?.startsWith('/api/profile/career')) {
-          const url=new URL(request.url,'http://localhost');
-          try{
-            if(request.method==='GET'&&url.pathname==='/api/profile/career'){
-              sendJson(response,200,await baseStore.readCareer(key));return;
-            }
-            if(request.method==='GET'&&url.pathname==='/api/profile/career/pool-application'){
-              sendJson(response,200,{application:await baseStore.readPoolApplication(key,url.searchParams.get('opportunity'))});return;
-            }
-            if(request.method==='GET'&&url.pathname==='/api/profile/career/notes'){
-              sendJson(response,200,await baseStore.readCareerNotes(key,{compact:url.searchParams.get('compact')==='1',jobKey:url.searchParams.get('jobKey')}));return;
-            }
-            if(request.method==='GET'&&url.pathname==='/api/profile/career/job-options'){
-              const result=await baseStore.queryJobOpportunities(key,new URLSearchParams({q:url.searchParams.get('q')??'',status:'all',riskGroup:'all',sort:'titleAZ',pageSize:'20'}));sendJson(response,200,{items:result.items.map(item=>({key:'o:'+item.id,title:item.title,company:item.company})),total:result.total});return;
-            }
-            if(request.method==='GET'&&url.pathname==='/api/profile/career/resources'){
-              sendJson(response,200,await baseStore.readCareerResources(key,url.searchParams.get('jobKey'),url.searchParams.get('stageId'),url.searchParams.get('mailId')));return;
-            }
-            if(request.method==='GET'&&url.pathname==='/api/profile/career/print'){
-              const {career}=await baseStore.readCareer(key),resume=career.resumes.find(row=>row.id===url.searchParams.get('id'));
-              if(!resume){sendJson(response,404,{error:'career_item_not_found'});return;}
-              response.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; script-src 'self'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'",'x-content-type-options':'nosniff'});
-              response.end(printResumeHtml(resume.content));return;
-            }
-            if(request.method==='POST'&&url.pathname==='/api/profile/career/edit'){
-              const result=await baseStore.editCareer(key,await readJson(request));sendJson(response,200,{saved:true,...result});return;
-            }
-            sendJson(response,404,{error:'not_found'});
-          }catch(error){
-            const allowed=['invalid_career_input','career_job_not_found','career_item_not_found','career_revision_conflict','no_active_evidence','variant_required','jd_confirmation_required','invalid_job_workspace','invalid_application_input','invalid_application_date','application_revision_conflict','current_reviewed_resume_required','submitted_snapshot_immutable'];
-            const code=allowed.includes(error.message)?error.message:'career_unavailable';
-            sendJson(response,['career_revision_conflict','application_revision_conflict'].includes(code)?409:code==='career_unavailable'?502:400,{error:code});
-          }return;
+          await handleCareerRequest(request, response, baseStore, key);
+          return;
         }
         if(request.url?.startsWith('/api/profile/applications')) {
-          const url=new URL(request.url,'http://localhost');
-          try {
-            if(request.method==='GET') {
-              const apps=await baseStore.readApplications(key), workspaces=await baseStore.readWorkspaces(key);
-              if(url.pathname==='/api/profile/applications/print') {
-                const app=apps.find(a=>a.id===url.searchParams.get('id'));
-                if(!app?.submitted_resume_snapshot) { sendJson(response,404,{error:'submitted_resume_not_found'}); return; }
-                response.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; script-src 'self'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'",'x-content-type-options':'nosniff'});
-                response.end(printResumeHtml(app.submitted_resume_snapshot.content)); return;
-              }
-              if(url.pathname!=='/api/profile/applications') {sendJson(response,404,{error:'not_found'});return;}
-              const profile=await baseStore.read(key);
-              const visible=workspaces.map(w=>({id:w.id,title:w.title,company:w.company,updated_at:w.updated_at,
-                jdHash:createHash('sha256').update(w.confirmed_job_text).digest('hex'),hasResume:!!w.variant,
-                resumeNeedsCheck:!!w.variant&&(w.variant.status!=='reviewed'||variantIsStale(w.variant,profile,{jdText:w.confirmed_job_text})||!!w.job?.session?.committedAnalysis?.stale)}));
-              sendJson(response,200,applicationOverview(apps,visible,{status:url.searchParams.get('status')??'',query:url.searchParams.get('query')??''})); return;
-            }
-            if(request.method!=='POST') {sendJson(response,405,{error:'method_not_allowed'});return;}
-            const input=await readJson(request);
-            if(url.pathname==='/api/profile/applications/start') { sendJson(response,200,{application:await baseStore.startApplication(key,input.job_workspace_id)}); return; }
-            if(url.pathname==='/api/profile/applications/edit') {sendJson(response,200,{application:await baseStore.editApplication(key,input)});return;}
-            sendJson(response,404,{error:'not_found'});
-          } catch(error) {
-            const allowed=['application_revision_conflict','application_workspace_conflict','career_revision_conflict','invalid_career_input','invalid_application_input','invalid_application_date','invalid_application_url','invalid_application_operation','application_event_not_found','application_key_event_required','current_reviewed_resume_required','submitted_snapshot_immutable','application_event_limit','job_workspace_not_found'];
-            const code=allowed.includes(error.message)?error.message:'application_unavailable';
-            sendJson(response,code.endsWith('conflict')?409:code==='application_unavailable'?502:400,{error:code});
-          } return;
+          await handleApplicationRequest(request, response, baseStore, key);
+          return;
         }
         if (request.url?.startsWith("/api/profile/discovery")) {
           try {
@@ -1140,61 +916,19 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
         }
         if (request.url?.startsWith("/api/profile/roles")) {
           if (workspaceContext.getStore()) { sendJson(response, 400, { error: "role_exploration_is_not_job" }); return; }
-          if (request.method === "GET" && request.url === "/api/profile/roles") {
-            const [roles,profile]=await Promise.all([baseStore.readRoles(key),baseStore.read(key)]);
-            sendJson(response,200,{roles:presentRoleState(roles,profile)}); return;
-          }
-          if (request.method === "POST" && request.url === "/api/profile/roles/edit") {
-            const input = await readJson(request);
-            const roles=await baseStore.editRoles(key,input.operation,input.data);
-            sendJson(response,200,{roles:presentRoleState(roles,await baseStore.read(key))}); return;
-          }
-          if (request.method === "POST" && request.url === "/api/profile/roles/explore") {
-            const options = await readJson(request), current = await baseStore.read(key);
-            const snapshot = explorationSnapshot(current), isCurrent = claimProfileOperation(key,'exploration');
-            const result = await exploreRoles(current, options);
-            if (!isCurrent()) { sendJson(response, 409, { error: "superseded_request" }); return; }
-            if (!result.ok) { sendJson(response, 502, { error: "exploration_unavailable", attempts: result.attempts }); return; }
-            const latest = explorationFromOutput(current, result.value, result.input);
-            const roles = await baseStore.commitExploration(key, latest, snapshot);
-            sendJson(response,200,{roles:presentRoleState(roles,current)}); return;
-          }
-          sendJson(response, 404, { error: "not_found" }); return;
+          await serveRoleRequest({request,key,store:baseStore,readJson,exploreRoles,claimProfileOperation,
+            respond:(status,data)=>sendJson(response,status,data)});
+          return;
         }
-        if (request.url === "/api/profile/workspaces") {
-          if (request.method === "GET") {
-            const items = await baseStore.migrate(key);
-            sendJson(response, 200, { workspaces: items.map((item) => ({ id: item.id, title: item.title,
-              company: item.company, jdText: item.jdText, created_at: item.created_at, updated_at: item.updated_at,
-              origin_opportunity_id:item.origin_opportunity_id??null,origin_opportunity_version:item.origin_opportunity_version??null,
-              advice: item.job?.session.committedAnalysis.decision?.applicationAdvice ?? null,
-              needsUpdate: !!item.job?.session.committedAnalysis.stale,
-              resumeStatus: item.variant ? item.variant.needsCheck ? "needs_check" : item.variant.status : null })) }); return;
-          }
-          if (request.method === "POST") {
-            const input = await readJson(request);
-            const roles = input.role_direction_id ? await baseStore.readRoles(key) : null;
-            const direction = roles && [...roles.saved, ...(roles.latest?.directions ?? []), ...(roles.unbookmarked ?? [])]
-              .find((item) => item.id === input.role_direction_id);
-            if (input.role_direction_id && !direction) { sendJson(response, 400, { error: "role_direction_unavailable" }); return; }
-            const item = await baseStore.createWorkspace(key, { jdText: input.jdText, title: input.title,
-              company: input.company, ...(direction ? { roleDirectionContext: { id: direction.id, name: direction.name } } : {}) });
-            sendJson(response, 201, { workspace: item }); return;
-          }
-        }
-        if (request.url === "/api/profile/delete-workspace" && request.method === "POST") {
-          const input = await readJson(request);
-          await workspaceContext.run(input.workspace_id, async () => {
-            claimProfileOperation(key); await baseStore.deleteWorkspace(key, input.workspace_id);
-            jobWorkspace.forgetJob(key);
+        const workspaceOperation=workspaceAction(request);
+        if(workspaceOperation){
+          await serveWorkspace(workspaceOperation,{
+            key,store:baseStore,readJson:()=>readJson(request),
+            inWorkspace:(id,work)=>workspaceContext.run(id,work),
+            claimProfileOperation,forgetJob:key=>jobWorkspace.forgetJob(key),
+            respond:(status,data)=>sendJson(response,status,data)
           });
-          sendJson(response, 200, { deleted: true }); return;
-        }
-        if (request.url === "/api/profile/workspaces/edit" && request.method === "POST") {
-          const input = await readJson(request);
-          const item = await baseStore.editWorkspace(key, input.workspace_id, input);
-          await workspaceContext.run(item.id, async () => { claimProfileOperation(key); jobWorkspace.forgetJob(key); });
-          sendJson(response, 200, { workspace: item }); return;
+          return;
         }
         if(request.url==='/api/profile/tasks/cancel'&&request.method==='POST'){
           try{const input=await readJson(request),task=await readScopedTask(key,input.taskId);
@@ -1359,39 +1093,20 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
           return;
         }
         if(request.url?.split('?')[0]==='/api/profile/ai-models'){
-          try{
-            const url=new URL(request.url,'http://localhost');
-            if(request.method==='GET')sendJson(response,200,url.searchParams.has('ledger')?await aiModels.usage(key,url.searchParams.get('zone')||'UTC',url.searchParams.get('connectionId')):
-              url.searchParams.has('catalog')?await aiModels.catalog.read(key,url.searchParams.get('catalog')):await aiModels.view(key));
-            else if(request.method==='POST'){
-              const input=await readJson(request);let result;
-              if(input.action==='describeJobAnalysis')result=modelExecution?{modelExecution:true,description:await aiModels.describe(key,'analysis',undefined,input.materialsScope)}:{modelExecution:false};
-              else if(input.action==='describe')result=await aiModels.describe(key,input.feature,input.id,input.materialsScope,input.target);
-              else if(['automationInfo','authorizeAutomation','revokeAutomation'].includes(input.action))throw Error('ai_invalid_settings');
-              else if(input.action==='organizationReadiness')result=modelExecution?{modelExecution:true,...await aiModels.organizationReadiness(key,input.id)}:{modelExecution:false};
-              else if(['test','describeSelection','testSelection'].includes(input.action)){
-                const controller=new AbortController(),abort=()=>{if(!response.writableEnded)controller.abort();};response.once('close',abort);
-                try{
-                  result=input.action==='test'?await aiModels.test(key,input.id,{signal:controller.signal,confirmed:input.confirmed,configurationSignature:input.configurationSignature,capability:input.capability})
-                    :await aiModels.selectionProbe(key,input,controller.signal);
-                }finally{response.off('close',abort);}
-              }
-              else if(input.action==='balance')result=await aiModels.balance(key,input.id,{connectionId:input.connectionId,revision:input.revision});
-              else if(input.action==='refreshCatalog')result=await aiModels.catalog.refresh(key,input.id,{version:input.version,force:input.force===true});
-              else result=await aiModels.edit(key,input);
-              if(!response.destroyed)sendJson(response,200,result);
-            }else sendJson(response,405,{error:'method_not_allowed'});
-          }catch(e){if(!response.destroyed)sendJson(response,409,{error:/^ai_/.test(e.message)?e.message:'ai_settings_unavailable'});}return;
+          await handleAIModels(request, response, aiModels, key, modelExecution);
+          return;
         }
         if(request.url?.split('?')[0]==='/api/profile/resumes/context'){
-          try{const url=new URL(request.url,'http://localhost'),state=await workflowSnapshot(key,{jobKey:url.searchParams.get('job')}),c=(url.searchParams.get('mode')==='job_materials'?jobMaterialsContext:optimizationContext)(state,url.searchParams.get('id'),url.searchParams.get('job'));sendJson(response,200,{...(c.materials?{editableCount:c.materials.editable.length,materialCandidates:c.materials.candidates.length,exclusive:c.materials.exclusive,editingDraft:c.materials.hasDraft}:{}),ready:c.ready,jobText:c.jobText,jobTextSource:c.jobTextSource,requirements:c.requirements,factConflict:c.facts.conflicts.length>0,analysisId:c.analysis?.analysisId,workspaceId:c.job.workspace?.id,workspaceUpdatedAt:c.job.workspace?.updated_at,applicationRevision:c.job.application?.revision??0,alreadySubmitted:!!(c.job.application?.applied_at||c.job.application?.submitted_resume_snapshot),fingerprint:c.fingerprint});}catch(e){sendJson(response,409,{error:e.message});}return;
+          await handleResumeContext(request, response, workflowSnapshot, key);
+          return;
         }
         if(request.method==='POST'&&request.url==='/api/profile/resumes/optimize'){
           const controller=new AbortController();response.once('close',()=>{if(!response.writableEnded)controller.abort();});
           try{const input=await readJson(request),snapshot=await workflowSnapshot(key,input),proposal=await taskContext.run({signal:controller.signal},()=>proposeResumeOptimization(snapshot,input,async options=>{controller.signal.throwIfAborted();return execute(options);},async partial=>{controller.signal.throwIfAborted();await baseStore.saveResumeOptimization(key,partial);}));controller.signal.throwIfAborted();await baseStore.saveResumeOptimization(key,proposal);sendJson(response,200,proposal);}catch(e){if(!response.destroyed)sendJson(response,409,{error:/^(resume_|ai_)/.test(e.message)?e.message:'ai_invalid_response'});}return;
         }
         if(request.method==='POST'&&request.url==='/api/profile/resumes/submission'){
-          try{sendJson(response,200,await baseStore.recordResumeSubmission(key,await readJson(request)));}catch(e){sendJson(response,409,{error:e.message});}return;
+          await handleResumeSubmission(request, response, baseStore, key);
+          return;
         }
         if(request.method==='POST'&&request.url==='/api/profile/resumes/rewrite'){
           try{
@@ -1414,23 +1129,12 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
           }catch(e){sendJson(response,409,{error:/^(resume_|invalid_resume_|ai_)/.test(e.message)?e.message:'ai_invalid_response'});}return;
         }
         if(request.url?.split('?')[0]==='/api/profile/resumes'){
-          try{
-            const url=new URL(request.url,'http://localhost');
-            if(request.method==='GET'){
-              if(url.searchParams.has('forJob')){sendJson(response,200,await baseStore.readResumeJobEntry(key,url.searchParams.get('forJob'),{includeAvailable:url.searchParams.get('available')==='1'}));return;}
-              const result=await baseStore.readIndependentResumes(key);
-              if(url.searchParams.get('print')){const item=result.library?.items.find(r=>r.id===url.searchParams.get('print'));if(!item)throw Error('resume_not_found');const revision=url.searchParams.get('version'),saved=revision?item.versions?.find(v=>v.id===revision):null;if(revision&&!saved)throw Error('resume_version_not_found');response.writeHead(200,{'content-type':'text/html; charset=utf-8'});response.end(printResumeHtml(saved?.document??item.document));}
-              else sendJson(response,200,result);
-            }else if(request.method==='POST')sendJson(response,200,await baseStore.editIndependentResume(key,await readJson(request)));
-            else sendJson(response,405,{error:'method_not_allowed'});
-          }catch(e){const code=/^(resume_|invalid_resume)/.test(e.message)?e.message:'resume_library_unavailable';sendJson(response,code==='resume_not_found'?404:409,{error:code});}return;
+          await handleResumeLibrary(request, response, baseStore, key);
+          return;
         }
         if(request.url==='/api/profile/preparation/editor'){
-          const general=request.headers['x-resume-scope']==='general',id=general?null:request.headers['x-job-workspace-id'];
-          try{if(general&&request.headers['x-job-workspace-id']||!general&&(typeof id!=='string'||!id))throw Error('resume_workspace_conflict');
-            const result=request.method==='GET'?await baseStore.readResumeEditor(key,id):request.method==='POST'?await baseStore.editResumeEditor(key,id,await readJson(request)):null;
-            sendJson(response,result?200:405,result??{error:'method_not_allowed'});
-          }catch(e){const allowed=['job_workspace_not_found','variant_revision_conflict','resume_draft_conflict','resume_workspace_conflict','resume_sources_changed','invalid_resume_editor','new_fact_requires_profile_evidence','edited_text_review_required','career_item_not_found','invalid_personal_information','invalid_experience','invalid_experience_details','请输入有效的邮箱地址','请输入有效的手机或联系电话'];sendJson(response,409,{error:allowed.includes(e.message)?e.message:'resume_editor_unavailable'});}return;
+          await handleResumeEditor(request, response, baseStore, key);
+          return;
         }
         if (request.method === "GET" && request.url === "/api/profile/preparation") {
           const profile = await profileStore.read(key), variant = await profileStore.readVariant(key);
@@ -1470,20 +1174,10 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
         }
         if (request.method !== "POST") { sendJson(response, 404, { error: "not_found" }); return; }
         const restoring = request.url === '/api/profile/restore';
-        let input;
-        if(restoring){
-          try{input=await readArchiveRequest(request);}catch(e){const large=['input_too_large','profile_bundle_too_large'].includes(e.message);sendJson(response,large?413:400,{error:large?e.message:'invalid_profile_archive'});return;}
-        }else input=await readJson(request);
-        if (restoring) {
-          if (!input || Object.keys(input).some(k => !['expected_revision','profile','validateOnly'].includes(k)) || ('validateOnly' in input && input.validateOnly !== true)) throw Error('invalid_profile');
-          const current = await profileStore.read(key);
-          if (current.revision !== input.expected_revision) { sendJson(response,409,{error:'profile_revision_conflict'});return; }
-          try{
-            validateProfile(input.profile);
-            if(request.headers['content-type']?.split(';')[0]!==PROFILE_BUNDLE_TYPE)profileArchiveText(input.profile);
-          }catch{sendJson(response,400,{error:'invalid_profile_archive'});return;}
-          if (input.validateOnly) { sendJson(response,200,{validated:true});return; }
-        }
+        const input = restoring
+          ? await checkRestore(request, response, profileStore, key)
+          : await readJson(request);
+        if (restoring && !input) return;
         if (desktopResumeAction(request.url) && input.source_reviewed !== true) { sendJson(response,400,{error:'confirmed_resume_required'});return; }
         const isCurrentOperation = claimProfileOperation(key,taskScope(request.url));
         if(request.url==='/api/profile/organization/extract'){
@@ -1574,15 +1268,9 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
           const job = await getProfileJob(key, updated);
           sendJson(response, 200, { profile: updated, jobNeedsUpdate: !!job?.session.committedAnalysis.stale }); return;
         }
-        if (request.url === "/api/profile/restore") {
-          const current = await profileStore.read(key);
-          if (current.revision !== input.expected_revision) {
-            sendJson(response, 409, { error: "profile_revision_conflict" }); return;
-          }
-          const restored = { ...validateProfile(input.profile), revision: current.revision + 1 };
-          await profileStore.save(key, restored, current.revision);
-          const job = await getProfileJob(key, restored);
-          sendJson(response, 200, { profile: restored, jobNeedsUpdate: !!job }); return;
+        if (restoring) {
+          await commitRestore(response, profileStore, key, input, getProfileJob);
+          return;
         }
         if (request.url === "/api/profile/preparation/generate") {
           const profile = await profileStore.read(key), job = await getProfileJob(key, profile);
@@ -2034,64 +1722,7 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
       }
       return;
     }
-    const assetURL = new URL(request.url, "http://localhost");
-    const assetPath = assetURL.pathname;
-    if(request.method==='GET'&&assetPath==='/applications'){
-      const old=new URL(request.url,'http://localhost'),params=new URLSearchParams();const id=old.searchParams.get('id')??old.searchParams.get('application');if(id)params.set('application',id);if(old.searchParams.get('job'))params.set('job',old.searchParams.get('job'));if(old.searchParams.get('opportunity'))params.set('opportunity',old.searchParams.get('opportunity'));if(params.size)params.set('panel','records');response.writeHead(303,{location:'/my-jobs'+(params.size?'?'+params:'')});response.end();return;
-    }
-    if(request.method==='GET'&&['/jobs','/job-search','/workspace','/personal-profile'].includes(assetPath)){
-      const old=new URL(request.url,'http://localhost'),params=new URLSearchParams();let target='/opportunities',hash='';
-      if(assetPath==='/jobs'){for(const k of ['q','province','city','page','role'])if(old.searchParams.has(k))params.set(k,old.searchParams.get(k));}
-      if(assetPath==='/job-search')hash='#match';
-      if(assetPath==='/workspace'){target='/my-jobs';if(old.searchParams.has('job')){params.set('job',old.searchParams.get('job'));params.set('panel','analysis');}}
-      if(assetPath==='/personal-profile'){target='/profile';params.set('panel','personal');}
-      response.writeHead(303,{location:target+(params.size?'?'+params:'')+hash});response.end();return;
-    }
-    // PDF.js fetches only bundled CMaps, base fonts and rendering modules.
-    const pdfResource=request.method==='GET'&&/^\/pdfjs\/(cmaps|standard_fonts|wasm)\/([A-Za-z0-9_-]+\.(?:bcmap|pfb|ttf|wasm|js))$/u.exec(assetPath);
-    if(pdfResource&&({cmaps:['.bcmap'],standard_fonts:['.pfb','.ttf'],wasm:['.wasm']})[pdfResource[1]].some(extension=>pdfResource[2].endsWith(extension))||pdfResource?.[1]==='wasm'&&['openjpeg_nowasm_fallback.js','jbig2_nowasm_fallback.js'].includes(pdfResource[2])){
-      try{
-        const bytes=await readFile(new URL('../node_modules/pdfjs-dist/'+pdfResource[1]+'/'+pdfResource[2],import.meta.url));
-        response.writeHead(200,{'content-type':pdfResource[2].endsWith('.wasm')?'application/wasm':pdfResource[2].endsWith('.js')?'text/javascript; charset=utf-8':'application/octet-stream','cache-control':'private, max-age=3600','x-content-type-options':'nosniff'});
-        response.end(bytes);
-      }catch{
-        response.writeHead(404,{'content-type':'text/plain; charset=utf-8','x-content-type-options':'nosniff'});
-        response.end('Not found');
-      }
-      return;
-    }
-    const clipAsset = notificationClips.get(assetPath);
-    const asset = request.method === "GET" ? assets.get(assetPath) ?? clipAsset : null;
-    if (!asset) {
-      response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
-      response.end("Not found");
-      return;
-    }
-    try {
-      const baseContents = clipAsset ? await readFile(new URL(clipAsset[0], import.meta.url)) :
-        assetPath==='/my-jobs'&&desktopProfileKey?desktopJobsDocument:
-        assetPath==='/profile'&&assetURL.searchParams.get('view')==='archive'?archiveDocument:assetBytes.get(assetPath);
-      let contents = baseContents;
-      if(asset[1].startsWith('text/html;')&&(acceptanceEdition||roadmapTutorial)){
-        contents=baseContents.toString('utf8');
-        if(acceptanceEdition)contents=contents.replace(/<html(?=[\s>])/i,'<html data-acceptance-edition');
-        if(roadmapTutorial)contents=contents
-          .replace(/<html(?=[\s>])/i,'<html data-acceptance-roadmap'+(roadmapPractice?' data-roadmap-practice':'')
-            +(roadmapPractice?.pointerMode==='system'?' data-pointer-mode="system"':'')
-            +(roadmapPractice?.sidebarMode==='areas'?' data-roadmap-areas':''))
-          .replace(/<head>/i,'<head><link rel="stylesheet" href="/roadmap-tour.css"><script src="/roadmap-entry.js"></script>');
-        if(pointerAccent&&contents.includes('src="/session-navigation.mjs"')){
-          contents=contents.replace('<head>',()=>'<head>'+initialPointerStyle(pointerAccent(),pointerMode?.()));
-        }
-      }
-      // This map holds shipped files frozen at startup. Desktop uses a process-local memory partition.
-      const cached = cacheSessionAssets && (asset[1].startsWith('text/javascript;') || asset[1].startsWith('text/css;'));
-      response.writeHead(200, { "content-type": asset[1], "cache-control": cached ? "private, max-age=3600" : "no-store", "x-content-type-options": "nosniff" });
-      response.end(contents);
-    } catch {
-      response.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
-      response.end("Unable to load page");
-    }
+    return serveResource(request,response);
   };
   const server = createServer((request, response) => {
     if (requestGuard && !requestGuard(request, response)) { sendJson(response, 403, { error: 'local_access_denied' }); return; }

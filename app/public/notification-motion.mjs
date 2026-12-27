@@ -1,23 +1,40 @@
+// @ts-check
+/** @typedef {import('../../ui/src/notification-contract').IdleClip} IdleClip */
+/** @typedef {import('../../ui/src/notification-contract').Clip} Clip */
+/** @typedef {import('../../ui/src/notification-contract').NoticeRow} NoticeRow */
+/** @typedef {import('../../ui/src/notification-contract').MotionContext} MotionContext */
+/** @typedef {import('../../ui/src/notification-contract').SignalRead} SignalRead */
 
 const idleDelay=30_000, noticeCooldown=8_000;
+/** @type {IdleClip[]} */
 const choices=['cycle','basketball','rope'];
 const previousIdleKey='career-notification-last-idle';
 
+/** @param {string|undefined|null} previous @param {{manual?:boolean,failed?:Set<IdleClip>,random?:()=>number}} [options] */
 export function chooseIdleNotification(previous,{manual=false,failed=new Set(),random=Math.random}={}){
   const available=choices.filter(kind=>kind!==previous&&!failed.has(kind));
   if(!available.length)return null;
-  const last=choices.indexOf(previous);
+  const last=choices.indexOf(/** @type {IdleClip} */(previous));
   if(!manual||last<0)return available[Math.floor(random()*available.length)];
   return [...choices.slice(last+1),...choices.slice(0,last)].find(kind=>available.includes(kind))??null;
 }
 
 export function createNotificationSignal(){
-  let scope, watermark, previous={}, terminal=new Set();
+  /** @type {string|undefined} */
+  let scope;
+  /** @type {number|undefined} */
+  let watermark;
+  /** @type {MotionContext['settings']} */
+  let previous={};
+  /** @type {Set<string>} */
+  let terminal=new Set();
+  /** @param {NoticeRow[]} rows */
   function remember(rows){
     for(const row of rows)terminal.add(row.id);
     if(terminal.size>300)terminal=new Set([...terminal].slice(-300));
   }
   return {
+    /** @param {SignalRead} read */
     snapshot({key,time,readAt=time,rows,settings,isRead,quiet,consume,consumeSince}){
       if(key!==scope){scope=key;watermark=undefined;previous={};terminal.clear();}
       if(!Number.isFinite(time)||(watermark!==undefined&&time<watermark))return false;
@@ -26,7 +43,7 @@ export function createNotificationSignal(){
       let fresh=false;
       if(Number.isFinite(since)&&(!quiet||watermark===undefined))for(const row of rows){
         const at=Date.parse(row.eventTime??'');
-        if(!(at>=since&&at<=readAt)||settings[row.type]===false||previous[row.type]===false||
+        if(!(at>=/** @type {number} */(since)&&at<=readAt)||settings[row.type]===false||previous[row.type]===false||
            terminal.has(row.id)||isRead(row.id))continue;
         const consumed=consume?.(row);
         if(!consumed&&!quiet&&watermark!==undefined)fresh=true;
@@ -34,6 +51,7 @@ export function createNotificationSignal(){
       remember(rows);watermark=time;previous={...settings};
       return fresh;
     },
+    /** @param {MotionContext & {row?:NoticeRow}} source */
     local({key,row,settings,isRead,consume}){
       if(key!==scope||watermark===undefined||!row||!(Date.parse(row.eventTime??'')>=watermark)||
          settings.source===false||previous.source===false||terminal.has(row.id)||isRead(row.id))return false;
@@ -42,25 +60,36 @@ export function createNotificationSignal(){
   };
 }
 
+/** @param {{toggle:HTMLElement,panel:HTMLDialogElement,stage:HTMLElement,manual?:HTMLButtonElement}} controls */
 export function installNotificationMotion({toggle,panel,stage,manual}){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const mouse=matchMedia('(hover: hover)');
   const now=()=>performance.now();
   const reduced=()=>reduce.matches||document.documentElement.dataset.reduceMotion==='true';
   const canCount=()=>!reduced()&&!document.hidden&&document.hasFocus();
+  /** @type {WeakSet<HTMLDialogElement>} */
   const dialogs=new WeakSet();
   const buttonSelector='button,summary,[role="button"],[role="tab"],input:is([type="button"],[type="submit"],[type="reset"],[type="image"])';
   const popoverSelector='[popover=""],[popover="auto"],[popover]:is([role="dialog"],[role="menu"],[role="listbox"])';
-  let idleSince=now(),lastNotice=-Infinity,timer,current,lastIdle;
+  let idleSince=now(),lastNotice=-Infinity;
+  /** @type {ReturnType<typeof setTimeout>|undefined} */
+  let timer;
+  /** @type {{kind:Clip,exception?:HTMLElement,abort:AbortController}|undefined} */
+  let current;
+  /** @type {IdleClip|undefined} */
+  let lastIdle;
+  /** @type {Set<IdleClip>} */
   const failedIdle=new Set();
   function previousIdle(){
-    try{const saved=sessionStorage.getItem(previousIdleKey);if(choices.includes(saved))return saved;}catch{}
+    try{const saved=sessionStorage.getItem(previousIdleKey);if(choices.includes(/** @type {IdleClip} */(saved)))return saved;}catch{}
     return lastIdle;
   }
+  /** @param {IdleClip} kind */
   function recordIdle(kind){
     lastIdle=kind;
     try{sessionStorage.setItem(previousIdleKey,kind);}catch{}
   }
+  /** @param {boolean} manual */
   const idleChoice=manual=>chooseIdleNotification(previousIdle(),{manual,failed:failedIdle});
   let pageAvailable=canCount(),hovering=false;
   let route=routeKey();
@@ -71,11 +100,13 @@ export function installNotificationMotion({toggle,panel,stage,manual}){
     // search filters and restored selections, which can change during refresh.
     return pathname==='/settings' ? pathname+'?'+(new URLSearchParams(search).get('section')??'') : pathname;
   }
+  /** @param {HTMLElement} [exception] */
   function blocksFocus(exception){
     const focus=document.activeElement;
     return focus&&focus!==exception&&(focus===toggle||panel.contains(focus))&&focus.matches(':focus-visible')&&
       !document.documentElement.hasAttribute('data-pointer-focus');
   }
+  /** @param {HTMLElement} [exception] */
   function canPlay(exception){
     return canCount()&&!hovering&&!(mouse.matches&&toggle.matches(':hover'))&&!blocksFocus(exception)&&
       !toggle.closest('[inert]')&&!document.querySelector('dialog:modal');
@@ -116,6 +147,7 @@ export function installNotificationMotion({toggle,panel,stage,manual}){
     stop();
     schedule();
   }
+  /** @param {Clip} kind @param {HTMLElement} [exception] */
   function start(kind,exception){
     clearIdle();
     stop();
@@ -146,6 +178,7 @@ export function installNotificationMotion({toggle,panel,stage,manual}){
     if(current&&!canPlay(current.exception))stopShowing();
     else schedule();
   }
+  /** @param {HTMLDialogElement} dialog */
   function dialogChanged(dialog){
     if(dialog.open&&dialog.checkVisibility({checkVisibilityCSS:true})){
       if(dialogs.has(dialog))return;
@@ -159,16 +192,16 @@ export function installNotificationMotion({toggle,panel,stage,manual}){
 
   document.addEventListener('click',event=>{
     if(!event.isTrusted)return;
-    const button=event.target.closest?.(buttonSelector);
+    const button=(/** @type {Element} */(event.target)).closest?.(buttonSelector);
     if(button&&button!==manual&&!button.matches(':disabled,[aria-disabled="true"]'))restart();
   },true);
   document.addEventListener('keydown',event=>{
     if(!event.isTrusted||event.repeat||event.isComposing||!['Enter',' '].includes(event.key))return;
-    const button=event.target.closest?.('[role="button"],[role="tab"]');
-    if(button===event.target&&!button.matches('button,a[href],input,summary,[aria-disabled="true"]'))restart();
+    const button=(/** @type {Element} */(event.target)).closest?.('[role="button"],[role="tab"]');
+    if(button===event.target&&!(/** @type {Element} */(button)).matches('button,a[href],input,summary,[aria-disabled="true"]'))restart();
   },true);
   document.addEventListener('toggle',event=>{
-    const surface=event.target;
+    const surface=/** @type {Element} */(event.target);
     if(surface instanceof HTMLDialogElement){dialogChanged(surface);return;}
     if(!surface.matches?.(popoverSelector))return;
     if(surface.matches(':popover-open')&&surface.checkVisibility({checkVisibilityCSS:true}))restart();
@@ -180,7 +213,7 @@ export function installNotificationMotion({toggle,panel,stage,manual}){
   document.addEventListener('workbench-floating-open',restart);
   document.addEventListener('workbench-screen-changed',restart);
   document.addEventListener('workbench-navigation-toggle',event=>{
-    if(event.detail?.open)restart();
+    if((/** @type {CustomEvent<{open?:boolean}>} */(event)).detail?.open)restart();
     else displayChanged();
   });
   function routeChanged(){
@@ -189,7 +222,7 @@ export function installNotificationMotion({toggle,panel,stage,manual}){
     route=next;
     restart();
   }
-  window.navigation?.addEventListener('currententrychange',routeChanged);
+  (/** @type {Window & {navigation?:EventTarget}} */(window)).navigation?.addEventListener('currententrychange',routeChanged);
   window.addEventListener('popstate',routeChanged);
 
   toggle.addEventListener('pointerenter',event=>{

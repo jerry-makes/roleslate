@@ -1,3 +1,4 @@
+// @ts-check
 import { readAppSettings } from './app-settings.mjs';
 export function configurationView(env = process.env) {
   const settings = readAppSettings(env);

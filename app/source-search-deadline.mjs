@@ -1,3 +1,5 @@
+// @ts-check
+/** @template T @param {AbortSignal} signal @param {()=>T|Promise<T>} work @returns {Promise<T>} */
 export function withSourceSearchSignal(signal,work){
  return new Promise((resolve,reject)=>{
   const abort=()=>reject(signal.reason);

@@ -1,7 +1,10 @@
+// @ts-check
+/** @param {string} text */
 export function hasPairReference(text){
  const source=text.normalize('NFKC').toUpperCase();
  return source.includes('组')&&source.includes('A')&&source.includes('B');
 }
+/** @param {string} text */
 export function numberedRequest(text){
   const q=text.normalize('NFKC').replace(/第([一二三四五六七八九十])组/g,(_,n)=>'第'+quantities[n]+'组').replace(/\s+/g,'').replace(/^(?:请|麻烦)?(?:帮我)?/,'').replace(/[。！!]$/,'').toUpperCase();
   const merge=q.match(/^(?:把|将)?第?([1-9]\d*)组的?([AB])(?:合并到|合并至|并入|补充到)([AB])$/);
@@ -11,6 +14,7 @@ export function numberedRequest(text){
   const remove=q.match(/^(?:删除|删掉)第?([1-9]\d*)组的?([AB])(?:[,、]?保留([AB]))?$/);
   if(remove&&remove[2]!==remove[3])return [+remove[1],remove[2]==='A'?'B':'A','remove_duplicate_experience'];
 }
+/** @param {unknown} _context @param {string} text */
 export function duplicateCleanupIntent(_context,text){
   if(numberedRequest(text))return true;
  // A pair of explicit review references may describe a direction rather
@@ -33,8 +37,10 @@ export function duplicateCleanupIntent(_context,text){
     && !/(?:重复岗位|岗位查重|简历排版|合并[^\n]{0,4}简历)/u.test(text);
 }
 
+/** @type {Record<string,number>} */
 const quantities={一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10};
 const bulletCount=/(\d{1,2}|[一二两三四五六七八九十])\s*(?:条|点)\s*(?:简历|履历)(?:里|中)?(?:的)?\s*(?:要点|描述|表述|条目)/gu;
+/** @param {string} text */
 export function requestedResumeBullets(text){
  const clean=String(text??'').normalize('NFKC');
  const found=[...clean.matchAll(bulletCount)].filter(m=>!/(?:至少|最少|不低于|至多|最多|不超过|大约|约|不要|不用|无需|[-–—~～至到])\s*$/u.test(clean.slice(Math.max(0,m.index-12),m.index)));
@@ -44,11 +50,13 @@ export function requestedResumeBullets(text){
 }
 
 export const questionFormat=/问答|面试题|面试问题|一问一答|模拟面试文档/;
+/** @param {string} q */
 export const modify=q=>/^(?:把|将|请把|请将|修改|调整|改写|重写|只改)/.test(q)&&/改为|改成|改写|修改|换成|转换|重写|只改|改一下|调整.{0,10}(?:章节|段|部分)/.test(q);
 
 // A source fact may describe having organized reports or written help documents;
 // an explicit request to produce/export a separate file still takes precedence.
 const explicitFileDirective=/(?:总结|整理|写|做|汇总|转换|改|改写)(?:成|为)[^。；\n]{0,20}(?:文档|文件|HTML|Word|PDF)|(?:生成|制作|创建|导出|保存|提供|交付|输出|给我)[^。；\n]{0,12}(?:一份|一个|一套|为|成)[^。；\n]{0,15}(?:文档|文件|HTML|Word|PDF)|(?:生成|创建|制作|导出|保存|提供|交付|输出)\s*(?:文档|文件|HTML|Word|PDF)/iu;
+/** @param {string} q */
 export function documentIntent(q,hasDocument=false){
  const wanted=q.replace(/(?:不要|不用|无需|别)(?:再|直接|给我|在聊天中|贴出|贴|发|给|显示|展示|输出|提供|返回|写|HTML|网页|\s)*(?:源码|源代码|代码)/gi,'');
  if(/源码|源代码|source\s+code|(?:HTML|网页)\s*代码/i.test(wanted)||/(?:不要|不用|无需).{0,6}(?:生成|制作).{0,6}(?:文档|文件)/i.test(q)||q.split(/[，,。；;\n]/u).some(part=>/(?:不要|不用|无需)/.test(part)&&explicitFileDirective.test(part)))return false;

@@ -1,8 +1,13 @@
+// @ts-check
+/** @typedef {import('../ui/update-contract').UpdateReply} Reply */
 import {join} from 'node:path';
 import {atomicJson, readJson} from './settings.mjs';
 
 // This preference belongs to this installation's profile. It is intentionally
 // outside portable backups and is never taken from the release or renderer.
+/**
+ * @param {{directory: string; service: import('../ui/update-contract').UpdateService; onChange?: ()=>void}} options
+ */
 export async function createUpdatePolicy({directory,service,onChange=()=>{}}){
   const preference=join(directory,'update-download-v1.json');
   // The loopback origin changes on restart. Keep Later scoped to the same
@@ -13,7 +18,9 @@ export async function createUpdatePolicy({directory,service,onChange=()=>{}}){
   // Only an explicit preference change writes this flag. A temporarily missing
   // channel or a new installed version must not reset the user's choice.
   let enabled=(await readJson(preference,false).catch(()=>false))===true;
-  let started=false,closed=false,writing=false,applying=false,transfer;
+  let started=false,closed=false,writing=false,applying=false;
+  /** @type {Promise<unknown>|undefined} */
+  let transfer;
   const status=()=>{
     const snapshot=service.status();
     return {...snapshot,canAutoDownload:supported,autoDownload:enabled,
@@ -38,6 +45,7 @@ export async function createUpdatePolicy({directory,service,onChange=()=>{}}){
     if(service.status().phase==='available')prepare();
     else if(['idle','offline','untrusted','download_failed','current'].includes(service.status().phase))void check();
   }
+  /** @param {unknown} value @returns {Promise<Reply>} */
   async function setAutoDownload(value){
     if(closed||applying||writing||typeof value!=='boolean'||(!supported&&value))return {ok:false};
     if(value===enabled)return status();
@@ -56,11 +64,13 @@ export async function createUpdatePolicy({directory,service,onChange=()=>{}}){
     }
     return status();
   }
+  /** @param {unknown} version */
   const matchesPrompt=version=>{
     const current=status();
     return typeof version==='string' && version.length>0 && version===current.version &&
       current.phase==='ready' && current.available && enabled && !current.promptDeferred;
   };
+  /** @param {unknown} version @returns {Promise<Reply>} */
   async function defer(version){
     if(closed||writing||applying||!matchesPrompt(version))return {ok:false};
     writing=true;
@@ -81,6 +91,7 @@ export async function createUpdatePolicy({directory,service,onChange=()=>{}}){
     status,check,setAutoDownload,defer,apply,
     // A stale card may never install a replacement release. About retains the
     // original explicit manual action, including for a deferred version.
+    /** @param {unknown} version @returns {Reply|Promise<Reply>} */
     installReady:version=>matchesPrompt(version)?apply():{ok:false},
     start(){if(!started){started=true;discover();}},
     async close(){

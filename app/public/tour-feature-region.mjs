@@ -1,5 +1,7 @@
+// @ts-check
 // Choose an explicit presentation region for every lesson.
 // Null preserves a single control when the lesson teaches that specific action.
+/** @type {Readonly<Record<string,string|null>>} */
 export const lessonRegions = Object.freeze({
   ".overview-intro h2": ".overview-intro",
   "[data-home-filter=\"all\"]": ".stage-panel",
@@ -88,6 +90,10 @@ export const lessonRegions = Object.freeze({
   "#opportunity-list .ui-empty h2,#opportunity-list .pool-card-title,#opportunity-list tbody tr:not([hidden])": ".pool-vacancy-card,tr,.ui-empty"
 });
 
+/**
+ * @param {Element|null|undefined} anchor
+ * @param {Pick<import('./product-tour-sections.mjs').Step,'target'>} lesson
+ */
 export function featureRegion(anchor,lesson){
   if(!anchor)return anchor;
   const selector=lessonRegions[lesson.target];

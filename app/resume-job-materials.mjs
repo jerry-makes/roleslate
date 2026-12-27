@@ -1,10 +1,23 @@
+// @ts-check
+/**
+ * @typedef {import('./independent-resume-contract').Entry} Entry
+ * @typedef {import('../ui/src/resume-library-contract').StoredOptimization} Plan
+ * @typedef {import('./independent-resume-contract').MaterialProfile &
+ *   {personalInformation?:Record<string,string>}} Profile
+ * @typedef {Pick<Plan['suggestions'][number],'entryType'|'experienceId'|'title'|'text'|
+ *   'bulletId'|'correctedText'|'currentEvidenceIds'>} Row
+ * @typedef {{item:Entry;jobText:string;facts:{rows:Row[]};job:{key:string;title:string;
+ *   workspace?:{id:string;origin_opportunity_id?:string|null}|null}}} Selection
+ */
 import {randomUUID} from 'node:crypto';
 import {availableResumeFacts} from './resume-variant.mjs';
 import {resumeHasDraft} from './public/resume-document-state.mjs';
 import {projectJobResumeMaterials} from './public/resume-optimization-choices.mjs';
 
 const skipTerms=new Set(['负责','内容','相关','要求','能力','工作','经验','进行','拥有','项目','岗位','熟悉','持续']);
+/** @param {unknown} text */
 const identifiers=text=>String(text??'').normalize('NFKC').toLowerCase();
+/** @param {string} text */
 function terms(text){
   const raw=identifiers(text),parts=new Set(raw.match(/[a-z][a-z0-9+#.-]{1,30}/g)??[]);
   for(const run of raw.match(/\p{Script=Han}+/gu)??[]){
@@ -13,6 +26,7 @@ function terms(text){
   return parts;
 }
 const personal=/(?:身份证|银行卡|微信号|邮箱地址|联系电话|家庭住址|密码|密钥|病史|疾病|政治面貌|婚育)\s*[:：]?|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|https?:\/\/[^\s]+|(?:\+?86[\s-]*)?1[3-9](?:[\s-]*\d){9}|\d{17}[\dX]|\d{3,4}-\d{7,8}/iu;
+/** @param {string} text @param {Profile} profile */
 function privateText(text,profile){
   if(personal.test(text))return true;
   const normalized=identifiers(text);
@@ -21,7 +35,9 @@ function privateText(text,profile){
     return value.length>=5&&normalized.includes(value);
   });
 }
+/** @type {Record<string,string>} */
 const kinds={work:'work',internship:'work',project:'project',campus:'campus',organization:'campus',other:'other',competition:'other'};
+/** @param {{profile:Profile}} state @param {Selection} context */
 export function jobMaterialSelection(state,context){
   const {item,job}=context,p=state.profile,w=job.workspace;
   const exact=new Set([job.key,w?.id&&'w:'+w.id,w?.origin_opportunity_id&&'o:'+w.origin_opportunity_id].filter(Boolean));
@@ -30,7 +46,7 @@ export function jobMaterialSelection(state,context){
   const jobText=context.jobText.split(/\r?\n/u).map(s=>s.trim()).filter(s=>s&&!privateText(s,p)).join('\n').slice(0,6500);
   const query=terms(jobText),title=privateText(job.title,p)?'目标岗位':job.title.slice(0,200);
   const facts=context.facts.rows;
-  const present=facts.filter(x=>kinds[document.experiences.find(e=>e.experienceId===x.experienceId)?.kind]&&x.entryType==='experience'&&!privateText(x.title+'\n'+(x.correctedText??x.text),p)&&(x.correctedText??x.text).length<=1500);
+  const present=facts.filter(x=>kinds[/** @type {string} */ (document.experiences.find(e=>e.experienceId===x.experienceId)?.kind)]&&x.entryType==='experience'&&!privateText(x.title+'\n'+(x.correctedText??x.text),p)&&(x.correctedText??x.text).length<=1500);
   const editable=facts.filter(x=>!privateText(x.title+'\n'+(x.correctedText??x.text),p)&&(x.correctedText??x.text).length<=1500);
   const used=new Set([...document.experiences.flatMap(e=>e.bullets.flatMap(b=>b.evidenceIds??[])),...facts.flatMap(x=>x.currentEvidenceIds??[])]);
   const knownText=new Set([...facts.flatMap(x=>[x.text,x.correctedText]),...document.experiences.flatMap(e=>e.bullets.map(b=>b.text))].filter(Boolean).map(identifiers));
@@ -54,12 +70,14 @@ export function jobMaterialSelection(state,context){
   return {exclusive,hasDraft:resumeHasDraft(item),job:{title,text:jobText},editable:send,replacable:new Set(present.filter(b=>send.includes(b)).map(b=>b.bulletId)),candidates};
 }
 
+/** @param {{materials:ReturnType<typeof jobMaterialSelection>;item:Entry}} context @param {Plan} proposal @param {string[]|undefined} replacementIds @param {string[]|undefined} rewriteIds */
 export function applyJobMaterialChoices(context,proposal,replacementIds,rewriteIds){
   const available=new Map(context.materials.candidates.map(c=>[c.id,c]));
+  /** @template {string} K @template {Record<K,string>} Row @param {Row[]} rows @param {string[]|undefined} ids @param {K} key */
   const chosen=(rows,ids,key)=>{
-    const map=new Map(rows.map(row=>[row[key],row]));
+    const map=/** @type {Map<string,Row>} */ (new Map(rows.map(row=>[row[key],row])));
     if(!Array.isArray(ids)||new Set(ids).size!==ids.length||ids.some(id=>!map.has(id)))throw Error('resume_optimization_selection_required');
-    return ids.map(id=>map.get(id));
+    return ids.map(id=>/** @type {Row} */ (map.get(id)));
   };
   const replacements=chosen(proposal.replacements??[],replacementIds,'id');
   const rewrites=chosen(proposal.suggestions??[],rewriteIds,'bulletId');

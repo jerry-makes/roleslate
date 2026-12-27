@@ -1,7 +1,9 @@
+// @ts-check
 import {spawn} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
+/** @param {string} base64 @param {{signal?:AbortSignal,pdf?:boolean}} [options] @returns {Promise<string>} */
 export async function recognizePoster(base64,{signal,pdf=false}={}){
  if(typeof base64!=='string'||!base64.length||base64.length>(pdf?5600000:2700000)||!/^[A-Za-z0-9+/]+={0,2}$/.test(base64))throw Error('poster_invalid');
  const bytes=Buffer.from(base64,'base64');
@@ -10,8 +12,10 @@ export async function recognizePoster(base64,{signal,pdf=false}={}){
  const script=await readFile(new URL('./local-poster-ocr.ps1',import.meta.url),'utf8');
  signal?.throwIfAborted();
  return new Promise((resolve,reject)=>{
-  const proc=spawn(join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from((pdf?'$pdfMode=$true;\n':'')+script,'utf16le').toString('base64')],{windowsHide:true,stdio:['pipe','pipe','ignore']});
-  let size=0;const chunks=[];
+  const proc=spawn(join(/** @type {string} */(process.env.SystemRoot),'System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from((pdf?'$pdfMode=$true;\n':'')+script,'utf16le').toString('base64')],{windowsHide:true,stdio:['pipe','pipe','ignore']});
+  let size=0;
+  /** @type {Buffer[]} */
+  const chunks=[];
   const stop=()=>proc.kill(),timer=setTimeout(stop,pdf?24000:18000);
   signal?.addEventListener('abort',stop,{once:true});
   proc.stdin.on('error',()=>{});proc.stdin.end(base64,'ascii');

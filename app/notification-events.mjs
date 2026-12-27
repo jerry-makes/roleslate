@@ -1,40 +1,59 @@
+// @ts-check
 import {sessionTitle} from './agent-state.mjs';
 import {sessionContext} from './public/agent-scenes.mjs';
 
-export const notificationKinds=Object.freeze(['source','pool','automation','mail','calendar','assistant']);
+export const notificationKinds=Object.freeze(/** @type {const} */ (['source','pool','automation','mail','calendar','assistant']));
 const day=86400000, lead=30*60000;
 
-// Live progress, persisted results and scheduled summaries describe the same
-// update differently. A completed check with zero changes is still an event.
+/**
+ * @typedef {import('../ui/src/notification-contract.ts').PoolResult} Pool
+ * @typedef {import('../ui/src/notification-contract.ts').Reminder} Reminder
+ * @typedef {import('../ui/src/notification-contract.ts').ReplySession} ReplySession
+ */
+
+/** @param {number|unknown[]|undefined} value */
+const count=value=>Array.isArray(value)?value.length:value;
+
+/** @param {Pool} result */
+function failure(result){
+ return result.error||result.failed||result.failedSources?.length||
+   result.directory?.failed||result.directory?.failures?.length;
+}
+
+/** @param {Pool} result @param {boolean} includeFound */
+function activity(result,includeFound){
+ return [includeFound?result.found:undefined,result.processed,result.added,result.imported,result.updated,
+   result.changeCounts?.imported,result.changeCounts?.updated,result.resumedSourceCount,
+   result.unexecutedSources].some(value=>(count(value)??0)>0);
+}
+
+// A cached run can retain an earlier found count. Only the other activity
+// fields can distinguish a real read from a pure cache hit in this case.
+/** @param {Pool|null|undefined} result */
 export function poolOutcome(result){
  if(!result||!['disabled','unsupported','no_retryable_failures','completed'].includes(result.status))return result?.status;
- const n=v=>Array.isArray(v)?v.length:v;
- // A fully cached success can still carry the previous scan's found count.
- // No source was checked this time. Keep actual reads, failures and changes.
  if(result.cached&&result.status==='completed'&&result.requests===0&&
-    !result.error&&!result.failed&&!result.failedSources?.length&&!result.directory?.failed&&!result.directory?.failures?.length&&
-    ![result.processed,result.added,result.imported,result.updated,result.changeCounts?.imported,result.changeCounts?.updated,
-      result.resumedSourceCount,result.unexecutedSources].some(value=>n(value)>0))return 'idle';
+    !failure(result)&&!activity(result,false))return 'idle';
  const skipped=result.status==='unsupported'&&(result.onlyManualSources||
-   result.sources?.length>0&&result.sources.every(s=>s.status==='skipped'&&s.skipReason==='manual_required'));
+   result.sources&&result.sources.length>0&&result.sources.every(s=>s.status==='skipped'&&s.skipReason==='manual_required'));
  const empty=result.status==='disabled'||result.status==='no_retryable_failures'||skipped||
    result.status==='completed'&&!result.requests&&
      (result.sourceCount===0||result.totalSources===0||result.sources?.length===0);
  if(!empty)return result.status;
- if(result.error||result.failed||result.failedSources?.length||result.directory?.failed||result.directory?.failures?.length)return 'failed';
- if([result.found,result.processed,result.added,result.imported,result.updated,result.changeCounts?.imported,
-     result.changeCounts?.updated,result.resumedSourceCount,result.unexecutedSources].some(v=>n(v)>0))return result.status==='disabled'?'partial':result.status;
- if(!skipped&&(result.completedSources>0||result.sourceCount>0||result.sources?.length))return result.status==='disabled'?'partial':result.status;
+ if(failure(result))return 'failed';
+ if(activity(result,true)||(!skipped&&((result.completedSources??0)>0||(result.sourceCount??0)>0||result.sources?.length))){
+   return result.status==='disabled'?'partial':result.status;
+ }
  return 'idle';
 }
 
 // Keep a bounded projection for the notification center. A no-op may replace
 // the last run in discovery history, but it must not replace a real event.
+/** @param {Pool|null|undefined} result */
 export function poolNotification(result){
  if(!result?.runId)return null;
  const status=poolOutcome(result);
  if(status==='idle')return null;
- const count=value=>Array.isArray(value)?value.length:value;
  const directoryFailures=(result.directory?.failed??0)+(result.directory?.failures?.length??0);
  const failed=result.failedSources?.length??result.failed;
  return {
@@ -47,8 +66,11 @@ export function poolNotification(result){
  };
 }
 
+/** @param {number} t */
 const validTime=t=>Number.isFinite(t);
+/** @param {number} stamp */
 const localDate=stamp=>{const d=new Date(stamp);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+/** @param {Reminder[]} items */
 export function calendarNotifications(items,now=Date.now()){
  const today=localDate(now), rows=[];
  for(const {id,title,dueAt,completed} of items){
@@ -60,6 +82,7 @@ export function calendarNotifications(items,now=Date.now()){
  }
  return rows.sort((a,b)=>Date.parse(a.dueAt)-Date.parse(b.dueAt)).slice(0,32);
 }
+/** @param {ReplySession[]} sessions */
 export function assistantNotifications(sessions,now=Date.now()){
  const rows=[];const earliest=now-7*day;
  for(const session of sessions){

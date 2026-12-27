@@ -1,11 +1,16 @@
+// @ts-check
+/** @import {BudgetInput, Options, Metering} from "../ui/budget-contract.ts" */
 import {readFile,lstat} from 'node:fs/promises';
 import {createAccountingCatalog} from '../app/ai-governance/accounting.mjs';
 import {inputDigest} from '../app/ai-governance/context.mjs';
 
 export const BUDGET_STOP_CONDITIONS=Object.freeze(['UNKNOWN','usage_missing','timeout','budget_exceeded','input_changed','authorization_expired']);
+/** @param {unknown} value */
 const money=value=>typeof value==='string'&&/^[1-9][0-9]*$/.test(value);
+/** @template T @param {T} value @returns {T} */
 const freeze=value=>{if(value&&typeof value==='object'){for(const child of Object.values(value))freeze(child);Object.freeze(value);}return value;};
 // Non-secret configuration only. Evidence trust is supplied by main, never self-certified by the file.
+/** @param {BudgetInput} config @param {Options} [options] */
 export function createBudgetConfiguration(config,{metadata,trustedEvidence=[],allowMock=false,now=Date.now}={}) {
   if(!config)throw Error('budget_config_required');
   const value=structuredClone(config),{price,rule,meter,budget}=value;
@@ -24,22 +29,24 @@ export function createBudgetConfiguration(config,{metadata,trustedEvidence=[],al
   if(!allowMock&&!trustedEvidence.includes(meter.evidenceReference))throw Error('budget_meter_evidence_not_approved');
   const versions=catalog.snapshot(price.id,rule.id),expiresAt=Math.min(budget.expiresAt,Date.parse(price.validUntil));
   if(expiresAt<=now())throw Error('budget_price_expired');
+  /** @type {Metering["riskProposalForRequest"]} */
   const proposalFor=inspection=>({accepted:false,reference:inputDigest(value),requestHash:inspection.requestHash,versionHash:versions.versionHash,
     expiresAt:new Date(expiresAt).toISOString(),marginNano:budget.riskBufferNano});
   const policy={mode:'BOUNDED_RISK',currency:value.currency,maxAttempts:budget.maxAttempts,expiresAt,
     priceId:price.id,ruleId:rule.id,modelRevision:price.modelRevision,accountingVersionHash:versions.versionHash,
     screening:value.screening,stopConditions:[...BUDGET_STOP_CONDITIONS],
     budgets:Object.fromEntries(['request','task','batch','day','global'].map(scope=>[scope,{limitNano:scope==='request'?budget.maxRequestSpendNano:budget.maxSpendNano,maxRequests:budget.maxAttempts}])),
-    meterForRequest:inspection=>{
+    meterForRequest:/** @type {Metering["meterForRequest"]} */ (inspection=>{
       if(!Object.hasOwn(meter.requests,inspection.requestHash))return null;
       return {kind:meter.kind,inputTokens:meter.requests[inspection.requestHash],requestHash:inspection.requestHash,version:meter.version,evidenceReference:meter.evidenceReference};
-    },riskProposalForRequest:proposalFor};
+    }),riskProposalForRequest:proposalFor};
   return Object.freeze({catalog,policy:freeze(policy),configurationHash:inputDigest(value)});
 }
 
+/** @param {string} path @param {Options} [options] */
 export async function loadBudgetConfiguration(path,options) {
   try{
     const stat=await lstat(path);if(stat.isSymbolicLink()||!stat.isFile()||stat.size>200000)throw Error('budget_config_invalid');
     return createBudgetConfiguration(JSON.parse(await readFile(path,'utf8')),options);
-  }catch(error){if(error.code==='ENOENT')return null;throw Error('budget_config_unavailable');}
+  }catch(error){if(/** @type {NodeJS.ErrnoException} */ (error).code==='ENOENT')return null;throw Error('budget_config_unavailable');}
 }

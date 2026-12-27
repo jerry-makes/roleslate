@@ -1,40 +1,13 @@
+import {noteDefaults as defaults,notePosition,NOTE_TEXT_LIMIT,NOTE_NAME_LIMIT,noteShortcuts,clamp,noteComposer,noteWriter,noteDraftSession,noteIconPalette,noteSymbol} from './appearance-page.mjs';
 import {checkedProfileKey} from './request-json.mjs';
 import {afterPrimaryRead} from './read-state.mjs';
 import {watchActionFeedback} from './action-feedback.mjs';
-import {enterFloatingSurface,removeFloatingSurface,removeSurface} from './surface-motion.mjs';
+import {enterFloatingSurface,removeFloatingSurface,afterSurfaceExit,removeSurface} from './surface-motion.mjs';
 import {chooseAction,confirmAction,closeIcon,anchoredPopover,showResultToast} from './ui-surfaces.mjs';
 import {createDrawer,drawerFormAction} from './workbench-drawer.mjs';
-// Static, approved two-tone SVGs; persisted icon keys and note payloads are unchanged.
-const icons={"triangle":["红色三角形","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#f9dce0\" stroke=\"#bd4350\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10.65 4.6a1.55 1.55 0 0 1 2.7 0l7.2 12.5a1.55 1.55 0 0 1-1.35 2.33H4.8a1.55 1.55 0 0 1-1.35-2.33Z\"/><path d=\"m9.5 10.4 2.5-4.3\" fill=\"none\" opacity=\".52\"/></svg>"],"leaf":["绿色叶子","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#d9eee2\" stroke=\"#287a5a\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19.5 4.5c-7.7-.7-14.3 2.4-14.3 8.6a5.5 5.5 0 0 0 5.6 5.7c6.2 0 9.4-6.5 8.7-14.3Z\" stroke-width=\"1.7\"/><path d=\"m4.5 20 10.7-10.7\" fill=\"none\" stroke-width=\"1.4\"/></svg>"],"star":["星星","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#faebbc\" stroke=\"#a97616\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m12 3.3 2.65 5.43 6 .88-4.34 4.24 1.02 6-5.33-2.83-5.33 2.83 1.02-6L3.35 9.61l6-.88Z\"/><path d=\"m10.1 9.95 1.9-3.9\" fill=\"none\" opacity=\".5\"/></svg>"],"heart":["爱心","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#f6dce7\" stroke=\"#b64975\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 20s-7.7-4.65-8.55-9.27C2.5 5.64 8.24 3.34 12 7.44c3.76-4.1 9.5-1.8 8.55 3.29C19.7 15.35 12 20 12 20Z\"/><path d=\"M6.3 9.2c.1-1.1 1.06-1.8 2.1-1.5\" fill=\"none\" opacity=\".5\"/></svg>"],"bookmark":["书签","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#e0e7f9\" stroke=\"#526daf\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 3.8h10a1 1 0 0 1 1 1v15.4l-6-3.6-6 3.6V4.8a1 1 0 0 1 1-1Z\"/><path d=\"M9 7.2h6\" fill=\"none\" opacity=\".6\"/></svg>"]};
-const defaults={icon:'leaf',x:.88,y:.62,expanded:false,pinned:false,positionFixed:false,scope:'global'};
 const node=(p,tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;p?.append(e);return e;};
 const button=(p,text,run)=>{const b=node(p,'button',text);b.type='button';b.onclick=run;return b;};
 const select=(p,label,options,value)=>{const l=node(p,'label',label),s=node(l,'select');s.setAttribute('aria-label',label);for(const [key,name]of options)s.append(new Option(name,key));s.value=value;return s;};
-const svg=(root,icon)=>{const [name,markup]=icons[icon]??icons.leaf;root.innerHTML=markup;root.classList.add('note-symbol');root.title=name;};
-function iconPicker(parent,value){
-  const group=node(parent,'div');group.className='note-icon-picker';group.role='group';group.setAttribute('aria-label','图案');
-  for(const [key,[name]]of Object.entries(icons)){const b=button(group,'',()=>{group.value=key;group.dispatchEvent(new Event('input',{bubbles:true}));});b.dataset.icon=key;b.className='secondary';b.setAttribute('aria-label',name);svg(b,key);}
-  let selected;Object.defineProperty(group,'value',{get:()=>selected,set:value=>{selected=value;for(const b of group.children)b.setAttribute('aria-pressed',String(b.dataset.icon===value));}});group.value=value;return group;
-}
-function noteIconPalette(parent,trigger,initial,choose){
-  const picker=iconPicker(parent,initial),popup=anchoredPopover(trigger,picker,{width:236,above:false});
-  picker.addEventListener('input',async()=>{
-    popup.hide();
-    trigger.focus({preventScroll:true});
-    await choose(picker.value);
-    if(document.activeElement===document.body&&trigger.checkVisibility()&&!trigger.disabled)trigger.focus({preventScroll:true});
-  });
-  picker.addEventListener('keydown',event=>{
-    if(event.key!=='Escape')return;
-    event.preventDefault();event.stopPropagation();
-    popup.hide();trigger.focus({preventScroll:true});
-  });
-  return {picker,hide:popup.hide,toggle(value){
-    picker.value=value;
-    popup.toggle();
-    if(picker.matches(':popover-open'))picker.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
-  }};
-}
 const notePages=new Set(['/','/roles','/opportunities','/crawler','/profile','/personal-profile','/resume','/resumes','/preparation','/my-jobs','/workspace','/organizer','/mailbox','/analysis']);
 const noteDetails=new Set(['opportunity','experience-detail','resume-version-preview','drawer:方向详情','personal-details','drawer:个人资料','drawer:管理岗位','drawer:岗位分析','drawer:岗位信息','drawer:简历','drawer:投递记录','drawer:招聘邮箱','drawer:日程安排','drawer:添加日程','drawer:安排日程或待办','drawer:编辑当前岗位资料']);
 export function installFloatingNotes(){
@@ -78,11 +51,6 @@ export function installFloatingNotes(){
     }
     localStorage.removeItem(ownerPreference);sessionStorage.removeItem(ownerPreference);sessionStorage.removeItem(globalPreference);
   }
-  function hideIcon(control){
-    control.setAttribute('aria-label','隐藏便签');control.title='隐藏便签';
-    control.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10 5.2a13 13 0 0 1 2-.2c6.5 0 10 7 10 7a20 20 0 0 1-3.2 4.2M6.2 6.8A22 22 0 0 0 2 12s3.5 7 10 7a12 12 0 0 0 5.2-1.3M9.3 10.5a3 3 0 0 0 4.2 4.2"/></svg>';
-  }
-
   const notify=()=>{document.dispatchEvent(new Event('career-data-changed'));try{channel?.postMessage('updated');}catch{}};
   const entry=button(toolbar,'随心贴',()=>compose());entry.id='quick-note-open';
   const dialogEntry=button(toolbar,'随心贴',()=>compose());
@@ -180,8 +148,6 @@ export function installFloatingNotes(){
     if(view.resizing)return;
     const frame=view.displayFrame??view.appearance;
     const area=bounds(),inlineRename=view.renaming&&!view.sideRename,expanded=view.appearance.expanded||view.appearance.pinned,w=Math.min(inlineRename?228:expanded?frame.width??250:190,area.width);
-    if(view.renderedExpanded!==undefined&&view.renderedExpanded!==expanded&&!view.element.hidden)enterFloatingSurface(view.element);
-    view.renderedExpanded=expanded;
     view.element.classList.toggle('note-sized',!!(expanded&&frame.height));
     view.element.style.height=expanded&&frame.height?Math.min(frame.height,area.height)+'px':'';
     view.element.style.width=expanded||inlineRename?w+'px':'max-content';view.element.style.maxWidth=(expanded&&!inlineRename?area.width:w)+'px';view.body.hidden=!expanded||!!inlineRename;view.element.classList.toggle('expanded',expanded);
@@ -228,30 +194,28 @@ export function installFloatingNotes(){
   function paint(view,note){
     if(view.resizing){view.afterResize=note;return;}
     view.note=note;view.appearance={...defaults,...view.defaultPosition,...note.appearance};if(!view.dirty&&view.text.value!==note.text)view.text.value=note.text;view.fold.hidden=!(view.appearance.pinned||view.appearance.expanded);view.pin.setAttribute('aria-pressed',String(view.appearance.pinned));view.pin.textContent=view.appearance.pinned?'取消常驻':'常驻展开';
-    const name=view.appearance.name||'随心贴';view.title.textContent=name;view.element.setAttribute('aria-label',name);view.more.setAttribute('aria-label',name+'，更多操作');
+    const name=view.appearance.name||'随心贴';if(view.title.textContent!==name)view.title.textContent=name;view.element.setAttribute('aria-label',name);view.more.setAttribute('aria-label',name+'，更多操作');
     const fixed=view.appearance.positionFixed;view.positionPin.textContent=fixed?'取消固定位置':'固定位置';view.positionPin.setAttribute('aria-pressed',String(fixed));view.element.style.cursor=view.appearance.positionFixed?'default':'move';view.bar.style.cursor=view.element.style.cursor;view.bar.setAttribute('aria-label',view.appearance.positionFixed?'便签位置已固定':'移动便签');
-    svg(view.symbol,view.appearance.icon);view.toggle.setAttribute('aria-label','展开随心贴：'+(view.appearance.name||note.text.slice(0,24)));shortcuts.update(view);view.toggle.setAttribute('aria-expanded',String(!!(view.appearance.expanded||view.appearance.pinned)));position(view);
+    noteSymbol(view.symbol,view.appearance.icon);view.toggle.setAttribute('aria-label','展开随心贴：'+(view.appearance.name||note.text.slice(0,24)));shortcuts.update(view);view.toggle.setAttribute('aria-expanded',String(!!(view.appearance.expanded||view.appearance.pinned)));position(view);
+  }
+  function showPaper(note){
+    let view=views.get(note.id);
+    if(!view){view=create(note);views.set(note.id,view);}
+    if(!view.dirty&&!view.pending&&!view.renaming)paint(view,note);
   }
   async function refresh(force=false){if(loading&&!force)return;const version=++refreshVersion;loading=true;try{const latest=await api();if(version!==refreshVersion)return;data=latest;data.save=body=>api('/edit',body);
     migrateVisibility(data.career.notes);
-    for(const note of data.career.notes){let view=views.get(note.id);if(!view){view=create(note);views.set(note.id,view);}if(!view.dirty&&!view.pending&&!view.renaming)paint(view,note);}
-    for(const [id,view]of views)if(!data.career.notes.some(n=>n.id===id)){if(view.dirty){view.message.textContent='这张便签已在其他窗口删除；当前未保存文字仍保留。';}else{if(shortcuts.is(view))shortcuts.clear();view.resizeObserver.disconnect();view.element.remove();views.delete(id);}}
+    for(const note of data.career.notes)showPaper(note);
+    for(const [id,view]of views)if(!data.career.notes.some(n=>n.id===id)){if(view.dirty){view.message.textContent='这张便签已在其他窗口删除；当前未保存文字仍保留。';}else{if(shortcuts.is(view))shortcuts.clear();view.resizeObserver.disconnect();view.palette?.dispose();view.element.remove();views.delete(id);}}
     visibility();feedback.textContent='';
   }catch{if(version===refreshVersion)feedback.textContent='便签暂时无法读取';}finally{if(version===refreshVersion)loading=false;}}
-  async function save(view,patch={},appearanceOnly=false){
-    if(view.pending)return false;view.pending=true;view.toggle.disabled=true;view.element.setAttribute('aria-busy','true');view.message.textContent='';shortcuts.update(view);
-    const appearance={...view.appearance,...patch};
-    const input=view.dirty&&!appearanceOnly?{kind:'notes',operation:'save',id:view.note.id,expectedRevision:view.note.revision,text:view.text.value,appearance}:
-      {kind:'notes',operation:'appearance',id:view.note.id,expectedRevision:view.note.revision,appearance:appearanceOnly?patch:appearance};
-    const controls=[...view.element.querySelectorAll(appearanceOnly?'button':'input,textarea,select,button')].filter(control=>!control.classList.contains('note-quick-action')).map(control=>[control,control.disabled]);for(const [control]of controls)control.disabled=true;
-    try{
-      const result=await api('/edit',input);if(!appearanceOnly)view.dirty=false;view.appearance=appearance;if(!view.savingFrame)view.pending=false;
-      // A successful durable write is authoritative even if the following GET fails.
-      if(result.note){data.career.notes=data.career.notes.map(note=>note.id===result.note.id?result.note:note);paint(view,result.note);}
-      await refresh(true);view.actions.hidden=!view.dirty||!shortcuts.is(view);view.message.textContent='';notify();return true;
-    }catch(error){view.message.textContent=error.profileChanged?error.message:error.message==='career_revision_conflict'?'另一窗口已更新。请先保留当前文字，再重新载入。':!view.text.value.trim()?'未保存：请填写便签内容。':'未保存，输入仍保留，请重试。';return false;}
-    finally{view.pending=false;for(const [control,disabled]of controls)control.disabled=disabled;view.toggle.disabled=false;view.element.removeAttribute('aria-busy');shortcuts.update(view);}
-  }
+  const save=noteWriter({
+    api,shortcuts,refresh,notify,
+    apply(view,note){
+      data.career.notes=data.career.notes.map(previous=>previous.id===note.id?note:previous);
+      paint(view,note);
+    }
+  });
   function activatePaper(element){
     const raise=()=>{if(element.style.zIndex!==String(topIndex))element.style.zIndex=String(++topIndex);};
     element.addEventListener('pointerdown',raise);
@@ -262,7 +226,7 @@ export function installFloatingNotes(){
     activatePaper(element);
     const bar=node(element,'div');bar.className='floating-note-handle';
     const toggle=button(bar,'',()=>{}),body=node(element,'div');toggle.className='secondary note-pattern-trigger';body.className='floating-note-body';
-    const defaultPosition={x:1-(Math.floor(views.size/8)%3)*.06,y:.15+(views.size%8)*.08};
+    const defaultPosition=notePosition(views.size);
     const symbol=node(toggle,'span');
     const view={element,bar,toggle,symbol,body,note,defaultPosition,appearance:{...defaults,...defaultPosition,...note.appearance},dirty:false,pending:false};
     // Clamp when content grows, not at the next background refresh mid-click.
@@ -279,7 +243,7 @@ export function installFloatingNotes(){
     const openMenu=(compact=false)=>{if(view.pending||view.renaming||!element.isConnected||element.hidden)return;panel.classList.toggle('from-shortcuts',compact);view.menu.show();const first=[...panel.querySelectorAll('button')].find(b=>!b.disabled&&b.checkVisibility());first?.focus({preventScroll:true});};
     view.openMenu=openMenu;
     const editor=node(element,'form');editor.className='note-rename';editor.hidden=true;view.editor=editor;
-    const nameInput=node(editor,'input');nameInput.setAttribute('aria-label','便签名称');nameInput.maxLength=160;nameInput.required=true;
+    const nameInput=node(editor,'input');nameInput.setAttribute('aria-label','便签名称');nameInput.maxLength=NOTE_NAME_LIMIT;nameInput.required=true;
     const done=()=>{const restore=stillHere();view.renaming=false;view.sideRename=false;editor.hidden=true;element.append(editor);element.classList.remove('renaming');shortcuts.update(view);position(view);if(restore)returnFocus();};
     view.startRename=(side=false)=>{if(view.pending)return;closeMenu();view.renaming=true;view.sideRename=side;editor.hidden=false;element.classList.toggle('renaming',!side);nameInput.value=view.appearance.name||'随心贴';nameInput.setCustomValidity('');accept.disabled=false;shortcuts.update(view);position(view);nameInput.focus({preventScroll:true});nameInput.select();};
     const rename=button(panel,'重命名',()=>view.startRename());rename.dataset.quick='rename';
@@ -310,12 +274,12 @@ export function installFloatingNotes(){
     button(panel,'隐藏便签',()=>{closeMenu();setHidden(view.note.id,true);(activeDialog?dialogEntry:entry).focus({preventScroll:true});});
     view.positionPin=button(panel,'固定位置',()=>{closeMenu();void save(view,{positionFixed:!view.appearance.positionFixed},true);});
     panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.stopPropagation();event.preventDefault();const side=panel.classList.contains('from-shortcuts')&&shortcuts.is(view);closeMenu();if(side)shortcuts.focusMore();}});
-    const label=node(body,'label'),text=node(label,'textarea');text.setAttribute('aria-label','便签内容');text.rows=1;text.maxLength=10000;view.text=text;
+    const label=node(body,'label'),text=node(label,'textarea');text.setAttribute('aria-label','便签内容');text.rows=1;text.maxLength=NOTE_TEXT_LIMIT;view.text=text;
     const message=node(body,'p');message.role='status';message.className='note-feedback';view.message=message;
     const actions=node(body,'div');actions.className='actions note-edit-actions';view.actions=actions;actions.hidden=true;
     button(actions,'取消',async()=>{if(view.dirty&&!await confirmAction('放弃尚未保存的便签修改？',{copyId:"P027"}))return;view.text.value=view.note.text;view.dirty=false;if(await save(view,{expanded:false,pinned:false}))visibility();});
     button(actions,'保存',()=>save(view));
-    button(panel,'转为待办',()=>{closeMenu();void convert(view);});const remove=button(panel,'删除便签',async()=>{closeMenu();if(view.pending||!await confirmAction('删除便签？已有待办会保留。',{copyId:"P028"}))return;try{await api('/edit',{kind:'notes',operation:'delete',id:view.note.id,expectedRevision:view.note.revision});view.dirty=false;if(shortcuts.is(view))shortcuts.clear();view.resizeObserver.disconnect();element.remove();views.delete(view.note.id);localStorage.removeItem(hiddenKey(view.note.id));await refresh(true);notify();}catch{message.textContent='删除未完成，请重试。';}});
+    button(panel,'转为待办',()=>{closeMenu();void convert(view);});const remove=button(panel,'删除便签',async()=>{closeMenu();if(view.pending||!await confirmAction('删除便签？已有待办会保留。',{copyId:"P028"}))return;try{await api('/edit',{kind:'notes',operation:'delete',id:view.note.id,expectedRevision:view.note.revision});view.dirty=false;if(shortcuts.is(view))shortcuts.clear();view.resizeObserver.disconnect();view.palette?.dispose();element.remove();views.delete(view.note.id);localStorage.removeItem(hiddenKey(view.note.id));await refresh(true);notify();}catch{message.textContent='删除未完成，请重试。';}});
     remove.className='danger';
     const restorePaper=()=>{if(view.afterResize){const latest=view.afterResize;view.afterResize=null;paint(view,latest);}position(view);};
     resizePaper(view,async patch=>{
@@ -338,7 +302,7 @@ export function installFloatingNotes(){
     text.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&view.dirty&&!view.pending){event.preventDefault();void save(view).then(ok=>{if(ok)text.focus({preventScroll:true});});}});
     text.addEventListener('input',()=>{view.dirty=text.value!==view.note.text;actions.hidden=!view.dirty;message.textContent='';shortcuts.select(view);position(view);});
     const changeIcon=()=>{
-      view.palette??=noteIconPalette(element,element,view.appearance.icon,icon=>save(view,{icon},true));
+      view.palette??=noteIconPalette(element,element,view.appearance.icon,icon=>save(view,{icon},true),anchoredPopover);
       view.palette.toggle(view.appearance.icon);
     };
     let drag=null,moved=false;
@@ -438,70 +402,43 @@ export function installFloatingNotes(){
       const active=current(),contextKey=active.jobOpportunityId?'o:'+active.jobOpportunityId:active.workspaceId?'w:'+active.workspaceId:'';data=await api('/notes?compact=1&jobKey='+encodeURIComponent(contextKey));
       const element=node(null,'section');element.className='career-quick-note note-composer';element.setAttribute('aria-label','新建随心贴');element.setAttribute('role','region');
       activatePaper(element);
-      const heading=node(element,'header');node(heading,'h2','新建随心贴');
-      const form=node(element,'form'),scope=node(form,'p',createdOwner.dialog?'归属：当前弹窗':'归属：当前页面');scope.className='note-composer-owner';
-      const label=node(form,'label');label.className='note-composer-content';const caption=node(label,'span','内容');caption.className='note-composer-caption';const text=node(label,'textarea');text.placeholder='写下线索、想法或下一步…';text.required=true;text.maxLength=10000;text.rows=2;text.setAttribute('aria-label','内容');
-      const pattern=button(heading,'',()=>palette.toggle(icon.value));heading.prepend(pattern);pattern.className='secondary note-pattern-trigger';pattern.setAttribute('aria-label','更换便签图案');svg(pattern,'leaf');
-      const palette=noteIconPalette(element,pattern,'leaf',value=>{svg(pattern,value);form.dispatchEvent(new Event('input'));}),icon=palette.picker;
+      const {text,form,fixed,pinned,palette,status,actions,dispose}=noteComposer(element,!!createdOwner.dialog,{
+        close:()=>comp.close(),
+        hide:()=>{comp.concealed=true;visibility();comp.anchor.focus({preventScroll:true});},
+        save:()=>comp.save(),
+        dirty:value=>{comp.dirty=value;},
+        anchor:anchoredPopover,closeIcon
+      });
+      watchActionFeedback(status);
       const context=active,selected=data.noteJobs.find(j=>j.key==='o:'+context.jobOpportunityId||j.key==='w:'+context.workspaceId);
-      const job={value:selected?.key??''};
-      const checks=node(form,'div');checks.className='note-composer-checks';
-      const check=label=>{const l=node(checks,'label',label),input=document.createElement('input');input.type='checkbox';input.setAttribute('role','switch');l.prepend(input);return input;};
-      const fixed=check('固定位置'),pinned=check('常驻展开');checks.hidden=true;
-      for(const [input,label,path]of [[fixed,'固定位置','M8 3h8l-2 7 4 4v2h-5v6h-2v-6H6v-2l4-4-2-7Z'],[pinned,'常驻展开','M7 4h10v16l-5-3-5 3Z']]){const toggle=button(heading,'',()=>{input.checked=!input.checked;input.dispatchEvent(new Event('input',{bubbles:true}));toggle.setAttribute('aria-pressed',String(input.checked));});toggle.className='secondary';toggle.setAttribute('aria-label',label);toggle.title=label;toggle.setAttribute('aria-pressed','false');toggle.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="'+path+'"/></svg>';}
-      const status=node(form,'p');status.role='status';watchActionFeedback(status);const actions=node(form,'div');actions.className='actions';const saveButton=node(actions,'button','保存随心贴');saveButton.type='submit';
-      const comp={element,text,palette,owner:createdOwner,dirty:false,pending:false,anchor:activeDialog?dialogEntry:entry};composers.set(key,comp);resizePaper(comp,frame=>{comp.frame=frame;placeComposers();},()=>placeComposers());form.addEventListener('input',()=>{comp.dirty=!!text.value||icon.value!=='leaf'||fixed.checked||pinned.checked;});
-      const discard=()=>{composers.delete(key);removeFloatingSurface(element);placeComposers();comp.anchor.focus({preventScroll:true});};
-      let unconfirmed,created;
-      comp.save=async()=>{
-        if(comp.pending||!form.reportValidity())return false;
-        comp.pending=true;status.textContent='保存中…';
-        const controls=[...element.querySelectorAll('button,input,textarea,select')];for(const c of controls)c.disabled=true;
-        try{
-          const index=data.career.notes.filter(n=>sameOwner(noteOwner(n),createdOwner)).length;
-          const draft={text:text.value,jobKey:job.value||null,appearance:{...defaults,owner:createdOwner,icon:icon.value,positionFixed:fixed.checked,pinned:pinned.checked,expanded:pinned.checked,x:1-(Math.floor(index/8)%3)*.06,y:Math.min(.85,.15+(index%8)*.08),...comp.frame}};
-          // A lost reply may already have created a note. Resolve that exact
-          // mutation before updating it with a newer edit.
-          const write=async input=>{
-            unconfirmed=input;
-            const result=await api('/edit',input,AbortSignal.timeout(5000));
-            created=result.note;unconfirmed=null;
-          };
-          if(unconfirmed)await write(unconfirmed);
-          if(!created||created.text!==draft.text.trim()||['icon','pinned','positionFixed'].some(k=>created.appearance[k]!==draft.appearance[k])){
-            await write({kind:'notes',operation:'save',...draft,...(created?{id:created.id,expectedRevision:created.revision}:{}),mutationId:crypto.randomUUID()});
-          }
-          discard();void refresh(true);notify();return true;
-        }catch(error){
-          if(error.message==='invalid_career_input')unconfirmed=null;
-          status.textContent=error.profileChanged?error.message:unconfirmed?'暂未确认保存，输入仍在。请重试或关闭。':'未保存，请检查输入后重试。';
-          return false;
-        }finally{comp.pending=false;for(const c of controls)c.disabled=false;}
+      const jobKey=selected?.key??'';
+      const comp={element,text,palette,owner:createdOwner,dirty:false,pending:false,anchor:activeDialog?dialogEntry:entry};
+      composers.set(key,comp);
+      resizePaper(comp,frame=>{comp.frame=frame;placeComposers();},()=>placeComposers());
+      const discard=()=>{
+        composers.delete(key);
+        removeFloatingSurface(element);
+        afterSurfaceExit(element,dispose);
+        placeComposers();
+        comp.anchor.focus({preventScroll:true});
       };
-      comp.close=async()=>{
-        if(comp.pending||comp.closing)return;
-        if(!comp.dirty){discard();return;}
-        comp.closing=true;
-        try{
-          const choice=await chooseAction({title:'保留这张随心贴？',message:unconfirmed?'先前的请求可能已送达。放弃只会清除本地输入。':'放弃后，本次输入将无法恢复。',actions:[
-            {label:'继续编辑',value:'edit'},{label:'保存随心贴',value:'save',primary:true},{label:'放弃并关闭',value:'discard',danger:true}
-          ]});
-          if(choice==='discard')discard();
-          else if(choice!=='save'||!await comp.save())text.focus({preventScroll:true});
-        }finally{comp.closing=false;}
-      };
-      const visibilityButton=button(heading,'',()=>{comp.concealed=true;visibility();comp.anchor.focus({preventScroll:true});});visibilityButton.className='secondary note-visibility-toggle';hideIcon(visibilityButton);
+      Object.assign(comp,noteDraftSession(comp,{
+        form,fixed,pinned,status,api,jobKey,discard,refresh,notify,chooseAction,
+        // Paint the acknowledged paper in the same frame as the composer exit.
+        // Never select a newly saved paper or open it in a different owner.
+        published(note){showPaper(note);visibility();},
+        index:()=>data.career.notes.filter(n=>sameOwner(noteOwner(n),createdOwner)).length
+      }));
       addRecovery(comp,actions);
-      const close=button(heading,'×',comp.close);close.className='secondary note-composer-close';closeIcon(close,'关闭便签编辑');const cancel=button(actions,'取消',comp.close);cancel.className='secondary';actions.insertBefore(cancel,saveButton);
-      form.onsubmit=event=>{event.preventDefault();void comp.save();};visibility();enterFloatingSurface(element);text.focus({preventScroll:true});
+      visibility();enterFloatingSurface(element);text.focus({preventScroll:true});
       if(element.checkVisibility({checkVisibilityCSS:true}))document.dispatchEvent(new Event('workbench-floating-open'));
     }catch{feedback.textContent='暂时无法新建便签，请重试。';}finally{openingComposers.delete(key);entry.disabled=false;}
   }
   document.addEventListener('keydown',event=>{if(event.key!=='Escape'||root.querySelector('[popover]:popover-open'))return;const comp=composers.get(JSON.stringify(owner()));const top=dialogStack.at(-1);if(comp&&!comp.closing&&!event.isComposing&&!comp.element.hidden&&(!top||noteContext(top))){event.preventDefault();event.stopPropagation();void comp.close();}},true);
   async function convert(view){
     // No calendar editor is needed just to paint the note entry on every page.
-    let scheduleForm;
-    try{({scheduleForm}=await import('/calendar-client.mjs'));}
+    let scheduleForm,mountSchedule;
+    try{([{scheduleForm},{mountSchedule}]=await Promise.all([import('/calendar-client.mjs'),import('/appearance-page.mjs')]));}
     catch{view.message.textContent='暂时无法打开待办，请重试。';return;}
     if(!view.element.isConnected)return;
     if(view.dirty&&!await save(view))return;const existing=data.career.todos.find(t=>t.sourceNoteId===view.note.id);if(existing){view.message.textContent='已关联待办，可到日历查看。';return;}
@@ -509,7 +446,7 @@ export function installFloatingNotes(){
     const drawer=createDrawer('便签转为待办',()=>{},null,{unsavedCopyId:"P109",centered:true,saveOnClose:false,canClose:()=>!pending});drawer.dialog.classList.add('suite-schedule-editor');
     const state={...data,profileKey,save:async body=>{await api('/edit',{kind:'notes',operation:'to_todo',id:view.note.id,expectedRevision:view.note.revision,title:body.title,dueAt:body.dueAt,type:body.type,jobKey:body.jobKey,note:body.note});drawer.close();await refresh(true);notify();}};
     const result=node(panel,'p');result.role='alert';
-    const form=scheduleForm(panel,state,async work=>{if(pending)return;pending=true;const submit=form.querySelector('button[type=submit]');submit.disabled=true;result.textContent='';try{await work();}catch{result.textContent='待办未保存，填写内容仍保留，请重试。';}finally{pending=false;submit.disabled=false;}},{jobKey:view.note.jobOpportunityId?'o:'+view.note.jobOpportunityId:view.note.workspaceId?'w:'+view.note.workspaceId:''});const raw=view.note.text.trim();const firstLine=raw.split(/\r?\n/,1)[0];const title=firstLine.slice(0,100);form.querySelector('input[type=text]').value=title;form.querySelector('textarea').value=raw.slice(title.length).replace(/^(?:\r\n|\n)/,'');form.querySelector('textarea').maxLength=10000;
+    const form=scheduleForm(panel,state,async work=>{if(pending)return;pending=true;const submit=form.querySelector('button[type=submit]');submit.disabled=true;result.textContent='';try{await work();}catch{result.textContent='待办未保存，填写内容仍保留，请重试。';}finally{pending=false;submit.disabled=false;}},{mountSchedule,jobKey:view.note.jobOpportunityId?'o:'+view.note.jobOpportunityId:view.note.workspaceId?'w:'+view.note.workspaceId:''});const raw=view.note.text.trim();const firstLine=raw.split(/\r?\n/,1)[0];const title=firstLine.slice(0,100);form.querySelector('input[type=text]').value=title;form.querySelector('textarea').value=raw.slice(title.length).replace(/^(?:\r\n|\n)/,'');form.querySelector('textarea').maxLength=10000;
     drawer.open(panel);drawerFormAction(drawer,form,form.querySelector('button[type=submit]'));drawer.dialog.addEventListener('close',()=>removeSurface(drawer.dialog),{once:true});
   }
   document.addEventListener('career-job-selected',event=>{selectedJob=event.detail;visibility();});document.addEventListener('career-data-changed',()=>refresh());
@@ -525,133 +462,4 @@ export function installFloatingNotes(){
   addEventListener('pageshow',event=>{if(event.persisted){connectChannel();startPolling();dialogsChanged();refresh(true);}});
   addEventListener('beforeunload',event=>{if([...views.values()].some(view=>view.dirty)||[...composers.values()].some(comp=>comp.dirty)){event.preventDefault();event.returnValue='';}});
   dialogsChanged();afterPrimaryRead(()=>{if(!refreshVersion)void refresh();});
-}
-
-
-const glyphs = {
-  rename: '<path d="m4 16-1 5 5-1L20 8l-4-4z M13 7l4 4"/>',
-  pin: '<path d="M6 3h12v18l-6-4-6 4z"/>',
-  fold: '<path d="M5 9l7 7 7-7M5 4h14"/>',
-  expand: '<path d="m5 16 7-7 7 7M5 20h14"/>',
-  more: '<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></g>'
-};
-function icon(key) {
-  return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65">'+glyphs[key]+'</svg>';
-}
-const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
-
-// A selection has one toolbar. It lives in the owning note for keyboard/modal scope,
-// but the native top layer keeps it out of the paper's layout and clipping.
-function noteShortcuts(bounds) {
-  let active=null;
-  const rail=document.createElement('div'),grid=document.createElement('div'),tip=document.createElement('span');
-  rail.className='note-shortcuts';rail.popover='manual';rail.setAttribute('role','toolbar');
-  rail.setAttribute('aria-label','便签快捷操作');
-  grid.className='note-shortcut-grid';tip.className='note-shortcut-tip';tip.hidden=true;
-  rail.append(grid,tip);
-  const controls={};
-  let menuOpenAtPress=null;
-  for(const [key,label] of Object.entries({rename:'重命名',pin:'常驻展开',fold:'收起便签',more:'更多'})){
-    const b=document.createElement('button');b.type='button';b.className='note-quick-action';b.dataset.action=key;
-    b.innerHTML=icon(key);b.setAttribute('aria-label',label);grid.append(b);controls[key]=b;
-    if(key==='more')b.addEventListener('pointerdown',()=>{
-      // Light-dismiss can close the auto popover before this button receives click.
-      menuOpenAtPress=active?.panel.matches(':popover-open')?active:null;
-    });
-    b.onclick=event=>{const v=active;if(!v||v.pending||v.renaming)return;tip.hidden=true;
-      if(key==='rename')v.startRename(true);
-      if(key==='pin')v.pin.click();
-      if(key==='fold')(v.appearance.expanded||v.appearance.pinned?v.fold:v.toggle).click();
-      if(key==='more'){
-        const closing=(event.detail>0&&menuOpenAtPress===v)||v.panel.matches(':popover-open');
-        menuOpenAtPress=null;
-        if(closing)v.menu.hide();else v.openMenu(true);
-      }
-    };
-    const hint=()=>{if(active?.renaming||active?.panel.matches(':popover-open'))return;tip.textContent=b.getAttribute('aria-label');tip.hidden=false;
-      const r=b.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
-      tip.style.left=clamp(r.left+(r.width-w)/2,4,innerWidth-w-4)+'px';
-      tip.style.top=(r.top>=h+8?r.top-h-5:r.bottom+5)+'px';};
-    b.addEventListener('pointerenter',hint);b.addEventListener('pointerleave',()=>tip.hidden=true);
-    b.addEventListener('focus',()=>{if(b.matches(':focus-visible'))hint()});b.addEventListener('blur',()=>tip.hidden=true);
-  }
-  controls.more.setAttribute('aria-haspopup','menu');
-
-  function place(v) {
-    if(active!==v||!rail.matches(':popover-open'))return;
-    const r=v.element.getBoundingClientRect(),area=bounds(),gap=8;
-    const viewport={left:4,top:4,right:innerWidth-4,bottom:innerHeight-4};
-    const candidates=[{left:area.left,top:area.top,right:area.left+area.width,bottom:area.top+area.height},viewport];
-    let best=null;
-    for(const box of candidates){
-      for(const row of [false,true]){
-        rail.classList.toggle('horizontal',row);
-        const w=rail.offsetWidth,h=rail.offsetHeight;
-        const x=clamp(r.left+(r.width-w)/2,box.left,box.right-w),y=clamp(r.top+(r.height-h)/2,box.top,box.bottom-h);
-        const options=row?[[x,r.top-h-gap],[x,r.bottom+gap]]:[[r.right+gap,y],[r.left-w-gap,y]];
-        for(const [left,top] of options){
-          if(left>=box.left&&top>=box.top&&left+w<=box.right&&top+h<=box.bottom){best={left,top,row};break;}
-        }
-        if(best)break;
-      }
-      if(best)break;
-    }
-    // Extremely short viewports can leave only the strip above the paper.
-    if(!best)best={left:clamp(r.left,4,innerWidth-rail.offsetWidth-4),top:Math.max(0,r.top-rail.offsetHeight-2),row:true};
-    rail.classList.toggle('horizontal',best.row);
-    rail.style.left=best.left+'px';rail.style.top=best.top+'px';
-  }
-  function update(v){
-    if(active!==v)return;
-    for(const b of Object.values(controls))b.disabled=!!v.pending;
-    const expanded=!!(v.appearance.expanded||v.appearance.pinned);
-    const foldName=expanded?'收起便签':'展开便签';
-    if(controls.fold.getAttribute('aria-label')!==foldName){controls.fold.innerHTML=icon(expanded?'fold':'expand');controls.fold.setAttribute('aria-label',foldName);}
-    controls.pin.setAttribute('aria-pressed',String(!!v.appearance.pinned));
-    controls.pin.setAttribute('aria-label',v.appearance.pinned?'取消常驻':'常驻展开');
-    controls.more.setAttribute('aria-controls',v.panel.id);
-    controls.more.setAttribute('aria-expanded',String(v.panel.matches(':popover-open')));
-    grid.hidden=!!v.sideRename;
-    if(v.sideRename&&v.editor.parentElement!==rail)rail.append(v.editor);
-    v.actions.hidden=!v.dirty||!!v.sideRename;
-    place(v);
-  }
-  function clear(){
-    if(!active)return;
-    const v=active;active=null;menuOpenAtPress=null;tip.hidden=true;v.menu.hide();
-    // Put controls back before moving the toolbar to another note.
-    if(v.editor.parentElement===rail){v.editor.hidden=true;v.element.append(v.editor);}
-    v.actions.hidden=true;
-    v.body.append(v.actions);
-    if(rail.matches(':popover-open'))rail.hidePopover();
-    rail.remove();v.element.classList.remove('note-selected');
-  }
-  function select(v){
-    if(v.element.hidden||!v.element.isConnected)return;
-    if(active!==v){
-      clear();active=v;v.element.classList.add('note-selected');v.element.append(rail);
-      rail.insertBefore(v.actions,tip);if(v.sideRename)v.editor.hidden=false;
-      rail.showPopover();update(v);enterFloatingSurface(rail);
-    }else update(v);
-  }
-  function exit(){
-    if(!active)return;
-    const v=active,returnToNote=rail.contains(document.activeElement);
-    clear();if(returnToNote)(v.appearance.expanded||v.appearance.pinned?v.text:v.toggle).focus({preventScroll:true});
-  }
-  rail.addEventListener('keydown',e=>{
-    if(active?.renaming||e.isComposing)return;
-    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();exit();return;}
-    const items=[...rail.querySelectorAll('button')].filter(b=>!b.disabled&&b.checkVisibility()),i=items.indexOf(e.target);
-    if(i<0)return;
-    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)){
-      e.preventDefault();const delta=['ArrowLeft','ArrowUp'].includes(e.key)?-1:1;
-      items[e.key==='Home'?0:e.key==='End'?items.length-1:(i+items.length+delta)%items.length].focus();
-    }
-  });
-  const dismissOutside=e=>{if(active&&!active.element.contains(e.target))clear();};
-  document.addEventListener('pointerdown',dismissOutside,true);
-  document.addEventListener('focusin',dismissOutside);
-  return {select,clear,place,update,exit,is:v=>active===v,focusMore:()=>controls.more.focus({preventScroll:true}),
-    focusFirst:()=>controls.rename.focus({preventScroll:true})};
 }

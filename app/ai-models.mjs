@@ -1,3 +1,9 @@
+import {createConfigurationView} from './ai-configuration-view.mjs';
+import {createRequestSlots, networkDiagnostic, providerDiagnostic, readProviderJson, waitForAnalysisIO} from './ai-response.mjs';
+export {networkDiagnostic};
+import {modelText as text, officialUsage, usageReport} from './ai-model-values.mjs';
+export {officialUsage, validateLedger} from './ai-model-values.mjs';
+export {ledgerSummary} from './ai-ledger-summary.mjs';
 import {agentHttpRetry,agentNetworkRetry} from './agent-model-request.mjs';
 import {assertSameRoute,checkAgentBudget,memoryRoute} from './agent-memory.mjs';
 import {extractionFailureCode,supportsDirectExtraction,extractionRetryLimit} from './extraction-response.mjs';
@@ -5,15 +11,14 @@ import {queryBalance} from './provider-balance.mjs';
 import {diagnosticEvidence} from './public/troubleshooting-data.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {automationPlanSignature,scheduleDestination,taskConfirmation} from './automation-tasks.mjs';
-import {REASONING_VALUES,reasoningParameters,allowedModelChoice,workbenchModel,balanceRoute,QIANWEN_BASE,QIANWEN_PLAN,isQianwenBase,usesBailianBilling} from './public/ai-model-options.mjs';
+import {SEARCH_MODEL_ID,bases,REASONING_VALUES,reasoningParameters,allowedModelChoice,workbenchModel,balanceRoute,QIANWEN_BASE,QIANWEN_PLAN,isQianwenBase,usesBailianBilling} from './public/ai-model-options.mjs';
 import {createModelDirectory,directoryEndpoint,catalogFingerprint} from './ai-model-directory.mjs';
 import {containsCredential,createSelectionProbe} from './ai-selection-probe.mjs';
 
 export const AI_FEATURES={matching:'AI 智能匹配',analysis:'岗位分析',resume:'简历生成与润色',assistant:'求职助手',exploration:'方向探索',automation:'自动化任务'};
 export const emptyAI=()=>({revision:0,models:[],defaultId:null,overrides:{}});
 const aiScope=(feature,materials)=>feature==='analysis' && materials==='analysisFacts'?'analysisFacts':feature==='test'||feature==='sourceSearch'?feature:'career';
-const supportsSourceSearch=m=>m.provider==='deepseek'&&m.baseUrl==='https://api.deepseek.com'&&m.protocol==='responses'&&m.modelId==='deepseek-flash';
-const text=(v,n=200)=>typeof v==='string'&&v.trim().length>0&&v.length<=n&&!/[\r\n]/.test(v);
+const supportsSourceSearch=m=>m.provider==='deepseek'&&m.baseUrl===bases.deepseek&&m.protocol==='responses'&&m.modelId===SEARCH_MODEL_ID;
 export function baseURL(value){
   let u;try{u=new URL(value);}catch{throw Error('ai_invalid_url');}
   if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error('ai_invalid_url');
@@ -56,108 +61,11 @@ export function validateAI(state){
   if(state.defaultId!==null&&!text(state.defaultId)||!state.overrides||Array.isArray(state.overrides)||Object.entries(state.overrides).some(([k,v])=>!AI_FEATURES[k]||v!==null&&!text(v)))throw Error('ai_invalid_settings');
   return state;
 }
-export function validateLedger(rows){
-  if(!Array.isArray(rows)||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('ai_invalid_ledger');
-  for(const r of rows)if(!text(r.id)||!text(r.modelId)||!text(r.provider)||!Number.isFinite(Date.parse(r.time))||!['success','failed','cancelled'].includes(r.status)||['inputTokens','outputTokens','totalTokens'].some(k=>r[k]!==null&&(!Number.isSafeInteger(r[k])||r[k]<0)))throw Error('ai_invalid_ledger');
-  return rows;
-}
-export function ledgerSummary(rows,timeZone,now=Date.now()){
-  const dates=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
-  const today=dates.format(now),yesterday=new Date(Date.parse(today+'T12:00:00Z')-86400000).toISOString().slice(0,10);
-  const bucket=()=>({calls:0,tokens:0,unknown:0});
-  const current=bucket(),previous=bucket(),total=bucket();
-  let baseline=false;
-  function count(group,row){
-    group.calls++;
-    if(Number.isSafeInteger(row.totalTokens))group.tokens+=row.totalTokens;
-    else group.unknown++;
-  }
-  for(const row of rows){
-    const day=dates.format(new Date(row.time));
-    count(total,row);
-    if(day===today)count(current,row);
-    if(day===yesterday)count(previous,row);
-    if(day<=yesterday)baseline=true;
-  }
-  return {today,yesterday,current,previous,total,baseline};
-}
-export function officialUsage(raw){
-  const token=v=>Number.isSafeInteger(v)&&v>=0?v:null;
-  return {inputTokens:token(raw?.input_tokens??raw?.prompt_tokens),outputTokens:token(raw?.output_tokens??raw?.completion_tokens),totalTokens:token(raw?.total_tokens)};
-}
 const assistantAccount=m=>createHash('sha256').update(JSON.stringify([m.protocol,m.secretRef])).digest('hex');
 const signature=m=>createHash('sha256').update(JSON.stringify([m.id,m.version,m.baseUrl,m.provider,m.modelId,m.secretRef,...(m.connectionVersion?[m.connectionVersion]:[]),...(m.reasoningEffort&&m.reasoningEffort!=='default'?['reasoningEffort',m.reasoningEffort]:[])])).digest('hex');
-// Persist only known protocol metadata, never a provider's free-form message/body.
-// Error messages can echo credentials, prompts or other private request fields.
-const diagnosticCodes=new Set(['invalid_request_error','invalid_request','bad_request','invalid_model','model_not_found','unsupported_parameter','invalid_api_key','authentication_error','permission_denied','insufficient_balance','rate_limit_exceeded','server_error','invalid_function_parameters','invalid_tool_choice']);
-const diagnosticParameters=new Set(['model','tool_choice','tools','tools.parameters','reasoning','reasoning.effort','thinking','thinking.type','response_format','text.format']);
-function providerDiagnostic(status,data){
-  const result={};if(Number.isInteger(status)&&status>=100&&status<=599)result.httpStatus=status;
-  const error=data?.error,message=typeof error?.message==='string'?error.message.slice(0,4000).toLowerCase():'';
-  if(diagnosticCodes.has(error?.code))result.code=error.code;
-  if(diagnosticParameters.has(error?.param))result.parameter=error.param;
-  if(/thinking|reasoning/.test(message)&&/tool[_ -]?choice|required|forced/.test(message)&&/not support|unsupported|disable|cannot|invalid/.test(message))result.reason='thinking_tool_choice';
-  else if(/schema|parameters/.test(message)&&/tool|function/.test(message)&&/invalid|not support|unsupported|required/.test(message))result.reason='tool_schema';
-  return result;
-}
-// Only allowlisted transport metadata may leave the exception. Never persist raw messages.
-// Some transports acknowledge an abort only after the provider replies. Release the
-// local analysis slot even when either the headers or the body never arrive.
-function waitForAnalysisIO(pending,signal){
-  return new Promise((resolve,reject)=>{
-    const abort=()=>reject(signal.reason);
-    signal.addEventListener('abort',abort,{once:true});
-    Promise.resolve(pending).then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort));
-    if(signal.aborted)abort();
-  });
-}
-
-async function readProviderJson(response, signal, onActivity) {
-  if (!response.body?.getReader) return waitForAnalysisIO(response.json(), signal);
-  const reader = response.body.getReader(), decoder = new TextDecoder(), chunks = [];
-  try {
-    for (;;) {
-      const {done,value} = await waitForAnalysisIO(reader.read(), signal);
-      if (done) break;
-      if (value.byteLength) {
-        onActivity();
-        chunks.push(decoder.decode(value, {stream:true}));
-      }
-    }
-    chunks.push(decoder.decode());
-    return JSON.parse(chunks.join(''));
-  } finally {
-    if (signal.aborted) void reader.cancel().catch(()=>{});
-    reader.releaseLock();
-  }
-}
-
-export function networkDiagnostic(error){
- const groups={timeout:['UND_ERR_CONNECT_TIMEOUT','ETIMEDOUT','ERR_CONNECTION_TIMED_OUT','ERR_TIMED_OUT'],dns:['ENOTFOUND','EAI_AGAIN','ERR_NAME_NOT_RESOLVED'],tls:['CERT_HAS_EXPIRED','DEPTH_ZERO_SELF_SIGNED_CERT','UNABLE_TO_VERIFY_LEAF_SIGNATURE','ERR_CERT_AUTHORITY_INVALID','ERR_CERT_DATE_INVALID','ERR_SSL_PROTOCOL_ERROR'],proxy:['ERR_PROXY_CONNECTION_FAILED','ERR_TUNNEL_CONNECTION_FAILED','ERR_NO_SUPPORTED_PROXIES'],connection:['ECONNRESET','ECONNREFUSED','ENETUNREACH','EHOSTUNREACH','ERR_CONNECTION_RESET','ERR_CONNECTION_REFUSED','ERR_INTERNET_DISCONNECTED']};
- const seen=new Set();let current=error;
- for(let depth=0;current&&depth<4&&!seen.has(current);depth++,current=current.cause){seen.add(current);for(const[reason,codes]of Object.entries(groups))for(const code of codes){if(current.code===code||typeof current.message==='string'&&new RegExp('(?:^|\\s)net::'+code+'(?:$|\\s)').test(current.message))return {kind:'network',reason,code};}}
- return {kind:'network',reason:'unknown'};
-}
 export function createAIModels({store,vault,fetchImpl=fetch,now=Date.now,legacyStatus,legacyProvider,enabled=false,localSimulation}){
-  const running=new Map(),syntheticPermits=new WeakSet();let active=0,closed=false,suspended=false;
-  // Only two requests may use the transport at once. Waiting keeps its own abort signal.
-  const waiting = new Set();
-  function acquire(signal) {
-    signal.throwIfAborted();
-    if (active < 2) { active++; return; }
-    return new Promise((resolve, reject) => {
-      const enter = () => { signal.removeEventListener('abort', cancel); resolve(); };
-      const cancel = () => { waiting.delete(enter); reject(signal.reason); };
-      waiting.add(enter);
-      signal.addEventListener('abort', cancel, {once:true});
-    });
-  }
-  function release() {
-    const next = waiting.values().next().value;
-    if (!next) { active--; return; }
-    waiting.delete(next);
-    next();
-  }
+  const running=new Map(),syntheticPermits=new WeakSet();let closed=false,suspended=false;
+  const {acquire,release,busy:hasActiveWork}=createRequestSlots();
   const catalog=createModelDirectory({store,vault,fetchImpl,now,enabled});
   const available=()=>!!vault?.available();
   const settings=key=>store.readAISettings(key);
@@ -213,34 +121,11 @@ export function createAIModels({store,vault,fetchImpl=fetch,now=Date.now,legacyS
   };
 
   const stop=id=>{for(const c of running.get(id)??[])c.abort();};
-  const publicOwner=owner=>{
-    if(!owner.billingRef)return owner;
-    const {billingRef,...visible}=owner;return visible;
-  };
-  const view=async key=>{
-    const s=await settings(key),rows=await catalogRows(key,s);
-    s.models=await Promise.all(s.models.map(async raw=>{
-      const m=publicOwner({...effectiveAIModel(s,raw)});if(!usable(s,raw,rows))m.workbenchUsable=false;
-      let present=false;try{present=available()&&!!await vault.read(key,m.secretRef);}catch{}
-      if(local(m))m.localSimulation=true;
-      m.sourceSearchAvailable=present&&m.workbenchUsable!==false&&m.strengthConfigured!==false&&sourceSearchAvailable(m);
-      return present?m:{...m,connection:{...m.connection,status:'unavailable',error:'ai_key_required'}};
-    }));
-    if(s.connections)s.connections=await Promise.all(s.connections.map(async owner=>{
-      const c=publicOwner(owner),saved=s.models.find(m=>m.connectionId===c.id);
-      // A connection can exist before its first model. Expose only availability.
-      let present=saved&&saved.connection?.status!=='unavailable';
-      if(!saved)try{present=available()&&!!await vault.read(key,c.secretRef);}catch{}
-      const sourceDirectory=rows.find(d=>d.id===owner.id&&d.fingerprint===catalogFingerprint(owner));
-      // Reuse the verified directory for this exact connection. Opening the pool
-      // neither enumerates accounts over the network nor sends any credentials.
-      c.directory=catalog.summary(owner,sourceDirectory);
-      c.canAddSearchModel=supportsSourceSearch({...c,modelId:'deepseek-flash'})&&allowedModelChoice(c,'deepseek-flash',sourceDirectory);
-      return present?c:{...c,keyUnavailable:true};
-    }));
-
-    return {...s,defaultId:s.models.find(m=>m.id===s.defaultId)?.workbenchUsable===false?null:s.defaultId,encryptionAvailable:available(),legacyConfigured:!!legacyStatus?.(),...(localSimulation?{localModelOnly:true}:{}),features:AI_FEATURES};
-  };
+  const view=createConfigurationView({
+    settings,catalogRows,effectiveAIModel,usable,local,available,sourceSearchAvailable,supportsSourceSearch,
+    catalog,legacyStatus,simulated:!!localSimulation,features:AI_FEATURES,
+    read:(key,ref)=>vault.read(key,ref)
+  });
   const describe=async(key,feature,id,materials)=>{
     const m=await selected(key,feature,id),scope=aiScope(feature,materials);
     if(feature==='sourceSearch'&&!sourceSearchAvailable(m))throw Error('discovery_ai_search_unsupported');
@@ -403,7 +288,7 @@ export function createAIModels({store,vault,fetchImpl=fetch,now=Date.now,legacyS
         let id=input.id;
         if(input.connectionId){
           const c=s.connections?.find(c=>c.id===input.connectionId);
-          const modelId='deepseek-flash';
+          const modelId=SEARCH_MODEL_ID;
           if(!c||!supportsSourceSearch({...c,modelId}))throw Error('discovery_ai_search_unsupported');
           let m=s.models.find(m=>m.connectionId===c.id&&m.modelId===modelId&&m.strengthConfigured!==false);
           if(!m){
@@ -643,7 +528,11 @@ export function createAIModels({store,vault,fetchImpl=fetch,now=Date.now,legacyS
       s.revision++;return s;});return view(key);
   };
   const balance=(key,id,{connectionId,revision}={})=>queryBalance({key,id,connectionId,revision,settings,vault,fetchImpl,now});
-  return {hasActiveWork:()=>active>0,view,edit,describe,troubleshoot,automationAccess,automationInfo,request,test,selectionProbe,organizationReadiness,balance,selected,catalog,ledger:key=>store.readAILedger(key),async usage(key,zone,connectionId){const all=await store.readAILedger(key),records=connectionId?all.filter(row=>row.connectionId===connectionId):all;return {records,summary:ledgerSummary(records,zone,now())};},async suspend(){suspended=true;const catalogs=catalog.pause();for(const set of running.values())for(const c of set)c.abort();const deadline=Date.now()+5000;while(active){if(Date.now()>deadline)throw Error('ai_busy');await new Promise(r=>setTimeout(r,10));}await catalogs;},resume(){suspended=false;catalog.resume();},close(){closed=true;catalog.close();for(const set of running.values())for(const c of set)c.abort();}};
+  return {hasActiveWork,view,edit,describe,troubleshoot,automationAccess,automationInfo,request,test,selectionProbe,organizationReadiness,balance,selected,catalog,ledger:key=>store.readAILedger(key),
+    async usage(key,zone,connectionId){
+      return usageReport(await store.readAILedger(key),zone,connectionId,now);
+    },
+    async suspend(){suspended=true;const catalogs=catalog.pause();for(const set of running.values())for(const c of set)c.abort();const deadline=Date.now()+5000;while(hasActiveWork()){if(Date.now()>deadline)throw Error('ai_busy');await new Promise(r=>setTimeout(r,10));}await catalogs;},resume(){suspended=false;catalog.resume();},close(){closed=true;catalog.close();for(const set of running.values())for(const c of set)c.abort();}};
 }
 
 export function currentAISeal(settings){

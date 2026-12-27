@@ -1,3 +1,5 @@
+// @ts-check
+/** @import {PilotOptions, Bootstrap} from "../ui/consent-contract.ts" */
 import { assertIsolatedRoot } from '../scripts/web-dev-isolation.mjs';
 import { consumeMockTransportContext,consumeTransportContext,createDesktopRootPolicy } from '../app/ai-governance/context.mjs';
 import { createOfficialDeepSeekTransport,createLocalLiveTransport,DEEPSEEK_ENDPOINT,DEEPSEEK_MODEL } from '../app/ai-governance/live-transport.mjs';
@@ -7,7 +9,8 @@ import { createLocalConsentRuntime } from './local-consent.mjs';
 
 // Legacy probe stays MOCK_ONLY. Construction itself performs no credential
 // discovery, network dispatch or server startup; dev:web does not import it.
-export function createPilotBootstrap({root,instanceId,networkStub,getMockCredential}={}) {
+/** @param {PilotOptions} options */
+export function createPilotBootstrap({root,instanceId,networkStub,getMockCredential}=/** @type {PilotOptions} */ ({})) {
   if(root!==undefined)assertIsolatedRoot(root);
   const transport=createOfficialDeepSeekTransport({networkStub,getCredential:getMockCredential,
     consumeContext:(context,wire)=>consumeMockTransportContext(context,{root,instanceId,...wire})});
@@ -20,8 +23,9 @@ export function createPilotBootstrap({root,instanceId,networkStub,getMockCredent
 
 // Server/main-process construction only. No HTTP or IPC accepts grants, quotes,
 // keys, mode flags, or verifier callbacks. Default catalog has no price evidence.
+/** @param {Bootstrap} options */
 export function createLocalDesktopBootstrap({root,instanceId,env={},runtime,networkStub,fetchImpl,
-  catalog=createAccountingCatalog(),plans=[],verifyPlan=async()=>false,now=Date.now,consentOptions}={}) {
+  catalog=createAccountingCatalog(),plans=[],verifyPlan=async()=>false,now=Date.now,consentOptions}=/** @type {Bootstrap} */ ({})) {
   const mode=env.AI_MODE??'mock';
   if(!['mock','local'].includes(mode))throw Error('invalid_ai_mode');
   if((env.AI_PROVIDER??'deepseek')!=='deepseek'||(env.AI_MODEL??DEEPSEEK_MODEL)!==DEEPSEEK_MODEL)throw Error('invalid_local_provider');
@@ -29,6 +33,7 @@ export function createLocalDesktopBootstrap({root,instanceId,env={},runtime,netw
   const rootPolicy=createDesktopRootPolicy({root,instanceId});
   const consentRuntime=executionKind==='LOCAL_LIVE'&&consentOptions?createLocalConsentRuntime({
     ...consentOptions,root,instanceId,rootPolicy,catalog,now}):null;
+  /** @param {string} stage */
   const provider=async(stage)=>{
     if(stage!=='JOB_SIMPLE_CLASSIFICATION')throw Error('governance_capability_disabled');
     if(executionKind==='MOCK')return {provider:'deepseek',model:DEEPSEEK_MODEL,endpoint:DEEPSEEK_ENDPOINT,getApiKey:()=> 'synthetic-mock-only'};
@@ -37,6 +42,7 @@ export function createLocalDesktopBootstrap({root,instanceId,env={},runtime,netw
     if(value.provider!=='deepseek'||value.model!==DEEPSEEK_MODEL||value.endpoint!==DEEPSEEK_ENDPOINT)throw Error('invalid_local_provider');
     return value;
   };
+  /** @param {object} context @param {import("../app/ai-governance/execution-contract.ts").Payload} wire */
   const consumeContext=(context,wire)=>consumeTransportContext(context,{root,instanceId,rootPolicy,executionKind,...wire});
   const transport=executionKind==='MOCK'?createOfficialDeepSeekTransport({consumeContext,networkStub,
     getCredential:async()=> 'synthetic-mock-only'}):createLocalLiveTransport({consumeContext,fetchImpl,

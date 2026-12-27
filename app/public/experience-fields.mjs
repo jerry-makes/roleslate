@@ -1,4 +1,7 @@
+// @ts-check
+/** @typedef {import('../experience-document.mjs').Details} Details */
 // Visible fields are type-specific; changing type never removes stored fields.
+/** @param {import('../../ui/experience-contract.ts').DetailKey} key @param {string} label */
 const field=(key,label)=>({key,label});
 const period=[field('start','开始年月'),field('end','结束年月')];
 const place=field('location','地点');
@@ -14,6 +17,7 @@ const layouts={
 };
 // Report archival asks only for the missing employment fields. The same projection
 // is used when accepting an answer from an older, still-pending proposal.
+/** @param {import('../../ui/experience-contract.ts').Report} candidate */
 export function reportArchiveFieldQuestions(candidate){
  const questions=[];
  for(const [index,e] of candidate.experiences.entries()){
@@ -35,7 +39,9 @@ export function reportArchiveFieldQuestions(candidate){
  return questions;
 }
 
-export const experienceLayout=kind=>layouts[kind]??layouts.other;
+/** @param {string} kind */
+export const experienceLayout=kind=>layouts[/** @type {keyof typeof layouts} */ (kind)]??layouts.other;
+/** @param {Details|null|undefined} original @param {Details} draft @param {string} kind @param {string[]} [touched] */
 export function experienceDetailsPatch(original,draft,kind,touched=[]){
  const keys=new Set([...Object.keys(original??{}),...experienceLayout(kind).fields.map(f=>f.key),...touched]);
  return Object.fromEntries([...keys].filter(k=>Object.hasOwn(draft,k)&&['institution','role','start','end','major','degree','courses','expectedGraduation','location'].includes(k)).map(k=>[k,draft[k]]));

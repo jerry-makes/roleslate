@@ -1,4 +1,5 @@
-const status = document.getElementById("print-status");
+// @ts-check
+const status = /** @type {HTMLParagraphElement} */ (document.getElementById("print-status"));
 const key = localStorage.getItem("career-profile-local-key");
 const workspaceId = new URLSearchParams(location.search).get("job");
 const back=document.createElement('a');back.textContent=workspaceId?'返回此岗位简历':'选择岗位';back.href=workspaceId?'/preparation?job='+encodeURIComponent(workspaceId):'/my-jobs';status.after(back);

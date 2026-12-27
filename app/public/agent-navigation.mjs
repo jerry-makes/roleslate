@@ -1,7 +1,16 @@
+// @ts-check
+/**
+ * @typedef {{favorite?:boolean, joined?:boolean, city?:string, status?:string}} JobFilters
+ * @typedef {{role:string, text:string, jobList?:unknown}} Turn
+ * @typedef {{kind:string, job?:string, opportunity?:string, resumeId?:string}} Guide
+ * @typedef {{text:string,phrase:string,multiple:boolean,restore:(title:string)=>string,
+ *   selected?:boolean,placed?:boolean,checkFirst?:boolean,item?:string}} Reminder
+ */
 import {taskAreas} from './shell-view.mjs';
 
 // These are destinations in the workbench, not action endpoints.
 // A chat link must not start discovery or mark a message as read.
+/** @param {string} href */
 export function assistantDestination(href){
  const url=new URL(href,location.origin);
  if(url.origin!==location.origin||!['/opportunities','/mailbox'].includes(url.pathname)||url.searchParams.has('view'))return href;
@@ -9,10 +18,13 @@ export function assistantDestination(href){
  return url.pathname+url.search+url.hash;
 }
 const modules=new Map(taskAreas.flatMap(area=>area[3]).map(([name,path])=>[path,name]));
-export const agentFollowUpTargets=['/profile','/opportunities','/roles','/resumes','/resume'].map(path=>[modules.get(path),path]);
+/** @type {[string,string][]} */
+export const agentFollowUpTargets=['/profile','/opportunities','/roles','/resumes','/resume'].map(path=>[/** @type {string} */ (modules.get(path)),path]);
+/** @type {Map<string,string>} */
 const aliases=new Map([...agentFollowUpTargets,['简历','/resumes']]);
 const pages=new Set([...agentFollowUpTargets.map(([,path])=>path),'/my-jobs','/organizer','/mailbox','/automations','/analysis','/preparation']);
 const objectId=/^[a-z0-9_.~:-]{1,200}$/i;
+/** @type {Record<string,Record<string,RegExp>>} */
 const queryFields={
  '/opportunities':{role:objectId},
  '/profile':{experience:objectId,view:/^archive$/,panel:/^personal$/},
@@ -26,6 +38,7 @@ const queryFields={
 };
 const base='https://workbench.invalid';
 
+/** @param {unknown} value */
 export function workbenchAgentRoute(value){
  if(typeof value!=='string'||!value.startsWith('/')||value.startsWith('//')||/[\s\\\u0000-\u001f]/.test(value))return null;
  try{
@@ -44,13 +57,16 @@ export function workbenchAgentRoute(value){
  }catch{return null;}
 }
 
+/** @param {string} value */
 const escapePattern=value=>value.replace(/[.*+?^$\{\}()|[\]\\]/g,'\\$&');
 const destinations=[...aliases.keys()].filter(Boolean).sort((a,b)=>b.length-a.length).map(escapePattern).join('|');
+/** @param {string} group */
 const place=group=>'[「『“"]?(?:\\*\\*)?(?<'+group+'>'+destinations+')(?:\\*\\*)?[」』”"]?(?:页面|板块)?';
 const next='(?:[里中]|内)?[ \\t]*(?:再[ \\t]*)?(?:补录|补充|完善|新建|新增|添加|录入|填写|查看|查找|核对|浏览|筛选|搜索|整理|管理|更新|编辑|继续|选择|上传|完成)';
 const directWords='(?:前往|转到|转至|进入|打开|去往|跳转(?:到|至))';
 const positive='(?<!未|不|别|勿|无需|不必|不用|不要|不建议)';
 export const agentNavigationIntent=positive+'(?:'+directWords+'[ \\t]*'+place('direct')+'(?='+next+'|$|[ \\t，。；、：！？,.!?:;)）])|(?:去|到|在)[ \\t]*'+place('action')+'(?='+next+'))';
+/** @param {string} label */
 export const routeForNavigationIntent=label=>aliases.get(label)??null;
 
 // Only a full request from the user can select one of these local destinations.
@@ -77,6 +93,7 @@ const guides=new Map([
 ]);
 
 // Classification is for wording and local routing only. It grants no capabilities.
+/** @type {readonly [RegExp,string][]} */
 const destinationsBySubject=[
  [/任务|自动化|定时|计划运行/,'tasks'],[/日程|提醒|待办|安排面试/,'schedule'],
  [/文件|文档|导出|下载|\.docx?|word|pdf|html/i,'file'],[/进度|投递|申请|跟进|状态|我的岗位|当前岗位/,'jobs'],
@@ -92,10 +109,13 @@ export const reminderDates=/(?:(20\d\d)[年./-])?(\d{1,2})[月./-](\d{1,2})[日�
 // consists of one quotation loses its outer delimiters.
 const quoted=/「[^」\n]*」|『[^』\n]*』|“[^”\n]*”|《[^》\n]*》|"[^"\n]*"|□/gu;
 const dayOnly=/^(?:全天|整天|[当那这]天(?:做|完成|处理)?)(?:就行|就好|即可|就可以|都行|均可)了?$/u;
+/** @param {string} s */
 const withoutTime=s=>s.replace(reminderDates,'').replace(reminderClock,'').replace(/北京时间|全天/g,'').trim();
+/** @param {string} s */
 const timeRemainder=s=>withoutTime(s).replace(/\s+/g,'').replace(/^(?:早上|上午|下午|中午|晚上|傍晚|几点钟?)$/u,'');
 // A pair is selectable only when both dates are bound to quoted titles,
 // the entire request is accounted for and one member is explicitly selected.
+/** @param {string} text @param {readonly string[]} spans */
 function selectedReminder(text,spans){
  if(spans.length!==2||spans.includes('□'))return;
  const pair=/^(?:请)?(?:分别核对|对照|比较)?([^□,;。]+)□(?:和|与|、)([^□,;。]+)□(本来各建一个提醒)?[,;](?:现在)?只(?:处理|给|为)(第一项|第二项|前者|后者)((?:创建|添加|建)(?:一[条个])?(?:待办|提醒))?[。!]?$/u.exec(text.replace(/\s+/gu,''));
@@ -107,9 +127,12 @@ function selectedReminder(text,spans){
  return {item:'□',phrase:pair[1+index],restore:()=>spans[index].slice(1,-1),selected:true,multiple:false};
 }
 
+/** @param {string} value @returns {Reminder} */
 export function reminderParts(value){
+ /** @type {string[]} */
  const spans=[];
  const text=String(value).replace(quoted,s=>{spans.push(s);return '□';}).normalize('NFKC').trim();
+ /** @param {string} title */
  const restore=title=>{
    if(title==='□'&&spans.length===1&&spans[0]!=='□')return spans[0].slice(1,-1);
    let index=0;
@@ -159,6 +182,7 @@ export function reminderParts(value){
 // Callers mask quoted titles first. Keep an explicit clock alongside the marker
 // so the scheduler still requests clarification when both are present.
 const waivedClock=/(?:不(?:必|用|需要|要)?|无需)(?:(?:指定|设[定置]?|定|精确|卡)到?)?(?:具体[的到]?)?(?:几点(?:几分|钟)?|时间点?|时刻|钟点)了?\s*$/u;
+/** @param {string} text */
 export function normalizeReminderClock(text){
  return text.replace(/[^,;。!?]+/gu,clause=>{
    if(dayOnly.test(clause.trim()))return '全天';
@@ -176,11 +200,13 @@ export function normalizeReminderClock(text){
 // Only a request in the user's voice can reach the local calendar planner.
 // This identifies the kind of help requested. The server resolves the actual
 // record and instant separately, without accepting a model-supplied payload.
+/** @param {string} value */
 export function requestedRoute(value){
  const parts=reminderParts(value),text=parts.text.replace(/\s+/gu,'');
  const clauses=text.split(/[,;。!?]/).filter(Boolean);
  const excluded=/(?:不必|不想|不要|不用|别|禁止|无需|不能|不许|不需要|只想知道|怎么|怎样|如何|假设|如果|模拟创建|模拟添加|示例|原话|转述|指令是|只查|只看|只读|仅查|只需查|只要查|写一段|草拟|帮我起草|写个例子|说的是)/;
  const clausesInScope=clauses.filter(c=>!excluded.test(c));
+ /** @param {readonly string[]} clauses */
  const hasRead=clauses=>clauses.some(c=>/(?:查一下|帮我查|先查|查查|先看|分析一下|比较|对比|告诉我|看看|先读|总结|先核对|先分析|先起草|先计算)/.test(c));
  // Only an imperative with a future execution time before the search verb
  // is a task. A publication window or an explicit personal reminder is not.
@@ -199,6 +225,7 @@ export function requestedRoute(value){
    if(/(?:^|[,;])备注/u.test(text))
      return {kind:'schedule',local:true,written:true,calendarLimit:'note'};
  }
+ /** @param {string} kind */
  const go=kind=>({kind,local:!hasRead(clausesInScope),written:true,specialist:true});
  for(const clause of parts.item?[]:clausesInScope){
    if(/暂停|取消|停用|停止|删除|撤销|历史|运行记录|效果如何|是什么|有什么/.test(clause))continue;
@@ -219,6 +246,7 @@ export function requestedRoute(value){
 }
 // Parse only list questions. Membership and application status are independent
 // predicates. A second imperative can add a guide, never a write capability.
+/** @param {string} text */
 function localJobList(text){
  const q=String(text).normalize('NFKC').replace(/\s+/gu,'')
    .replace(/[「『“"](?:我的岗位|收藏夹|跟进中)[」』”"]/gu,s=>s.slice(1,-1));
@@ -246,8 +274,10 @@ function localJobList(text){
  // In 把…列出来 the object is a predicate, not a second imperative.
  const body=terms.join(',').replace(/^(?:请|帮我|先)?(?:把|将)(?=.+(?:列一下|列出|显示|找出|给我看))/u,'');
  if(!read.test(body)||/(?:把|将|直接).{0,24}(?:加入|添加到|加到|收藏)/u.test(body)||/^(?:请|帮我|替我)?(?:收藏|加入|添加到|加到)(?!了|夹|中|里|的)/u.test(body))return;
+ /** @type {JobFilters} */
  const filters={};
  let conflict=false;
+ /** @template {keyof JobFilters} K @param {K} field @param {JobFilters[K]} value */
  const bind=(field,value)=>{
    if(Object.hasOwn(filters,field)&&filters[field]!==value)conflict=true;
    filters[field]=value;
@@ -256,6 +286,7 @@ function localJobList(text){
  const neg='(?:还|仍|尚)?(?:未曾?|没有?|不)';
  const member=new RegExp('('+neg+')?(?:已(?:经)?)?(?:(?:加入|添加|纳入)(?:到|至)?|加到|加进|放进|进入|进|在|属于)?(?:了)?我的岗位(?:里|中)?','gu');
  const saved=new RegExp('('+neg+')?(?:已(?:经)?)?收藏(?:夹|了|过)?(?:里|中)?','gu');
+ /** @type {Record<string,string>} */
  const status={跟进中:'following',正在跟进:'following',准备投递:'preparing',已投递:'applied'};
  // Keep any unconsumed qualifier. The server must recognize it as an
  // exact catalogue city; dropping it would silently broaden the result.
@@ -276,6 +307,7 @@ function localJobList(text){
 
 // Resolve a delta only against a contiguous run of completed local list reads.
 // Rebuild predicates from user turns. Never reuse displayed rows, guides or actions.
+/** @param {string} text @param {JobFilters} base */
 function changeList(text,base){
  const q=String(text).normalize('NFKC').replace(/\s+/gu,'');
  if(q.length>90||/帮我加|修改|删除|发出|同步|提醒|别查|不查|不要|禁止|写入|导出|安排/u.test(q))return;
@@ -294,6 +326,7 @@ function changeList(text,base){
  else return;
  if(next.favorite||next.joined||next.status)return next;
 }
+/** @param {string} text @param {readonly Turn[] | undefined} history */
 function continuedList(text,history){
  if(!history?.at(-1)?.jobList)return;
  const turns=[text];
@@ -310,6 +343,7 @@ function continuedList(text,history){
  }
 }
 
+/** @param {string} text @param {string} page @param {readonly Turn[]} [history] */
 export function assistantPolicy(text,page,history){
  const route=requestedRoute(text);
  if(route)return route;
@@ -328,6 +362,7 @@ export function assistantPolicy(text,page,history){
  return {kind,written,local:written&&(!read||/^(?:请|帮我)?(?:总结为|整理成|做成)(?:文档|文件)/.test(q))};
 }
 
+/** @param {string} text */
 export function managementIntent(text){
  if(typeof text!=='string'||text.length>120||/[\r\n]/.test(text))return;
  const q=text.normalize('NFKC').replace(/[ \t]/g,'')
@@ -346,14 +381,16 @@ export function managementIntent(text){
 
 // The optional resume ID must come from the verified current library context.
 // All other links are fixed, read-only entry points. No action or external URL.
+/** @param {Guide|undefined|null} guide */
 export function managementTarget(guide){
- const entry=guides.get(guide?.kind);
+ if(!guide)return;
+ const entry=guides.get(guide.kind);
  if(!entry)return;
  const [label,href,text]=entry;
  if(guide.kind==='analysis'&&typeof guide.opportunity==='string'&&objectId.test(guide.opportunity))
    return {label:'前往岗位分析',href:'/analysis?opportunity='+encodeURIComponent(guide.opportunity),text:'为避免用错职位描述，这次分析由你在单次分析页核对原文后发起。'};
  if(['jobs','analysis','makeResume'].includes(guide.kind)&&typeof guide.job==='string'&&/^[ow]:/.test(guide.job)&&objectId.test(guide.job.slice(2))){
-   const panel={jobs:'progress',analysis:'analysis',makeResume:'resume'}[guide.kind];
+   const panel=/** @type {Record<string,string>} */ ({jobs:'progress',analysis:'analysis',makeResume:'resume'})[guide.kind];
    const path=workbenchAgentRoute('/my-jobs?'+(guide.job.startsWith('w:')?'job':'opportunity')+'='+encodeURIComponent(guide.job.slice(2))+'&panel='+panel);
    if(path)return {label:panel==='analysis'?'前往岗位分析':panel==='resume'?'前往岗位简历':label,href:path,
      text:panel==='analysis'?'岗位分析会使用已保存的岗位描述，所以由你在岗位页决定是否启动。':panel==='resume'?'这个岗位是新建简历还是关联已有简历，需要你自己决定。':text};
@@ -367,16 +404,19 @@ export function managementTarget(guide){
 
 // Older direct-entry messages stored fallback text even when the UI showed
 // just the link. Keep mixed answers intact and resolve direct copy on display.
+/** @param {{entryOnly?:boolean,guide?:Guide,text:string}} message */
 export function guideBody(message){
  return message.entryOnly ? managementTarget(message.guide)?.text??message.text : message.text;
 }
 
 // Management controls are rendered exclusively from server-issued guide metadata.
+/** @param {string} label */
 export function reservedManagementLabel(label){
  const q=label.normalize('NFKC').replace(/[\s\p{Cf}*_`]/gu,'').toLowerCase();
  return /(?:前往|进入|打开|转到|去)?(?:ai配置|管理邮箱|来源管理|简历管理|这份简历|运行记录)/.test(q);
 }
 
+/** @param {HTMLElement} parent @param {Guide} guide */
 export function appendManagementLink(parent,guide){
  const target=managementTarget(guide);
  if(!target)return;

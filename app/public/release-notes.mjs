@@ -1,8 +1,21 @@
+// @ts-check
 // Keep signed notes verbatim for release tooling. Expand them for readers only.
 // 0.4.4 details checked against release/0.4.4-local (4b86097), not later QA builds.
 // 0.4.2 and 0.4.3 come from the verified internal distribution manifests.
 // The legacy manifests did not carry dates. These dates are the UTC dates of those release records.
 export const publishedReleaseNotes = [
+  {
+    version: '1.0.1',
+    changes: [
+      { type: '新增', text: '在「设置 → 主题与外观」中切换主题指针与系统默认指针。' },
+      { type: '改进', text: '总览、岗位池和我的经历的筛选标记在按钮内过渡，岗位分布随结果平滑展开和收起。' },
+      { type: '改进', text: '窄窗下可直接切换岗位池表格和卡片，岗位标题和阶段名称更易阅读。' },
+      { type: '修复', text: '减少随心贴在保存、拖动、展开和打开菜单时的闪烁。' },
+      { type: '修复', text: '招聘邮箱的处理动作不再显示为已选中，总览「我的材料」仅列出已保存的简历版本。' },
+    ],
+    publishedAt: '2026-12-28',
+    notes: '【新增】\n• 在「设置 → 主题与外观」中切换主题指针与系统默认指针。\n\n【改进】\n• 总览、岗位池和我的经历的筛选标记在按钮内过渡，岗位分布随结果平滑展开和收起。\n• 窄窗下可直接切换岗位池表格和卡片，岗位标题和阶段名称更易阅读。\n\n【修复】\n• 减少随心贴在保存、拖动、展开和打开菜单时的闪烁。\n• 招聘邮箱的处理动作不再显示为已选中，总览「我的材料」仅列出已保存的简历版本。',
+  },
   {
     version: '1.0.0',
     changes: [

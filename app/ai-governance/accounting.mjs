@@ -1,19 +1,28 @@
+// @ts-check
+/** @import {Price, BillingRule, CatalogOptions, WireRequest, Inspection, Blocked, Estimate, Reservation, Offer, Risk, Settlement, Receipt} from "./billing-contract.ts" */
 // Pure governance accounting. No HTTP, credentials, database, task creation or live authorization.
 import { createHash } from 'node:crypto';
 
+/** @param {string} text */
 const digest = text => createHash('sha256').update(text).digest('hex');
+/** @param {unknown} value */
 const units = value => {
   if (typeof value !== 'string' || !/^(0|[1-9][0-9]*)$/.test(value)) throw Error('invalid_money_units');
   return BigInt(value);
 };
-const tokens = value => Number.isSafeInteger(value) && value >= 0;
+/** @param {number | undefined} value @returns {value is number} */
+const tokens = value => Number.isSafeInteger(value) && /** @type {number} */ (value) >= 0;
+/** @template T @param {T} value @returns {T} */
 const freeze = value => {
   if (value && typeof value === 'object') { for (const child of Object.values(value)) freeze(child); Object.freeze(value); }
   return value;
 };
+/** @param {Price | BillingRule} value */
 const identity = value => JSON.stringify([value.provider, value.model, value.modelRevision]);
+/** @param {string[]} reasons @returns {Blocked} */
 const denied = reasons => ({ status: 'BLOCKED', reasons, reserveNano: null, estimateNano: null, boundNano: null });
 
+/** @param {WireRequest} wire @returns {Inspection} */
 export function inspectRequest({ provider, endpoint, serializedBody, serializerVersion }) {
   if (typeof serializedBody !== 'string' || !provider || !serializerVersion) throw Error('request_identity_required');
   const url = new URL(endpoint);
@@ -26,8 +35,12 @@ export function inspectRequest({ provider, endpoint, serializedBody, serializerV
     thinkingMode: body.reasoning?.effort ?? 'provider_default', stream: body.stream ?? 'provider_default' });
 }
 
+/** @param {CatalogOptions} [options] */
 export function createAccountingCatalog({ prices = [], rules = [], trustedEvidence = [], allowMock = false, now = Date.now } = {}) {
-  const priceVersions = new Map(), ruleVersions = new Map();
+  /** @type {Map<string, Price>} */
+  const priceVersions = new Map();
+  /** @type {Map<string, BillingRule>} */
+  const ruleVersions = new Map();
   const approvedEvidence = new Set(trustedEvidence);
   for (const original of prices) {
     const price = structuredClone(original);
@@ -55,11 +68,13 @@ export function createAccountingCatalog({ prices = [], rules = [], trustedEviden
     if (rule.evidenceType === 'official' && !approvedEvidence.has(rule.evidenceReference)) throw Error('billing_evidence_not_approved');
     ruleVersions.set(rule.id, freeze(rule));
   }
+  /** @param {string} priceId @param {string} ruleId */
   function snapshot(priceId, ruleId) {
     const price = priceVersions.get(priceId), rule = ruleVersions.get(ruleId);
     if (!price || !rule || identity(price) !== identity(rule)) throw Error('billing_version_mismatch');
     return freeze({ price, rule, versionHash: digest(JSON.stringify([price,rule])) });
   }
+  /** @param {Estimate} input @param {boolean} [proposal] @returns {Blocked | Reservation} */
   function calculateQuote({ request, priceId, ruleId, modelRevision, meter, mode = 'STRICT', riskAcceptance }, proposal=false) {
     let versions; try { versions = snapshot(priceId,ruleId); } catch { return denied(['billing_version_missing_or_mismatched']); }
     const { price, rule } = versions, at = now();
@@ -76,7 +91,7 @@ export function createAccountingCatalog({ prices = [], rules = [], trustedEviden
         riskAcceptance?.accepted !== !proposal || !riskAcceptance.reference || riskAcceptance.versionHash !== versions.versionHash ||
         riskAcceptance.requestHash !== request.requestHash || Date.parse(riskAcceptance.expiresAt) <= at ||
         !Number.isFinite(Date.parse(riskAcceptance.expiresAt)))) return denied(['explicit_risk_acceptance_required']);
-    let margin; try { margin = mode === 'LIMITED_RISK' ? units(riskAcceptance.marginNano) : 0n; } catch { return denied(['risk_margin_invalid']); }
+    let margin; try { margin = mode === 'LIMITED_RISK' ? units(/** @type {Risk} */ (riskAcceptance).marginNano) : 0n; } catch { return denied(['risk_margin_invalid']); }
     // Peak reservation, never assume a cache hit. Total output caps can bound separate thinking charges.
     let outputCost = BigInt(request.outputCap) * units(price.rates.output);
     if (!rule.outputUsageIncludesReasoning) {
@@ -85,7 +100,7 @@ export function createAccountingCatalog({ prices = [], rules = [], trustedEviden
         outputCost = BigInt(request.outputCap) * outputRate;
       } else {
         if (mode === 'STRICT' || !tokens(riskAcceptance?.reasoningTokenEstimate)) return denied(['separate_reasoning_bound_unverified']);
-        outputCost += BigInt(riskAcceptance.reasoningTokenEstimate) * units(price.rates.reasoning);
+        outputCost += BigInt(/** @type {number} */ (/** @type {Risk} */ (riskAcceptance).reasoningTokenEstimate)) * units(price.rates.reasoning);
       }
     }
     const inputRate = units(price.rates.inputMiss) > units(price.rates.inputHit) ? units(price.rates.inputMiss) : units(price.rates.inputHit);
@@ -95,11 +110,15 @@ export function createAccountingCatalog({ prices = [], rules = [], trustedEviden
       estimateNano: mode === 'LIMITED_RISK' ? cost.toString() : null, boundNano: mode === 'STRICT' ? cost.toString() : null,
       outputBoundVerified: outputProven, providerAbsoluteCap: false });
   }
+  /** @param {Estimate} input */
   const quote = input => calculateQuote(input);
   // Same arithmetic; this result is explicitly not executable or reconcilable.
+  /** @param {Offer} input */
   const propose = ({riskProposal,...input}) => calculateQuote({...input,mode:'LIMITED_RISK',riskAcceptance:riskProposal},true);
+  /** @param {Settlement} input @returns {Receipt} */
   function reconcile({ quote: reservation, responseModel, usage }) {
     if (reservation?.status !== 'QUOTED') throw Error('quote_required');
+    /** @param {string} reason @returns {Extract<Receipt, {status:"UNKNOWN"}>} */
     const unknown = reason => ({ status: 'UNKNOWN', reason, actualNano: null, heldNano: reservation.reserveNano, stopFurtherRequests: true });
     const { price, rule } = reservation.versions;
     // Always use the locked send-time version, even if current prices have changed/expired.

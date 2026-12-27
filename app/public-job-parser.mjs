@@ -1,23 +1,27 @@
+// @ts-check
+import {postings} from './posting-graph.mjs';
+/** @import {Place, Posting, JobParser, ParsedJob} from '../ui/source-transport' */
 import { plainText, sourceDate, sourceURL } from './job-source.mjs';
 
+/** @param {unknown} value */
 const string = value => typeof value === 'string' ? plainText(value) || null : null;
-function postings(value) {
-  if (Array.isArray(value)) return value.flatMap(postings);
-  if (!value || typeof value !== 'object') return [];
-  return [value['@type']].flat().includes('JobPosting') ? [value] : postings(value['@graph']);
-}
+/** @param {string|Place|undefined|null} value @returns {string|null} */
 const place = value => typeof value === 'string' ? string(value) : value?.address ? place(value.address) :
   [value?.addressLocality, value?.addressRegion, typeof value?.addressCountry === 'string' ? value.addressCountry : value?.addressCountry?.name].map(string).filter(Boolean).join(' · ') || string(value?.name);
+/** @param {Posting['baseSalary']} value */
 function salary(value) {
-  if(typeof value==='string'&&/面议/.test(value))return value.trim();
+  if(typeof value==='string')return /面议/.test(value)?value.trim():null;
   if (!value || typeof value.currency !== 'string' || !value.value || typeof value.value !== 'object') return null;
   const amount = value.value;
+  /** @param {unknown} entry */
   const number = entry => typeof entry === 'number' && Number.isFinite(entry) && entry >= 0;
   const range = number(amount.value) ? String(amount.value) : number(amount.minValue) && number(amount.maxValue) ? amount.minValue===amount.maxValue?String(amount.minValue):`${amount.minValue}–${amount.maxValue}` : null;
   return range ? `${value.currency} ${range}${typeof amount.unitText === 'string' ? ' / ' + amount.unitText : ''}` : null;
 }
+/** @param {string} raw @param {string} type @param {string} url @param {JobParser[]} [parsers] @returns {ParsedJob} */
 export function parsePublicJob(raw, type, url, parsers = []) {
   sourceURL(url);
+  /** @type {Posting[]} */
   let jobs = [];
   if (['application/json','application/ld+json'].includes(type)) {
     try { jobs = postings(JSON.parse(raw)); } catch { return { status: 'insufficient', parser: 'JSON-LD', job: null }; }

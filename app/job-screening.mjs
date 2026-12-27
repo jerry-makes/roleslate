@@ -7,12 +7,12 @@ import { taskDeadline } from './ai-timing.mjs';
 import { serializeSemanticRequest } from './semantic.mjs';
 import { describeWireRequest } from './ai-governance/controller.mjs';
 import { inputDigest } from './ai-governance/context.mjs';
-import {matchSnapshot} from './job-match-history.mjs';
+import {matchSnapshot,SCREEN_STATES} from './job-match-history.mjs';
 import {recruitmentKind} from './job-pool.mjs';
 
 export const SCREEN_ACTION = '/api/profile/job-search/screen';
 export const SCREEN_VERSION = 'job-screening-v1';
-export const SCREEN_STATES = ['potential_fit','needs_verification','lower_priority','not_screened','screening_failed'];
+export {SCREEN_STATES};
 const contextFingerprint = (profile, facts = activeEvidenceSources(profile)) => sourceHash(JSON.stringify([facts,profile.skills]));
 const screeningRequest = input => {
   if(!input||Object.keys(input).some(k=>!['runId','mode','tokenBudget','confirmed'].includes(k))||input.confirmed!==true||!['economy','balanced','coverage'].includes(input.mode)||!Number.isInteger(input.tokenBudget)||input.tokenBudget<100||input.tokenBudget>100000)throw new Error('invalid_screening_request');

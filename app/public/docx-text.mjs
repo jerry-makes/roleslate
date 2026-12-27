@@ -1,10 +1,22 @@
+// @ts-check
+/** @typedef {import('../document-read-contract').DocumentInput} DocumentInput */
+/** @typedef {import('../document-read-contract').Anchor} Anchor */
+/** @typedef {import('../document-read-contract').Chunk} Chunk */
+/** @typedef {import('../document-read-contract').Part} Part */
+/** @typedef {import('../document-read-contract').ParagraphAnchors} ParagraphAnchors */
+/** @typedef {import('../document-read-contract').Visit} Visit */
 // Bounded local DOCX text/media reads. Never extract files to disk, follow
 // external relationships, execute macros, or render document HTML.
+/** @type {(code:string)=>never} */
 const fail=code=>{throw Error(code);};
+/** @type {()=>never} */
 const invalid=()=>fail('docx_invalid');
 const MAX_PART=8_000_000,MAX_TOTAL=64_000_000;
+/** @param {Uint8Array} bytes */
 export function crc32(bytes){let crc=0xffffffff;for(const byte of bytes){crc^=byte;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;}
+/** @param {Uint8Array} bytes @returns {string} */
 function decode(bytes){try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{invalid();}}
+/** @param {Uint8Array<ArrayBuffer>} bytes */
 function directory(bytes){
  if(bytes.length>15_000_000)fail('file_too_large');
  if(bytes[0]===0xd0&&bytes[1]===0xcf&&bytes[2]===0x11&&bytes[3]===0xe0)fail('docx_encrypted_or_legacy');
@@ -14,6 +26,7 @@ function directory(bytes){
  const count=v.getUint16(end+10,true),size=v.getUint32(end+12,true),offset=v.getUint32(end+16,true);
  if(v.getUint16(end+4,true)||v.getUint16(end+6,true)||count!==v.getUint16(end+8,true)||count===65535||offset===0xffffffff||size===0xffffffff)fail('docx_zip_unsupported');
  if(count>2048)fail('docx_too_complex');if(offset+size!==end)invalid();
+ /** @type {Map<string, Part>} */
  const entries=new Map();let at=offset,total=0;
  for(let i=0;i<count;i++){
   if(at+46>end||v.getUint32(at,true)!==0x02014b50)invalid();
@@ -27,6 +40,9 @@ function directory(bytes){
  if(at!==end)invalid();
  return {entries,offset,v};
 }
+/** @overload @param {Uint8Array<ArrayBuffer>} bytes @param {ReturnType<typeof directory>} archive @param {string} name @param {false} [binary] @returns {Promise<string>} */
+/** @overload @param {Uint8Array<ArrayBuffer>} bytes @param {ReturnType<typeof directory>} archive @param {string} name @param {true} binary @returns {Promise<Uint8Array<ArrayBuffer>>} */
+/** @param {Uint8Array<ArrayBuffer>} bytes @param {ReturnType<typeof directory>} archive @param {string} name @param {boolean} [binary] */
 async function part(bytes,archive,name,binary=false){
  const entry=archive.entries.get(name);if(!entry)invalid();const {flags,method,crc,packed,unpacked,local}=entry,{v,offset}=archive;
  if(unpacked>MAX_PART)fail('docx_too_complex');
@@ -40,12 +56,13 @@ async function part(bytes,archive,name,binary=false){
   let stream;try{stream=new DecompressionStream('deflate-raw');}catch{fail('docx_runtime_unsupported');}
   const reader=new Blob([compressed]).stream().pipeThrough(stream).getReader(),chunks=[];let length=0;
   try{while(true){const {value,done}=await reader.read();if(done)break;length+=value.length;if(length>MAX_PART||length>unpacked){await reader.cancel();fail('docx_too_complex');}chunks.push(value);}}
-  catch(e){if(e.message==='docx_too_complex')throw e;invalid();}finally{reader.releaseLock();}
+  catch(e){if(/** @type {Error} */(e).message==='docx_too_complex')throw e;invalid();}finally{reader.releaseLock();}
   result=new Uint8Array(length);let pos=0;for(const c of chunks){result.set(c,pos);pos+=c.length;}
  }else fail('docx_zip_unsupported');
  if(result.length!==unpacked||crc32(result)!==crc)invalid();return binary?result:decode(result);
 }
 // Only embedded package media; never resolve external image relationships.
+/** @param {DocumentInput} input */
 export async function extractDocxImages(input){
  const bytes=new Uint8Array(input),archive=directory(bytes),images=[];let skipped=0,total=0;
  const types=xml(await part(bytes,archive,'[Content_Types].xml'));
@@ -53,17 +70,19 @@ export async function extractDocxImages(input){
  const names=[...archive.entries.keys()].filter(name=>/^word\/media\/[^/]+$/i.test(name));
  for(const name of names){
   if(images.length>=20){skipped++;continue;}
-  try{if(!/\.(png|jpe?g)$/i.test(name))throw Error();const size=archive.entries.get(name).unpacked;if(size>8_000_000||total+size>24_000_000)throw Error();total+=size;
+  try{if(!/\.(png|jpe?g)$/i.test(name))throw Error();const size=/** @type {Part} */(archive.entries.get(name)).unpacked;if(size>8_000_000||total+size>24_000_000)throw Error();total+=size;
    const data=await part(bytes,archive,name,true);images.push({name,data});
   }catch{skipped++;}
  }
  return {images,skipped};
 }
+/** @param {string} text */
 function xml(text){
  if(/<!DOCTYPE|<!ENTITY/i.test(text))invalid();
  const document=new DOMParser().parseFromString(text,'application/xml');
  if(document.getElementsByTagName('parsererror').length)invalid();return document;
 }
+/** @param {DocumentInput} input */
 export async function extractDocxText(input){
  const bytes=new Uint8Array(input),archive=directory(bytes);
  const types=xml(await part(bytes,archive,'[Content_Types].xml'));
@@ -71,20 +90,27 @@ export async function extractDocxText(input){
  if(main?.getAttribute('ContentType')!=='application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml')fail('docx_not_supported');
  const document=xml(await part(bytes,archive,'word/document.xml'));
  const ns=document.documentElement.namespaceURI;
- if(!['http://schemas.openxmlformats.org/wordprocessingml/2006/main','http://purl.oclc.org/ooxml/wordprocessingml/main'].includes(ns)||document.documentElement.localName!=='document')invalid();
+ if(!['http://schemas.openxmlformats.org/wordprocessingml/2006/main','http://purl.oclc.org/ooxml/wordprocessingml/main'].includes(/** @type {string} */(ns))||document.documentElement.localName!=='document')invalid();
  const body=document.getElementsByTagNameNS(ns,'body')[0];if(!body)invalid();
- const chunks=[];let length=0;const push=text=>{length+=text.length;if(length>95000)fail('material_too_long');target.push(text);};
+ /** @type {Chunk[]} */
+ const chunks=[];let length=0;
+ /** @param {string} text */
+ const push=text=>{length+=text.length;if(length>95000)fail('material_too_long');target.push(text);};
  // Iterative traversal avoids stack overflow for maliciously deep XML.
  const mc='http://schemas.openxmlformats.org/markup-compatibility/2006';
  const wp='http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+ /** @param {Element} node @param {string} local */
  const direct=(node,local)=>[...node.children].find(n=>n.namespaceURI===wp&&n.localName===local);
+ /** @param {Element} node @param {string} axis */
  const position=(node,axis)=>{
   const p=direct(node,'position'+axis),offset=p&&direct(p,'posOffset'),raw=offset?.textContent?.trim();
-  const value=Number(raw);return /^-?\d+$/.test(raw??'')&&Number.isSafeInteger(value)?{frame:p.getAttribute('relativeFrom'),value}:null;
+  const value=Number(raw);return /^-?\d+$/.test(raw??'')&&Number.isSafeInteger(value)?{frame:/** @type {Element} */(p).getAttribute('relativeFrom'),value}:null;
  };
+ /** @type {ParagraphAnchors} */
  const groups=new Map();let target=chunks;
+ /** @type {Visit[]} */
  const stack=[{node:body,exit:false,paragraph:null}];let nodes=0;
- while(stack.length){const {node,exit,paragraph,previous}=stack.pop();if(++nodes>200000)fail('docx_too_complex');if(node.nodeType!==1)continue;
+ while(stack.length){const {node,exit,paragraph,previous}=/** @type {Visit & {node:Element}} */(stack.pop());if(++nodes>200000)fail('docx_too_complex');if(node.nodeType!==1)continue;
   const word=node.namespaceURI===ns,key=node.localName;
   if(exit){if(previous){target=previous;continue;}if(word&&key==='p')push('\n');else if(word&&key==='tc')push('\t');continue;}
   if(word&&['del','moveFrom','instrText','pPr','rPr','sectPr'].includes(key))continue;
@@ -96,6 +122,7 @@ export async function extractDocxText(input){
    continue;
   }
   if(node.namespaceURI===wp&&key==='anchor'&&paragraph&&target===chunks){
+   /** @type {Anchor} */
    const part={x:position(node,'H'),y:position(node,'V'),lines:[]};
    const group=groups.get(paragraph)??[];groups.set(paragraph,group);
    group.push({part,index:chunks.length});chunks.push(part);
@@ -110,16 +137,17 @@ export async function extractDocxText(input){
  // Only compare coordinates for floating text tied to the same anchor paragraph.
  for(const group of groups.values()){
   const entries=group.filter(({part})=>part.lines.some(line=>line.trim()));
-  if(entries.length<2||entries.some(({part})=>!part.y||part.y.frame!==entries[0].part.y.frame))continue;
-  const first=entries[0].index,last=entries.at(-1).index;
+  if(entries.length<2||entries.some(({part})=>!part.y||part.y.frame!==/** @type {NonNullable<Anchor['y']>} */(entries[0].part.y).frame))continue;
+  const first=entries[0].index,last=/** @type {typeof entries[number]} */(entries.at(-1)).index;
   if(chunks.slice(first,last).some(piece=>typeof piece==='string'&&piece.trim()))continue;
-  const sorted=entries.map(({part})=>part).sort((a,b)=>a.y.value-b.y.value||(a.x&&b.x&&a.x.frame===b.x.frame?a.x.value-b.x.value:0));
+  const sorted=entries.map(({part})=>/** @type {Anchor & {y:NonNullable<Anchor['y']>}} */(part)).sort((a,b)=>a.y.value-b.y.value||(a.x&&b.x&&a.x.frame===b.x.frame?a.x.value-b.x.value:0));
   entries.forEach(({index},i)=>{chunks[index]=sorted[i];});
  }
  const text=chunks.map(piece=>typeof piece==='string'?piece:piece.lines.join('')).join('').trim();
  if(!text)fail('docx_no_text');return text;
 }
 
+/** @param {DocumentInput} input */
 export function decodeTextFile(input){
  const bytes=new Uint8Array(input);let text;
  try{const encoding=bytes[0]===0xff&&bytes[1]===0xfe?'utf-16le':bytes[0]===0xfe&&bytes[1]===0xff?'utf-16be':'utf-8';text=new TextDecoder(encoding,{fatal:true}).decode(bytes);}

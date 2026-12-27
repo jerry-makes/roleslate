@@ -1,3 +1,4 @@
+// @ts-check
 import groupedReadings from './job-title-readings.json' with {type:'json'};
 
 // ICU supplies single-character readings. Resolve common polyphonic terms in job titles as words.
@@ -7,6 +8,7 @@ const phrases=new Map(Object.entries({
  调研:'diao yan',调度:'diao du',调试:'tiao shi',校长:'xiao zhang',院长:'yuan zhang',班长:'ban zhang',
  组长:'zu zhang',部长:'bu zhang',店长:'dian zhang',厂长:'chang zhang',成长:'cheng zhang'
 }).map(([word,sounds])=>[word,sounds.split(' ')]));
+/** @type {Map<string,string> | undefined} */
 let readings;
 function pronunciations(){
  if(!readings){
@@ -15,7 +17,9 @@ function pronunciations(){
  }
  return readings;
 }
+/** @param {unknown} text */
 const compact=text=>String(text??'').normalize('NFKC').replace(/\s+/gu,'').toLowerCase();
+/** @param {string} text @returns {[string,string]} */
 function forms(text,short=false){
  const syllables=[],initials=[],chars=Array.from(text),dictionary=pronunciations();
  for(let i=0;i<chars.length;i++){
@@ -26,10 +30,12 @@ function forms(text,short=false){
  }
  return [short?syllables.map(s=>s.slice(0,2)).join(' '):syllables.join(''),initials.join('')];
 }
+/** @param {unknown} title */
 export function titleTerms(title){
  const literal=compact(title);
  return [...new Set([literal,...forms(literal)])].join('\n');
 }
+/** @param {unknown} query */
 export function titleNeedles(query){
  const literal=compact(query),phonetic=literal.replace(/ü/g,'v');
  const mixed=/\p{Script=Han}/u.test(literal)&&/[a-z]/.test(literal);
@@ -37,14 +43,28 @@ export function titleNeedles(query){
 }
 // A two-letter acronym may start a syllable, but must not match its middle
 // (e.g. "AI" inside "kai"). Literal text, initials and longer fragments still work.
+/** @param {string} term */
 export const shortTitleQuery=term=>/^[a-z]{2}$/.test(term);
+/** @param {unknown} title @param {string} term */
 export function shortTitleMatch(title,term){
  const literal=compact(title);
  return literal.includes(term)||forms(literal,true).some(value=>value.includes(term));
 }
+/** @typedef {{title:string}} Searchable */
+/** @type {WeakMap<Searchable,{title:string,terms:string}>} */
 const memo=new WeakMap();
+
+/** @param {Searchable} job */
+function indexedTitle(job){
+ const cached=memo.get(job);
+ if(cached&&cached.title===job.title)return cached;
+ const row={title:job.title,terms:titleTerms(job.title)};
+ memo.set(job,row);
+ return row;
+}
+
+/** @param {Searchable} job @param {readonly string[]} needles */
 export function titleMatches(job,needles){
- let row=memo.get(job);
- if(!row||row.title!==job.title){row={title:job.title,terms:titleTerms(job.title)};memo.set(job,row);}
+ const row=indexedTitle(job);
  return needles.some(term=>row.terms.includes(term)&&(!shortTitleQuery(term)||shortTitleMatch(job.title,term)));
 }

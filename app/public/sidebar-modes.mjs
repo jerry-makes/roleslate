@@ -1,22 +1,26 @@
+// @ts-check
+import {presentationKey} from './presentation-values.mjs';
 import {reducedSurfaceMotion} from './surface-motion.mjs';
 
 import {currentPresentation,savePresentation} from './presentation-settings.mjs';
 
 const scrollKey='workbench-side-nav-v1';
+/** @param {HTMLElement} sidebar @param {MediaQueryList} compact */
 export function installSidebarModes(sidebar,compact){
   const html=document.documentElement;
-  const area=sidebar.querySelector('#shell-navigation');
-  const mode=sidebar.querySelector('#side-mode'),fold=sidebar.querySelector('#side-fold');
+  const area=/** @type {HTMLElement} */ (sidebar.querySelector('#shell-navigation'));
+  const mode=/** @type {HTMLElement} */ (sidebar.querySelector('#side-mode')),fold=/** @type {HTMLElement} */ (sidebar.querySelector('#side-fold'));
   const local=document.querySelector('#workspace-topbar .local-nav');
-  const branches=[...area.querySelectorAll('.side-branch')];
-  const leaves=[...area.querySelectorAll('.side-leaf')];
+  const branches=/** @type {HTMLElement[]} */ ([...area.querySelectorAll('.side-branch')]);
+  const leaves=/** @type {HTMLAnchorElement[]} */ ([...area.querySelectorAll('.side-leaf')]);
   const parent=area.querySelector('.has-children.active');
   const tree=()=>html.hasAttribute('data-side-tree');
   const folded=()=>html.hasAttribute('data-side-fold');
-  const active=()=>tree() && area.querySelector('.side-leaf.active') || sidebar.querySelector('.area-button.active');
+  const active=()=>/** @type {HTMLAnchorElement|null} */ (tree() && area.querySelector('.side-leaf.active') || sidebar.querySelector('.area-button.active'));
   const scrollId=()=>tree()?folded()?'icons':'tree':'areas';
+  /** @type {Partial<Record<ReturnType<typeof scrollId>, number>>} */
   let positions={};
-  try {positions=JSON.parse(sessionStorage.getItem(scrollKey))||{};} catch {}
+  try {positions=JSON.parse(/** @type {string} */ (sessionStorage.getItem(scrollKey)))||{};} catch {}
   function remember(){
     if(area.clientHeight)positions[scrollId()]=area.scrollTop;
   }
@@ -25,10 +29,11 @@ export function installSidebarModes(sidebar,compact){
     if(restore)area.scrollTop=positions[scrollId()]||0;
     const item=active();
     if(!area.contains(item))return;
-    const box=area.getBoundingClientRect(),target=item.getBoundingClientRect();
+    const box=area.getBoundingClientRect(),target=/** @type {HTMLAnchorElement} */ (item).getBoundingClientRect();
     if(target.top<box.top+3)area.scrollTop+=target.top-box.top-3;
     else if(target.bottom>box.bottom-3)area.scrollTop+=target.bottom-box.bottom+3;
   }
+  /** @param {HTMLElement|null} item */
   function enter(item){
     if(!item || !item.offsetWidth || reducedSurfaceMotion())return;
     item.animate([{opacity:.64,transform:'translateX(-3px)'},{opacity:1,transform:'none'}],
@@ -37,7 +42,7 @@ export function installSidebarModes(sidebar,compact){
   // The book changes between records and archive in place. The top tabs remain
   // the source of truth for that transition, including cancelled dirty guards.
   function followTab(){
-    const selected=local?.querySelector('a[aria-current="page"]');
+    const selected=/** @type {HTMLAnchorElement|undefined|null} */ (local?.querySelector('a[aria-current="page"]'));
     if(!selected)return;
     const key=selected.pathname==='/profile' && new URL(selected.href).searchParams.get('view')==='archive'
       ?'/profile?view=archive':selected.pathname;
@@ -61,11 +66,11 @@ export function installSidebarModes(sidebar,compact){
   function render(){
     const detail=tree();
     mode.setAttribute('aria-label',detail?'切换到简洁导航':'切换到分级导航');
-    mode.querySelector('span').textContent=detail?'简洁':'分级';
+    /** @type {HTMLSpanElement} */ (mode.querySelector('span')).textContent=detail?'简洁':'分级';
     renderFold();
     parent?.setAttribute('aria-current',detail?'location':'page');
     branches.forEach(b=>{b.inert=!detail;});
-    for(const link of sidebar.querySelectorAll('.dock-footer a')){
+    for(const link of /** @type {NodeListOf<HTMLAnchorElement>} */ (sidebar.querySelectorAll('.dock-footer a'))){
       link.setAttribute('aria-label',link.textContent.trim());
       if(detail)link.removeAttribute('title');else link.title=link.textContent.trim();
     }
@@ -74,8 +79,10 @@ export function installSidebarModes(sidebar,compact){
   tip.append(hintText);
   tip.className='side-hint';tip.role='tooltip';tip.setAttribute('aria-hidden','true');
   (document.querySelector('.side-hint-layer')??document.body).append(tip);
+  /** @type {Element|null|undefined} */
   let over;
   function hide(){over=null;tip.classList.remove('shown');}
+  /** @param {Element|null} el */
   function hint(el){
     if(!el||el===over||(!el.closest('.side-tools')&&!(tree()&&folded())))return;
     const box=el.getBoundingClientRect(),group=el.closest('.side-branch');
@@ -87,9 +94,10 @@ export function installSidebarModes(sidebar,compact){
     const y=compact.matches&&x+tip.offsetWidth>innerWidth?box.bottom+6:box.top+(box.height-tip.offsetHeight)/2;
     tip.style.top=Math.max(5,Math.min(y,innerHeight-tip.offsetHeight-5))+'px';
   }
-  const target=e=>e.target.closest('.side-tools button,.area-button,.side-leaf');
+  /** @param {Event} e */
+  const target=e=>/** @type {Element} */ (e.target).closest('.side-tools button,.area-button,.side-leaf');
   sidebar.addEventListener('pointerover',e=>{if(e.pointerType!=='touch')hint(target(e));});
-  sidebar.addEventListener('pointerout',e=>{if(!over?.contains(e.relatedTarget))hide();});
+  sidebar.addEventListener('pointerout',e=>{if(!over?.contains(/** @type {Node|null} */ (e.relatedTarget)))hide();});
   sidebar.addEventListener('focusin',e=>{
     const el=target(e);
     if(el?.matches(':focus-visible'))hint(el);
@@ -99,7 +107,7 @@ export function installSidebarModes(sidebar,compact){
   sidebar.addEventListener('scroll',()=>{
     // The covered copy mirrors native scrolling, not the pointer or focus.
     if(html.hasAttribute('data-pinned-rail'))return;
-    const focused=document.activeElement;
+    const focused=/** @type {Element} */ (document.activeElement);
     hide();
     // Keyboard focus can bring the next row into view after focusin.
     if(sidebar.contains(focused)&&focused.matches('.side-leaf:focus-visible,.area-button:focus-visible')){
@@ -109,6 +117,7 @@ export function installSidebarModes(sidebar,compact){
   },true);
   document.addEventListener('keydown',e=>{if(e.key==='Escape')hide();});
   window.addEventListener('resize',hide);
+  /** @type {ReturnType<typeof setTimeout>|undefined} */
   let finish;
   const practice=html.hasAttribute('data-roadmap-practice');
   if(practice){
@@ -116,8 +125,12 @@ export function installSidebarModes(sidebar,compact){
   }
   // Commit the responsive columns once. Only the rail changes width during
   // the tween; move the workspace as one surface without reflowing its rows.
-  const workspace=sidebar.parentElement.querySelector('.workspace');
-  let railChange,contentChange;
+  const workspace=/** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (sidebar.parentElement).querySelector('.workspace'));
+  /** @type {Animation|undefined} */
+  let railChange;
+  /** @type {Animation|undefined} */
+  let contentChange;
+  /** @param {number} from @param {boolean} swap */
   function resizeRail(from,swap){
     railChange?.cancel();contentChange?.cancel();
     delete sidebar.dataset.modeWidth;
@@ -129,9 +142,10 @@ export function installSidebarModes(sidebar,compact){
     // follows the actual rail width on each frame of the resize.
     if(swap)sidebar.dataset.modeWidth=String(to);
     railChange=sidebar.animate([{width:from+'px'},{width:to+'px'}],timing);
-    contentChange=workspace.animate([{translate:(from-to)+'px 0'},{translate:'0px 0'}],timing);
+    contentChange=/** @type {HTMLElement} */ (workspace).animate([{translate:(from-to)+'px 0'},{translate:'0px 0'}],timing);
     if(swap)railChange.onfinish=()=>{delete sidebar.dataset.modeWidth;};
   }
+  /** @param {'data-side-fold'|'data-side-tree'} attr */
   function toggle(attr){
     if(practice)return;
     hide();remember();
@@ -151,7 +165,7 @@ export function installSidebarModes(sidebar,compact){
       void import('./ui-surfaces.mjs').then(({showResultToast})=>showResultToast('导航偏好未保存，本次切换仍有效。',{error:true}));
     });
     if(!desktop&&!reducedSurfaceMotion()){
-      const menu=tree()||!compact.matches?area:sidebar.querySelector('.nav-mega');
+      const menu=tree()||!compact.matches?area:/** @type {HTMLElement} */ (sidebar.querySelector('.nav-mega'));
       for(const target of [menu,mode]){
         target.getAnimations().filter(a=>a.id==='sidebar-change').forEach(a=>a.cancel());
         target.animate([{opacity:.68,transform:'translateX(-3px)'},{opacity:1,transform:'none'}],
@@ -167,7 +181,7 @@ export function installSidebarModes(sidebar,compact){
   fold.onclick=()=>toggle('data-side-fold');
   function restore(){
     if(practice){render();reveal();return;}
-    const ui=currentPresentation();
+    const ui=/** @type {Partial<import('../../ui/src/presentation').Presentation>} */ (currentPresentation());
     html.toggleAttribute('data-side-tree',ui.sidebarMode!=='areas');
     html.toggleAttribute('data-side-fold',!!ui.sidebarMode&&ui.treeFolded===true);
     render();followTab();reveal(true);
@@ -178,10 +192,10 @@ export function installSidebarModes(sidebar,compact){
     try{sessionStorage.setItem(scrollKey,JSON.stringify(positions));}catch{}
   });
   window.addEventListener('pageshow',e=>{if(e.persisted)restore();});
-  window.addEventListener('storage',e=>{if(e.key==='career-presentation-v1')restore();});
+  window.addEventListener('storage',e=>{if(e.key===presentationKey)restore();});
   document.addEventListener('workbench-navigation-toggle',e=>{
     hide();
-    if(e.detail.open)requestAnimationFrame(()=>reveal(true));
+    if(/** @type {CustomEvent<{open:boolean}>} */ (e).detail.open)requestAnimationFrame(()=>reveal(true));
   });
   compact.addEventListener('change',()=>requestAnimationFrame(()=>reveal(true)));
   render();followTab();

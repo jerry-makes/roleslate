@@ -1,7 +1,40 @@
+// @ts-check
+/**
+ * @typedef {import('../job-index-search.mjs').IndexSource} IndexSource
+ * @typedef {import('../job-index-search.mjs').Opening & {searchPreview:string}} Preview
+ * @typedef {{q:string,rows:Preview[],controller:AbortController,message?:string,partial?:boolean}} Attempt
+ * @typedef {{
+ *   (path:'/index-search'):Promise<{source:IndexSource|null}>;
+ *   (path:'/index-search',method:'POST',body:import('../job-index-search.mjs').IndexRequest,
+ *     options:{signal:AbortSignal}):Promise<import('../job-index-search.mjs').IndexReply>;
+ * }} IndexApi
+ */
+
+/** @param {URLSearchParams} query */
+function scope(query){
+ const copy=new URLSearchParams(query);
+ copy.delete('pageSize');
+ copy.sort();
+ return copy.toString();
+}
+
+/** @param {string} name @param {Attempt} task */
+function summary(name,task){
+ return name+' · 未保存 '+task.rows.length+' 条'+(task.partial?'（部分结果）':'');
+}
+
 // Only the form's explicit submit button and the keyword field's Enter key opt in.
 // Neither URL restoration nor local filter changes can replay an earlier search.
+/**
+ * @param {{api:IndexApi, field:HTMLInputElement, submit:HTMLButtonElement, info:HTMLElement, counts:HTMLElement,
+ * current:()=>URLSearchParams, append:(items:Preview[])=>void, clear:()=>void}} controls
+ */
 export function createIndexClient({api,field,submit,info,counts,current,append,clear}){
- let provider,active;
+ /** @type {IndexSource|null|undefined} */
+ let provider;
+ /** @type {Attempt|null|undefined} */
+ let active;
+ /** @type {WeakMap<URLSearchParams,Attempt>} */
  const intent=new WeakMap();
  let unavailable=false;
  async function readProvider(){
@@ -16,9 +49,11 @@ export function createIndexClient({api,field,submit,info,counts,current,append,c
   }
  }
  const ready=readProvider();
+ /** @param {URLSearchParams} params */
  const applicable=params=>!params.has('matchScope')&&['all',''].includes(params.get('poolMetric')??'all')&&
   ['all','unfollowed'].includes(params.get('userState')??'all')&&
-  (!params.get('source')||params.getAll('source').includes(provider?.id));
+  (!params.get('source')||!!provider&&params.getAll('source').includes(provider.id));
+ /** @param {URLSearchParams} params */
  function hint(params,explicit=false){
   if(!field.value.trim()||params.get('poolMetric')==='announcements')return '';
   if(unavailable)return '来源状态读取失败，请重新搜索';
@@ -26,7 +61,7 @@ export function createIndexClient({api,field,submit,info,counts,current,append,c
   const name=provider.name;
   if(!provider.enabled)return explicit||params.getAll('source').includes(provider.id)?name+' 已停用，仅搜索本地':'';
   if(!applicable(params)){
-   if(['saved','my_jobs'].includes(params.get('userState')))return '切到“全部岗位”后再搜索'+name;
+   if(['saved','my_jobs'].includes(params.get('userState')??''))return '切到“全部岗位”后再搜索'+name;
    if(params.has('source')&&!params.getAll('source').includes(provider.id))return '清除其他来源筛选后再搜索'+name;
    return '当前范围仅含本地岗位，回到全部岗位后再搜索'+name;
   }
@@ -34,7 +69,7 @@ export function createIndexClient({api,field,submit,info,counts,current,append,c
  }
  function report(){
   if(counts.querySelector('[data-number=jobs]')){
-   counts.firstChild.nodeValue=active?.message?'本地 ':'共 ';
+   /** @type {ChildNode} */(counts.firstChild).nodeValue=active?.message?'本地 ':'共 ';
   }
   // The first external hit may follow a full page of local cards. Never
   // move the reader automatically when a network reply arrives.
@@ -45,7 +80,7 @@ export function createIndexClient({api,field,submit,info,counts,current,append,c
    jump.textContent='查看'+active.message;
    jump.onclick=event=>{
     event.preventDefault();
-    const first=document.querySelector('#opportunity-list [data-search-preview]');
+    const first=/** @type {HTMLElement|null} */(document.querySelector('#opportunity-list [data-search-preview]'));
     if(!first)return;
     first.focus({preventScroll:true});
     first.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
@@ -62,6 +97,7 @@ export function createIndexClient({api,field,submit,info,counts,current,append,c
   report();
   if(had)clear();
  }
+ /** @param {URLSearchParams} next */
  function arm(next){
   reset();
   const q=field.value.trim();
@@ -69,6 +105,7 @@ export function createIndexClient({api,field,submit,info,counts,current,append,c
   active={q,rows:[],controller:new AbortController()};
   intent.set(next,active);
  }
+ /** @param {URLSearchParams} next @param {Promise<boolean>} local */
  async function afterLocal(next,local){
   const task=intent.get(next);
   if(!task)return;
@@ -93,7 +130,7 @@ export function createIndexClient({api,field,submit,info,counts,current,append,c
     task.rows=result.items.map(item=>({...item,searchPreview:result.token}));
     task.partial=result.partial;
     const reason=!result.matched?' 暂无匹配岗位':result.duplicates===result.matched?' 的匹配岗位已在本地':' 有结果，当前筛选下无新增岗位';
-    task.message=task.rows.length?summary(task):provider.name+reason+(result.partial?'（部分结果）':'');
+    task.message=task.rows.length?summary(provider.name,task):provider.name+reason+(result.partial?'（部分结果）':'');
     if(task.rows.length)append(task.rows);
    }else if(result.status==='limited')task.message=provider.name+' 请求较多，请稍后再搜';
    else if(result.status==='disabled'){
@@ -106,20 +143,16 @@ export function createIndexClient({api,field,submit,info,counts,current,append,c
   }
   report();
  }
- const summary=task=>provider.name+' · 未保存 '+task.rows.length+' 条'+(task.partial?'（部分结果）':'');
+ /** @param {Preview} item */
  function saved(item){
   if(!active?.rows.includes(item))return;
   active.rows=active.rows.filter(row=>row!==item);
-  active.message=active.rows.length?summary(active):'';
+  active.message=active.rows.length?summary(/** @type {IndexSource} */(provider).name,active):'';
  }
+ /** @param {URLSearchParams} next */
  function navigate(next){
   if(intent.has(next)||!active)return;
   // Switching the table/card view may change the local page size only.
-  const scope=query=>{
-   const copy=new URLSearchParams(query);
-   copy.delete('pageSize');copy.sort();
-   return copy.toString();
-  };
   if(scope(next)!==scope(current()))reset();
  }
  window.addEventListener('pagehide',reset);

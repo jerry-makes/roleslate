@@ -1,21 +1,34 @@
+// @ts-check
+/** @import {AnnouncementCard, SharedArticle, SavedPoster, PosterRequest, NoticeActions} from '../../ui/src/NoticeMaterial' */
+/** @template {keyof HTMLElementTagNameMap} K @param {HTMLElement} parent @param {K} tag @param {string} [text] */
 const add=(parent,tag,text)=>{const n=document.createElement(tag);n.textContent=text??'';parent.append(n);return n;};
-export function noticeLink(parent,title,raw){
+// Both the notice reader and the batch chooser use the same public link policy.
+/** @param {string} [raw] */
+export function noticeHref(raw){
  if(!raw)return;
- try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return;
-  const a=add(parent,'a',title);a.className='workbench-text-link';a.href=u.href;a.rel='noopener noreferrer';a.target='_blank';
+ try{
+  const u=new URL(raw);
+  if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)return u.href;
  }catch{/* No usable public link. */}
 }
+/** @param {HTMLElement} parent @param {string} title @param {string} [raw] */
+export function noticeLink(parent,title,raw){
+ const href=noticeHref(raw);if(!href)return;
+ const a=add(parent,'a',title);a.className='workbench-text-link';a.href=href;a.rel='noopener noreferrer';a.target='_blank';
+}
+/** @param {File} file */
 async function imagePayload(file){
  if(!['image/png','image/jpeg'].includes(file.type)||file.size>12000000)throw Error('请选择 PNG 或 JPEG 图片。');
  const image=await createImageBitmap(file);
  try{const scale=Math.min(1,2500/Math.max(image.width,image.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
-  const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  const ctx=/** @type {CanvasRenderingContext2D} */(canvas.getContext('2d'));ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
   for(const quality of [.9,.72,.5]){const data=canvas.toDataURL('image/jpeg',quality).split(',')[1];if(data.length<=960000)return data;}
   throw Error('图片较大，请选取岗位所在区域。');
  }finally{image.close();}
 }
 export {posterRoleSuggestions} from './poster-roles.mjs';
 import {posterRoleSuggestions} from './poster-roles.mjs';
+/** @param {NoticeActions} actions */
 export function noticeMaterialReader({host,api,manual,table,onSaved}){
  const resources=add(host,'div');resources.hidden=true;
  const tools=add(host,'div');tools.className='source-materials';
@@ -24,15 +37,18 @@ export function noticeMaterialReader({host,api,manual,table,onSaved}){
  input.oninput=()=>{clipboardHtml='';};
  input.onpaste=e=>{
   const html=e.clipboardData?.getData('text/html');if(!html||!/<table\b/i.test(html))return;
-  e.preventDefault();clipboardHtml=html;input.value=e.clipboardData.getData('text/plain')||'已粘贴表格';
+  e.preventDefault();clipboardHtml=html;input.value=/** @type {DataTransfer} */(e.clipboardData).getData('text/plain')||'已粘贴表格';
  };
  const parse=add(pasted,'button','读取表格');parse.type='button';parse.onclick=()=>{if(!input.value.trim()){input.focus();return;}table(clipboardHtml||input.value,clipboardHtml?'html':'tsv');};
  const picker=add(host,'input');picker.type='file';picker.accept='image/png,image/jpeg';picker.hidden=true;
  const select=add(tools,'button','识别本地海报');select.type='button';select.onclick=()=>picker.click();
  const state=add(host,'div');state.setAttribute('role','status');
- let revision=0,controller,activeOutput;
+ let revision=0;
+ /** @type {AbortController|undefined} */ let controller;
+ /** @type {HTMLElement|null|undefined} */ let activeOutput;
  function suspend(){revision++;controller?.abort();if(activeOutput?.textContent==='正在识别图片…')activeOutput.replaceChildren();}
  function reset(){suspend();activeOutput?.replaceChildren();activeOutput=null;state.replaceChildren();resources.replaceChildren();resources.hidden=true;picker.value='';}
+ /** @param {AnnouncementCard[]|undefined} items @param {string} [article] @param {HTMLElement} [parent] @param {string} [evidence] @param {SharedArticle} [shared] */
  function show(items,article,parent=resources,evidence,shared){
   parent.replaceChildren();parent.hidden=false;
   for(const item of items||[]){
@@ -43,7 +59,7 @@ export function noticeMaterialReader({host,api,manual,table,onSaved}){
     if(item.posterToken){
      const read=add(row,'button','识别海报');read.type='button';
      const output=add(row,'div');output.setAttribute('role','status');
-     read.onclick=()=>recognize(()=>({posterToken:item.posterToken}),item.title||'招聘海报',item.url,output);
+     read.onclick=()=>recognize(()=>({posterToken:/** @type {string} */(item.posterToken)}),item.title||'招聘海报',item.url,output);
     }
    }
   }
@@ -58,6 +74,7 @@ export function noticeMaterialReader({host,api,manual,table,onSaved}){
    };
   }
  }
+ /** @param {string} text @param {string} name @param {string|undefined} imageUrl @param {HTMLElement} output */
  function reviewText(text,name,imageUrl,output){
   const label=add(output,'label','核对图片文字'),body=add(label,'textarea');body.rows=6;body.value=text;
   const selection=()=>body.value.slice(body.selectionStart,body.selectionEnd).trim();
@@ -69,6 +86,7 @@ export function noticeMaterialReader({host,api,manual,table,onSaved}){
   const list=add(group,'ul');
   const orgLabel=add(group,'label','招聘单位'),org=add(orgLabel,'input');org.maxLength=200;
   const preview=add(group,'button','核对所选岗位');preview.type='button';
+  /** @type {Set<string>} */
   const roles=new Set();
   const update=()=>{
    const title=selection();
@@ -97,12 +115,14 @@ export function noticeMaterialReader({host,api,manual,table,onSaved}){
   preview.onclick=()=>{
    if(preview.disabled)return;
    const grid=document.createElement('table');
+   /** @param {string[]} values @param {'td'|'th'} tag */
    const row=(values,tag)=>{const tr=add(grid,'tr');for(const v of values)add(tr,tag,v);};
    row(['岗位名称','招聘单位','海报出处'],'th');
    for(const title of roles)row([title,org.value.trim(),imageUrl||name],'td');
    table(grid.outerHTML,'html');
   };
  }
+ /** @param {()=>PosterRequest|Promise<PosterRequest>} payload @param {string} name @param {string} [imageUrl] @param {HTMLElement} [output] */
  async function recognize(payload,name,imageUrl,output=state){
   const id=++revision;controller?.abort();controller=new AbortController();
   activeOutput?.replaceChildren();activeOutput=output;output.textContent='正在识别图片…';
@@ -110,13 +130,14 @@ export function noticeMaterialReader({host,api,manual,table,onSaved}){
    const result=await api('/poster-text','POST',data,{signal:controller.signal});if(id!==revision)return;
    output.replaceChildren();if(result.error){output.textContent=result.error;return;}
    reviewText(result.text,name,imageUrl,output);
-  }catch(error){if(id===revision)output.textContent=['请选择 PNG 或 JPEG 图片。','图片较大，请选取岗位所在区域。'].includes(error.message)?error.message:'未能识别图片，请重新选择。';}
+  }catch(error){if(id===revision)output.textContent=['请选择 PNG 或 JPEG 图片。','图片较大，请选取岗位所在区域。'].includes(/** @type {Error} */(error).message)?/** @type {Error} */(error).message:'未能识别图片，请重新选择。';}
  }
  picker.onchange=()=>{
-  const file=picker.files[0];if(!file)return;
+  const file=/** @type {FileList} */(picker.files)[0];if(!file)return;
   picker.value='';void recognize(async()=>({image:await imagePayload(file)}),file.name);
  };
  function clear(){reset();input.value='';clipboardHtml='';pasted.open=false;}
+ /** @param {SavedPoster} poster */
  function reviewSaved(poster){
   reset();resources.hidden=false;
   noticeLink(resources,'原海报',poster.url);

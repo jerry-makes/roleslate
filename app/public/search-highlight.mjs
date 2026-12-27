@@ -1,6 +1,11 @@
+// @ts-check
+/** @typedef {{words?:boolean,trim?:boolean,caseSensitive?:boolean}} HighlightOptions */
+/** @type {WeakMap<Element,string>} */
 const previous=new WeakMap();
 // Presentation only: highlight text that actually occurs in a visible field.
+/** @param {string} text */
 const escapePattern=text=>text.replace(/[.*+?^\x24{}()|[\]\\]/g,'\\$&');
+/** @param {unknown} value @param {unknown} query @param {HighlightOptions} [options] */
 export function searchTextParts(value,query,{words=false,trim=true,caseSensitive=false}={}){
  const text=String(value??''),raw=String(query??''),term=trim?raw.trim():raw;
  if(!term.trim()||!text)return [{text,match:false}];
@@ -14,6 +19,7 @@ export function searchTextParts(value,query,{words=false,trim=true,caseSensitive
  if(end<text.length)parts.push({text:text.slice(end),match:false});
  return parts;
 }
+/** @template {Element|null|undefined} T @param {T} element @param {unknown} value @param {unknown} query @param {HighlightOptions} [options] @returns {T} */
 export function highlightSearch(element,value,query,options){
  if(!element)return element;
  const stamp=JSON.stringify([value,query,options]);
@@ -26,6 +32,7 @@ export function highlightSearch(element,value,query,options){
  }));
  return element;
 }
+/** @param {unknown} value @param {unknown} query @param {(text:string)=>string} escapeText @param {HighlightOptions} [options] */
 export function highlightSearchHtml(value,query,escapeText,options){
  return searchTextParts(value,query,options).map(({text,match})=>{
   const safe=escapeText(text);

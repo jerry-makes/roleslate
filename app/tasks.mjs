@@ -1,3 +1,5 @@
+// @ts-check
+/** @import {TaskRecord, LiveRun, RunnerPorts, TaskRunner} from './task-contract.ts' */
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { TASK_ACTIONS } from "./task-actions.mjs";
@@ -5,20 +7,27 @@ import { taskDeadline } from "./ai-timing.mjs";
 export { TASK_ACTIONS } from "./task-actions.mjs";
 
 // One runner per independent scope or job. Creation is serialized within that scope.
+/** @param {RunnerPorts} ports @returns {TaskRunner} */
 export function createTaskRunner({ store, execute, invalidate, log = () => {}, timeoutMs = taskDeadline(), timeoutForTask = () => timeoutMs, jobWorkspaceId = null, allowedActions = TASK_ACTIONS, governanceLifecycle }) {
-  const owner = randomUUID(), active = new Map(), controllers=new Map(), locks = new Map(), terminal = new Map();
+  const owner = randomUUID(), active = /** @type {Map<string,Promise<void>>} */ (new Map()),
+    controllers=/** @type {Map<string,LiveRun>} */ (new Map()),
+    locks = /** @type {Map<string,Promise<unknown>>} */ (new Map()),
+    terminal = /** @type {Map<string,TaskRecord>} */ (new Map());
+  /** @param {TaskRecord} task @param {string} name */
   const event = (task, name) => log({ event: name, taskId: task.task_id,
     action: task.task_type, status: task.status,
     elapsedMs: Math.max(0, Date.parse(task.finished_at ?? new Date().toISOString()) -
       Date.parse(task.started_at ?? task.created_at)) });
+  /** @template T @param {string} key @param {()=>Promise<T>} work @returns {Promise<T>} */
   const serial = (key, work) => {
     const next = (locks.get(key) ?? Promise.resolve()).then(work);
     locks.set(key, next.catch(() => {}));
     return next;
   };
+  /** @param {string} key @returns {Promise<TaskRecord | null>} */
   const read = async (key) => {
     let task = await store.readTask(key);
-    if (task && terminal.get(key)?.task_id === task.task_id) return terminal.get(key);
+    if (task && terminal.get(key)?.task_id === task.task_id) return /** @type {TaskRecord} */ (terminal.get(key));
     if (task && ["pending", "running"].includes(task.status) && task.owner !== owner) {
       task = { ...task, status: "interrupted", finished_at: new Date().toISOString(),
         error: "task_interrupted", result: null };
@@ -27,16 +36,23 @@ export function createTaskRunner({ store, execute, invalidate, log = () => {}, t
       event(task, "task_interrupted");
     }
     const run=controllers.get(key);
-    if (run?.id===task?.task_id && run?.stage && task.status==='running') return {...task, analysisStage:run.stage};
+    if (run?.id===task?.task_id && run?.stage &&
+        /** @type {TaskRecord} */ (task).status==='running')
+      return {.../** @type {TaskRecord} */ (task), analysisStage:run.stage};
     return task;
   };
+  /** @param {string} key @param {TaskRecord} task */
   async function run(key, task) {
     const controller=new AbortController();
     const reportable=['/api/profile/analyze','/api/profile/answer','/api/profile/proactive'].includes(task.task_type);
+    /** @type {LiveRun} */
     const runState={id:task.task_id,controller,stage:null,changed:reportable?new AbortController():null};
     controllers.set(key,runState);
-    let timer,timedOut=false;
+    /** @type {NodeJS.Timeout | undefined} */
+    let timer;
+    let timedOut=false;
     const progress=()=>{if(!controller.signal.aborted)timer?.refresh();};
+    /** @param {string} stage */
     const reportStage=stage=>{
       if(!runState.changed||controller.signal.aborted||controllers.get(key)!==runState||runState.stage===stage)return;
       progress();
@@ -65,7 +81,7 @@ export function createTaskRunner({ store, execute, invalidate, log = () => {}, t
           (result.body.profile ? "current-profile" : "current-job") };
     } catch (error) {
       try {governanceLifecycle?.taskFailed(task);}catch { /* Preserve ledger holds on persistence failure. */ }
-      task = { ...task, status: "failed", error: timedOut ? "task_timeout" : error.message === "task_cancelled" ? "task_cancelled" : error.message === "task_timeout" ?
+      task = { ...task, status: "failed", error: timedOut ? "task_timeout" : /** @type {Error} */ (error).message === "task_cancelled" ? "task_cancelled" : /** @type {Error} */ (error).message === "task_timeout" ?
         "task_timeout" : "task_execution_failed", result: null };
     } finally {
       clearTimeout(timer);
@@ -99,6 +115,7 @@ export function createTaskRunner({ store, execute, invalidate, log = () => {}, t
           return previous;
         }
         if (!authorize()) throw new Error("beta_rate_limit");
+        /** @type {TaskRecord} */
         const task = { task_id: randomUUID(), task_type: action, owner, status: "pending",
           job_workspace_id: jobWorkspaceId,
           created_at: new Date().toISOString(), started_at: null, finished_at: null,

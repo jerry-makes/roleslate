@@ -1,14 +1,27 @@
+// @ts-check
+import {MAIL_BODY_BYTES,MAIL_BODY_CHARS} from './mail-content-status.mjs';
 import {simpleParser} from 'mailparser';
 import {htmlToText} from 'html-to-text';
 
-export const MAIL_BODY_BYTES=262144,MAIL_BODY_CHARS=30000;
+/** @typedef {import('../ui/src/mail-body-contract.ts').MailContent} MailContent
+ * @typedef {import('../ui/src/mail-body-contract.ts').PartReader} PartReader
+ * @typedef {import('../ui/src/mail-body-contract.ts').BodyNode} BodyNode
+ */
+export {MAIL_BODY_BYTES,MAIL_BODY_CHARS};
 const options={skipHtmlToText:false,skipTextToHtml:true,skipImageLinks:true,maxHtmlLengthToParse:MAIL_BODY_BYTES};
+/** @param {unknown} value */
 const clean=value=>String(value??'').replace(/\r\n?/g,'\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'').trim();
+/** @param {string} body
+ * @param {MailContent['bodyState']} bodyState
+ * @param {MailContent['bodyFormat']} [bodyFormat]
+ * @param {boolean} [truncated]
+ * @returns {MailContent} */
 const result=(body,bodyState,bodyFormat='text',truncated=false)=>({body:body.slice(0,MAIL_BODY_CHARS),bodyState,bodyFormat,bodyTextVersion:2,truncated:truncated||body.length>MAIL_BODY_CHARS});
 
 const comments=/<!--[\s\S]*?-->|&lt;!--[\s\S]*?--&gt;/gi;
 const markup=/<(?:html|head|body|table|tbody|div|span|p|br|a|style|script|img|font|td|tr)\b[^>]*>/i;
 const address=/https?:\/\/[^\s<>\u3000\u3002\uff0c\uff1b\uff09\u3011\]"']+/gi;
+/** @param {string} value */
 function redirect(value){
  try{
   const u=new URL(value);
@@ -16,9 +29,11 @@ function redirect(value){
     (u.searchParams.has('qs')||u.href.length>100||/^\/(?:click|track|open)\//i.test(u.pathname));
  }catch{return false}
 }
+/** @param {string} text */
 function noisy(text){
  return /<!--|&lt;!--/i.test(text)||markup.test(text)||(text.match(address)??[]).some(redirect);
 }
+/** @param {unknown} value */
 function plainText(value){
  const raw=clean(value);
  if(!noisy(raw))return raw;
@@ -27,13 +42,18 @@ function plainText(value){
 }
 // Noise reduction for existing caches as well as newly synced messages.
 // Keep redirect targets copyable, out of the prose. Never navigate to a URL.
+/** @param {unknown} value
+ * @returns {import('../ui/src/mail-body-contract.ts').ReadableLetter} */
 export function mailReading(value){
  let body=clean(value);
  if(!body||!noisy(body)&&!body.includes('http'))return {body};
  if(noisy(body)){
   try{body=plainText(body)}catch{body=body.replace(comments,'')}
  }
- const extra=new Set(),seen=new Set();
+ /** @type {Set<string>} */
+ const extra=new Set();
+ /** @type {Set<string>} */
+ const seen=new Set();
  const lines=body.split('\n').map(line=>{
   let v=line.replace(address,url=>{
    if(!redirect(url))return url;
@@ -47,6 +67,9 @@ export function mailReading(value){
  const display=lines.join('\n').trim();
  return {body:extra.size?display.replace(/\n(?:[ \t]*\n){2,}/g,'\n\n'):display,...(extra.size?{redirectLinks:[...extra]}:{})};
 }
+/** @param {string|undefined} plain
+ * @param {string} html
+ * @returns {{body:string,format:MailContent['bodyFormat']}} */
 function selectBody(plain,html){
  const raw=clean(plain);
  if(html&&(!raw||noisy(raw))){
@@ -68,6 +91,7 @@ function selectBody(plain,html){
  return {body:plainText(raw),format:'text'};
 }
 
+/** @param {string} html */
 function readableHtml(html){
   // A separate conversion config is needed: MailParser's built-in conversion
   // wraps at 80 columns, so storing it fixes visual line breaks into the body.
@@ -92,6 +116,8 @@ function readableHtml(html){
 }
 // HTML is converted locally to inert text. Raw HTML, embedded files and image URLs
 // are never returned to the browser, fetched or retained in the mail cache.
+/** @param {Buffer|string} source
+ * @returns {Promise<MailContent & {parsed?:import('mailparser').ParsedMessage}>} */
 export async function parseMailBody(source){
   if(!source?.length)throw Error('mail_body_unavailable');
   if(source.length>MAIL_BODY_BYTES)return result('','too_large');
@@ -107,48 +133,129 @@ export async function parseMailBody(source){
 
 // BODYSTRUCTURE is metadata only. Never descend into attachments or forwarded
 // message/rfc822 files, even if they contain text that resembles a body.
-export function mailBodyParts(structure){
-  const parts=[];let seen=0,groupCount=0,encrypted=false,attachments=false,images=false,unsupported=false;
-  function visit(n,depth=0,group=null){
-    if(!n||++seen>200||depth>20){unsupported=true;return;}
-    const type=String(n.type??'').toLowerCase(),disposition=String(n.disposition??'').toLowerCase();
-    if(/encrypted|pkcs7-mime/.test(type)){encrypted=true;return;}
-    if(disposition==='attachment'||n.dispositionParameters?.filename||n.parameters?.name||type==='message/rfc822'){attachments=true;return;}
-    if(n.childNodes){const alternative=type==='multipart/alternative'?(group??groupCount++):group;for(const child of n.childNodes)visit(child,depth+1,alternative);return;}
-    if(type==='text/plain'||type==='text/html'){const part=n.part||'1';if(/^[1-9]\d*(?:\.[1-9]\d*)*$/.test(part))parts.push({...n,part,type,group:group??groupCount++});else unsupported=true;}
-    else if(type.startsWith('image/'))images=true;else if(type)unsupported=true;
-  }
-  visit(structure);
-  return {parts:parts.sort((a,b)=>a.group-b.group||(a.type==='text/html')-(b.type==='text/html')),emptyState:encrypted?'encrypted':images?'images':attachments?'attachments':'unsupported'};
-}
-export async function readMailBodyParts(client,uid,structure,operation,signal){
-  const {parts,emptyState}=mailBodyParts(structure);if(!parts.length)return result('',emptyState);
-  let bytes=0,last=result('','empty'),oversize=false,attempts=0;const bodies=new Map();
-  // One text alternative, then HTML if necessary. A shared byte budget also
-  // bounds pathological multipart trees; attachments are never downloaded.
-  for(const part of parts){
-    const prior=bodies.get(part.group);
-    if(prior&&!(prior.preferHtml&&part.type==='text/html'))continue;
-    if(++attempts>8){oversize=true;break;}
-    if(bytes>=MAIL_BODY_BYTES){oversize=true;break;}
-    const remaining=MAIL_BODY_BYTES-bytes;
-    let read;
-    try{read=await operation('body',async()=>{
-      const download=await client.download(String(uid),part.part,{uid:true,maxBytes:remaining+1,chunkSize:16384});
-      if(!download?.content)throw Error('mail_body_unavailable');
-      const chunks=[];let length=0;
-      try{for await(const chunk of download.content){signal.throwIfAborted();length+=chunk.length;if(length>remaining)break;chunks.push(chunk);}}
-      finally{download.content.destroy();}
-      bytes+=length;return length>remaining?null:Buffer.concat(chunks).toString('utf8');
-    });}catch(error){if(!prior||signal.aborted)throw error;continue;}
-    if(read===null){oversize=true;continue;}
-    // ImapFlow.download decodes transfer encoding and converts text to UTF-8.
-    last=await operation('parsing',()=>parseMailBody(Buffer.from('Content-Type: '+part.type+'; charset=utf-8\r\n\r\n'+read)));
-    if(last.body){
-      if(prior){const chosen=selectBody(prior.original,read);if(chosen.format!=='html')continue;last=result(chosen.body,'ready','html');}
-      bodies.set(part.group,{...last,original:read,preferHtml:part.type==='text/plain'&&noisy(read),bodyFormat:part.type==='text/html'?'html':'text'});
+/** @param {BodyNode | null | undefined} structure
+ * @returns {import('../ui/src/mail-body-contract.ts').PartSelection}
+ */
+export function mailBodyParts(structure) {
+  /** @type {import('../ui/src/mail-body-contract.ts').InlinePart[]} */
+  const parts = [];
+  let seen = 0, groupCount = 0, encrypted = false, attachments = false, images = false;
+
+  /** @param {BodyNode | null | undefined} node
+   * @param {number} [depth]
+   * @param {number | null} [group]
+   */
+  function visit(node,depth=0,group=null) {
+    if (!node || ++seen > 200 || depth > 20) return;
+    const type = String(node.type ?? '').toLowerCase();
+    const disposition = String(node.disposition ?? '').toLowerCase();
+    if (/encrypted|pkcs7-mime/.test(type)) {
+      encrypted = true;
+      return;
     }
+    if (disposition === 'attachment' || node.dispositionParameters?.filename ||
+        node.parameters?.name || type === 'message/rfc822') {
+      attachments = true;
+      return;
+    }
+    if (node.childNodes) {
+      const alternative = type === 'multipart/alternative' ? (group ?? groupCount++) : group;
+      for (const child of node.childNodes) visit(child,depth+1,alternative);
+      return;
+    }
+    if (type === 'text/plain' || type === 'text/html') {
+      const part = node.part || '1';
+      if (/^[1-9]\d*(?:\.[1-9]\d*)*$/.test(part)) {
+        parts.push({...node,part,type,group:group ?? groupCount++});
+      }
+    } else if (type.startsWith('image/')) images = true;
   }
-  if(bodies.size){const chosen=[...bodies.values()];return result(chosen.map(b=>b.body).join('\n\n'),'ready',chosen.some(b=>b.bodyFormat==='html')?'html':'text',oversize||chosen.some(b=>b.truncated)||new Set(parts.map(p=>p.group)).size>bodies.size);}
-  return oversize?result('','too_large'):last;
+
+  visit(structure);
+  parts.sort((a,b) => a.group-b.group || Number(a.type === 'text/html')-Number(b.type === 'text/html'));
+  const emptyState = encrypted ? 'encrypted' : images ? 'images' : attachments ? 'attachments' : 'unsupported';
+  return {parts,emptyState};
+}
+
+/** @param {PartReader} client
+ * @param {number|string} uid
+ * @param {string} part
+ * @param {number} remaining
+ * @param {AbortSignal} signal
+ */
+async function readChunkedText(client,uid,part,remaining,signal) {
+  const download = await client.download(String(uid),part,{uid:true,maxBytes:remaining+1,chunkSize:16384});
+  if (!download?.content) throw Error('mail_body_unavailable');
+  const chunks = [];
+  let length = 0;
+  try {
+    for await (const chunk of download.content) {
+      signal.throwIfAborted();
+      length += chunk.length;
+      if (length > remaining) break;
+      chunks.push(chunk);
+    }
+  } finally {
+    download.content.destroy();
+  }
+  // ImapFlow already decodes transfer encoding and converts text to UTF-8.
+  return {length,text:length > remaining ? null : Buffer.concat(chunks).toString('utf8')};
+}
+
+/** @param {PartReader} client
+ * @param {string|number} uid
+ * @param {BodyNode | null | undefined} structure
+ * @param {import('../ui/src/mail-body-contract.ts').ReadOperation} operation
+ * @param {AbortSignal} signal
+ */
+export async function readMailBodyParts(client,uid,structure,operation,signal) {
+  const {parts,emptyState} = mailBodyParts(structure);
+  if (!parts.length) return result('',emptyState);
+  let bytes = 0, last = result('','empty'), oversize = false, attempts = 0;
+  /** @type {Map<number,import('../ui/src/mail-body-contract.ts').Alternative>} */
+  const bodies = new Map();
+
+  // Prefer plain text, then try HTML only when needed. All parts share a budget.
+  for (const part of parts) {
+    const prior = bodies.get(part.group);
+    if (prior && !(prior.preferHtml && part.type === 'text/html')) continue;
+    if (++attempts > 8 || bytes >= MAIL_BODY_BYTES) {
+      oversize = true;
+      break;
+    }
+    const remaining = MAIL_BODY_BYTES - bytes;
+    let read;
+    try {
+      read = await operation('body',async () => {
+        const chunk = await readChunkedText(client,uid,part.part,remaining,signal);
+        bytes += chunk.length;
+        return chunk.text;
+      });
+    } catch (error) {
+      if (!prior || signal.aborted) throw error;
+      continue;
+    }
+    if (read === null) {
+      oversize = true;
+      continue;
+    }
+    last = await operation('parsing',() =>
+      parseMailBody(Buffer.from('Content-Type: '+part.type+'; charset=utf-8\r\n\r\n'+read)));
+    if (!last.body) continue;
+    if (prior) {
+      const chosen = selectBody(prior.original,read);
+      if (chosen.format !== 'html') continue;
+      last = result(chosen.body,'ready','html');
+    }
+    bodies.set(part.group,{
+      ...last,original:read,preferHtml:part.type === 'text/plain' && noisy(read),
+      bodyFormat:part.type === 'text/html' ? 'html' : 'text'
+    });
+  }
+  if (!bodies.size) return oversize ? result('','too_large') : last;
+  const chosen = [...bodies.values()];
+  const incomplete = oversize || chosen.some(b => b.truncated) ||
+    new Set(parts.map(p => p.group)).size > bodies.size;
+  return result(chosen.map(b => b.body).join('\n\n'),'ready',
+    chosen.some(b => b.bodyFormat === 'html') ? 'html' : 'text',incomplete);
 }

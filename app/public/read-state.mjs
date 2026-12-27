@@ -1,8 +1,14 @@
+// @ts-check
 // Presentation lifecycle only. Domain controllers own requests, errors and data.
+import {prefersReducedMotion as reduced} from './presentation-values.mjs';
+/** @typedef {HTMLElement|null|undefined} Region */
+/** @typedef {{label?:string,retain?:boolean,deferIndicator?:boolean}} ReadOptions */
+/** @type {WeakMap<HTMLElement,()=>void>} */
 const regions=new WeakMap();
-const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.dataset.reduceMotion==='true';
+/** @param {string} label */
 function indicator(label){const n=document.createElement('span');n.className='read-indicator';n.role='status';const glyph=document.createElement('span');glyph.className='read-spinner';glyph.setAttribute('aria-hidden','true');const text=document.createElement('span');text.className='visually-hidden';text.textContent=label;n.append(glyph,text);return n;}
 // Inline reads share the regional spinner. Updating textContent removes the entire indicator.
+/** @param {Element} host @param {string} label */
 export function showReadPlaceholder(host, label) {
   const notice = indicator(label);
   notice.className = 'inline-read-indicator';
@@ -14,15 +20,17 @@ export function showReadPlaceholder(host, label) {
 }
 // Register ownership immediately, even if a fast read won't need a visible
 // indicator. Reduced motion suppresses the CSS delay, so defer just the glyph.
+/** @param {Region} root @param {ReadOptions} [options] */
 export function beginPanelRead(root,options){
  return beginRegionRead(root,{...options,deferIndicator:reduced()});
 }
 
+/** @param {Region} root @param {ReadOptions} [options] */
 export function beginRegionRead(root,{label='正在读取内容',retain=false,deferIndicator=false}={}){
  if(!root)return()=>{};regions.get(root)?.();
  const priorBusy=root.getAttribute('aria-busy'),hadClass=root.classList.contains('read-region'),n=indicator(label);
  root.classList.add('read-region');root.dataset.regionRead=retain?'refresh':'initial';root.setAttribute('aria-busy','true');root.append(n);
- let timer;
+ /** @type {ReturnType<typeof setTimeout>|undefined} */ let timer;
  if(deferIndicator){
   n.style.visibility='hidden';
   timer=setTimeout(()=>{n.style.visibility='';},140);
@@ -30,10 +38,15 @@ export function beginRegionRead(root,{label='正在读取内容',retain=false,de
  let finished=false;const done=()=>{if(finished)return;finished=true;clearTimeout(timer);n.remove();if(regions.get(root)!==done)return;regions.delete(root);delete root.dataset.regionRead;if(!hadClass)root.classList.remove('read-region');if(priorBusy===null)root.removeAttribute('aria-busy');else root.setAttribute('aria-busy',priorBusy);};
  regions.set(root,done);return done;
 }
-let pageFinished=false,timer,pendingMainFocus,timeoutToast,timeoutPending=false;
+let pageFinished=false;
+/** @type {ReturnType<typeof setTimeout>|undefined} */ let timer;
+/** @type {Element|null|undefined} */ let pendingMainFocus;
+/** @type {import('./ui-surfaces.mjs').ResultToast|null|undefined} */ let timeoutToast;
+let timeoutPending=false;
 function focusMain(){const main=document.querySelector('main');if(!main||main.inert)return;main.tabIndex=-1;main.dataset.skipFocus='true';main.focus({preventScroll:true});main.scrollIntoView({block:'start',behavior:'instant'});main.addEventListener('blur',()=>delete main.dataset.skipFocus,{once:true});}
 // Give the route's read the first connection and store slots. Secondary
 // controls remain live while it loads, and a slow route cannot hold them up.
+/** @param {()=>unknown} start */
 export function afterPrimaryRead(start){
  if(!document.querySelector('main[data-page-read=loading]')){start();return;}
  const controller=new AbortController(),options={once:true,signal:controller.signal};
@@ -48,6 +61,7 @@ export function afterPrimaryRead(start){
 // The placeholder itself owns the slow path. Fade the live layer from its
 // current strength, including a read that finished halfway through its entry.
 // No copied content, extra interaction delay or second animation on the page.
+/** @param {Region} layer */
 export function releaseReadLayer(layer){
  if(!layer)return;
  if(reduced()||!layer.isConnected){layer.remove();return;}
@@ -59,10 +73,11 @@ export function releaseReadLayer(layer){
  const remove=()=>layer.remove();
  exit.finished.then(remove,remove);
 }
+/** @param {readonly (string|undefined)[]} [paths] */
 export function settlePageRead(paths){
  if(paths&&!paths.includes(document.body.dataset.route))return;
  timeoutPending=false;timeoutToast?.dismiss?.();timeoutToast=null;
- const main=document.querySelector('main[data-page-read]');if(!main||pageFinished)return;
+ const main=/** @type {HTMLElement|null} */ (document.querySelector('main[data-page-read]'));if(!main||pageFinished)return;
  const placeholder=document.getElementById('page-read-indicator'),wasVisible=placeholder&&!placeholder.hidden;
  pageFinished=true;clearTimeout(timer);main.dataset.pageRead='ready';main.inert=false;main.removeAttribute('aria-hidden');main.removeAttribute('aria-busy');
  const root=document.documentElement,workspace=root.hasAttribute('data-rail-workspace');

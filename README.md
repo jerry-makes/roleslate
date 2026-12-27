@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jerry-makes/roleslate/releases/download/v1.0.0/workbench-1.0.0-win-x64.exe"><img src="./assets/readme/download.svg" width="272" alt="下载 RoleSlate v1.0.0 的 Windows x64 安装程序"></a>
+  <a href="https://github.com/jerry-makes/roleslate/releases/download/v1.0.1/workbench-1.0.1-win-x64.exe"><img src="./assets/readme/download.svg" width="272" alt="下载 RoleSlate v1.0.1 的 Windows x64 安装程序"></a>
 </p>
 
 [![岗位池中的统计看板、岗位筛选及卡片列表，可收藏岗位或加入跟进](./assets/readme/pool-view.svg)](./assets/readme/pool-view.svg)
@@ -25,11 +25,11 @@
 
 桌面版适用于 **Windows x64**，无需另行安装 Node.js 或数据库。
 
-1. 从 [v1.0.0 发布页](https://github.com/jerry-makes/roleslate/releases/tag/v1.0.0) 下载 [Windows 安装程序](https://github.com/jerry-makes/roleslate/releases/download/v1.0.0/workbench-1.0.0-win-x64.exe) 和 [SHA256SUMS.txt](https://github.com/jerry-makes/roleslate/releases/download/v1.0.0/SHA256SUMS.txt)。
+1. 从 [v1.0.1 发布页](https://github.com/jerry-makes/roleslate/releases/tag/v1.0.1) 下载 [Windows 安装程序](https://github.com/jerry-makes/roleslate/releases/download/v1.0.1/workbench-1.0.1-win-x64.exe) 和 [SHA256SUMS.txt](https://github.com/jerry-makes/roleslate/releases/download/v1.0.1/SHA256SUMS.txt)。
 2. 在下载目录打开 PowerShell，执行以下命令。将输出的 `Hash` 与校验文件中**同名安装包**的 SHA-256 逐位比对。两者一致后运行安装程序。若不一致，请停止安装并重新下载。
 
    ```powershell
-   Get-FileHash .\workbench-1.0.0-win-x64.exe -Algorithm SHA256
+   Get-FileHash .\workbench-1.0.1-win-x64.exe -Algorithm SHA256
    ```
 
 3. 启动「RoleSlate 求职工作台」，按欢迎页指引查看新手路线图。关闭后可通过窗口右上角的问号重新打开教程。
@@ -158,7 +158,7 @@ RoleSlate 从 GitHub Releases 获取最新稳定版的更新清单，并校验�
 
 ## 源码运行
 
-开发环境需要 Windows x64、Node.js 22.13 或更高版本以及 npm。下载 [roleslate-1.0.0-source.zip](https://github.com/jerry-makes/roleslate/releases/download/v1.0.0/roleslate-1.0.0-source.zip)，完整解压后在项目根目录运行以下命令。首次安装依赖需要联网，建议使用独立开发档案。
+开发环境需要 Windows x64、Node.js 22.13 或更高版本以及 npm。下载 [roleslate-1.0.1-source.zip](https://github.com/jerry-makes/roleslate/releases/download/v1.0.1/roleslate-1.0.1-source.zip)，完整解压后在项目根目录运行以下命令。首次安装依赖需要联网，建议使用独立开发档案。
 
 ```powershell
 npm ci
@@ -171,7 +171,8 @@ npm run dev:desktop
 | 目录 | 技术与职责 |
 | --- | --- |
 | `app/` | Node.js 本地服务、SQLite 数据存储及求职业务逻辑 |
-| `app/public/` | HTML、CSS 和 JavaScript 界面及交互 |
+| `app/public/` | 页面入口、样式和界面交互 |
+| `ui/` | React 组件、TypeScript 类型与 Vite 构建 |
 | `desktop/` | Electron 主进程、预加载、系统集成与更新校验 |
 | `scripts/` | 开发检查及 Windows 构建脚本 |
 

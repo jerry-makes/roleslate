@@ -1,11 +1,46 @@
+// @ts-check
 const { contextBridge, ipcRenderer } = require('electron');
+/** @typedef {import('../ui/preload-contract.ts').PreloadAPI} PreloadAPI */
+/** @typedef {import('../ui/preload-contract.ts').RailState} RailState */
+/** @typedef {import('../ui/preload-contract.ts').RailTheme} RailTheme */
+
 // A one-way signal only. No callback, profile data or IPC handle crosses the bridge.
 ipcRenderer.on('desktop:navigation-stayed',()=>window.dispatchEvent(new Event('career-navigation-stayed')));
-let presentationInitial={};try{const argument=process.argv.find(value=>value.startsWith('--career-presentation='));if(argument){const value=JSON.parse(decodeURIComponent(argument.slice('--career-presentation='.length)));presentationInitial={fontSize:'compact',reduceMotion:value.reduceMotion===true,colorMode:['light','dark','system'].includes(value.colorMode)?value.colorMode:'light',accent:['purple','blue','teal'].includes(value.accent)||/^#[0-9a-f]{6}$/i.test(value.accent)?value.accent:'purple',...(['theme','system'].includes(value.pointerMode)?{pointerMode:value.pointerMode}:{}),...(['areas','tree'].includes(value.sidebarMode)?{sidebarMode:value.sidebarMode}:{}),...(typeof value.treeFolded==='boolean'?{treeFolded:value.treeFolded}:{}),...(typeof value.defaultAccent==='boolean'?{defaultAccent:value.defaultAccent}:{})};}}catch{}
-contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
+
+/** @param {string[]} argv @returns {PreloadAPI['presentation']['initial']} */
+function initialPresentation(argv) {
+  const prefix='--career-presentation=';
+  try {
+    const argument=argv.find(item=>item.startsWith(prefix));
+    if (!argument) return {};
+    const value=JSON.parse(decodeURIComponent(argument.slice(prefix.length)));
+    return {
+      fontSize:'compact',
+      reduceMotion:value.reduceMotion===true,
+      colorMode:['light','dark','system'].includes(value.colorMode)?value.colorMode:'light',
+      accent:['purple','blue','teal'].includes(value.accent)||/^#[0-9a-f]{6}$/i.test(value.accent)?value.accent:'purple',
+      ...(['theme','system'].includes(value.pointerMode)?{pointerMode:value.pointerMode}:{}),
+      ...(['areas','tree'].includes(value.sidebarMode)?{sidebarMode:value.sidebarMode}:{}),
+      ...(typeof value.treeFolded==='boolean'?{treeFolded:value.treeFolded}:{}),
+      ...(typeof value.defaultAccent==='boolean'?{defaultAccent:value.defaultAccent}:{})
+    };
+  } catch {
+    return {};
+  }
+}
+
+const presentationInitial=initialPresentation(process.argv);
+const tourPrefix='--career-tours=';
+const tours=(process.argv.find(item=>item.startsWith(tourPrefix))?.slice(tourPrefix.length)||'').split(',').filter(Boolean);
+
+contextBridge.exposeInMainWorld('desktopAPI', Object.freeze(/** @satisfies {PreloadAPI} */ ({
   notificationDisposition:input=>ipcRenderer.invoke('desktop:notification-disposition',input),
-  system:Object.freeze({preferences:()=>ipcRenderer.invoke('desktop:system-preferences'),save:input=>ipcRenderer.invoke('desktop:system-save',input),about:()=>ipcRenderer.invoke('desktop:system-info')}),
-  updates:Object.freeze({
+  system:Object.freeze(/** @satisfies {PreloadAPI['system']} */ ({
+    preferences:()=>ipcRenderer.invoke('desktop:system-preferences'),
+    save:input=>ipcRenderer.invoke('desktop:system-save',input),
+    about:()=>ipcRenderer.invoke('desktop:system-info')
+  })),
+  updates:Object.freeze(/** @satisfies {PreloadAPI['updates']} */ ({
     setAutoDownload:enabled=>ipcRenderer.invoke('desktop:update-auto-download',enabled),
     status:()=>ipcRenderer.invoke('desktop:update-status'),
     check:()=>ipcRenderer.invoke('desktop:update-check'),
@@ -19,13 +54,20 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
       ipcRenderer.on('desktop:update-changed',refresh);
       return ()=>ipcRenderer.removeListener('desktop:update-changed',refresh);
     },
-  }),
-  generatedFiles:Object.freeze({prepareDownload:input=>ipcRenderer.invoke('desktop:document-prepare-download',input),directory:()=>ipcRenderer.invoke('desktop:document-directory'),revealDirectory:()=>ipcRenderer.invoke('desktop:document-directory-reveal'),choose:()=>ipcRenderer.invoke('desktop:document-directory-choose'),reset:()=>ipcRenderer.invoke('desktop:document-directory-reset'),reveal:input=>ipcRenderer.invoke('desktop:document-reveal',input)}),
+  })),
+  generatedFiles:Object.freeze(/** @satisfies {PreloadAPI['generatedFiles']} */ ({
+    prepareDownload:input=>ipcRenderer.invoke('desktop:document-prepare-download',input),
+    directory:()=>ipcRenderer.invoke('desktop:document-directory'),
+    revealDirectory:()=>ipcRenderer.invoke('desktop:document-directory-reveal'),
+    choose:()=>ipcRenderer.invoke('desktop:document-directory-choose'),
+    reset:()=>ipcRenderer.invoke('desktop:document-directory-reset'),
+    reveal:input=>ipcRenderer.invoke('desktop:document-reveal',input)
+  })),
   ...(process.argv.some(arg=>arg.startsWith('--career-roadmap='))?{roadmap:Object.freeze({
     seen:process.argv.includes('--career-roadmap=seen'),markSeen:()=>ipcRenderer.invoke('desktop:roadmap-seen'),
     ...(process.argv.includes('--career-roadmap-practice')?{practice:Object.freeze({enter:()=>ipcRenderer.invoke('desktop:roadmap-practice-enter'),leave:()=>ipcRenderer.invoke('desktop:roadmap-practice-leave')})}:{})
   })}:{}),
-  tours:Object.freeze({initial:Object.freeze((process.argv.find(value=>value.startsWith('--career-tours='))?.slice('--career-tours='.length)||'').split(',').filter(Boolean)),mark:id=>ipcRenderer.invoke('desktop:tour-seen',id)}),
+  tours:Object.freeze({initial:Object.freeze(tours),mark:id=>ipcRenderer.invoke('desktop:tour-seen',id)}),
   presentation: Object.freeze({initial:Object.freeze(presentationInitial),save:input=>ipcRenderer.invoke('desktop:presentation-save',input)}),
   status: () => ipcRenderer.invoke('desktop:status'),
   save: input => ipcRenderer.invoke('desktop:save', input),
@@ -42,7 +84,7 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
   diagnostics: () => ipcRenderer.invoke('desktop:diagnostics'),
   copyDiagnostics: () => ipcRenderer.invoke('desktop:copy-diagnostics'),
   exportDiagnostics: () => ipcRenderer.invoke('desktop:export-diagnostics'),
-  support: Object.freeze({
+  support:Object.freeze(/** @satisfies {PreloadAPI['support']} */ ({
     saveLog: errors => ipcRenderer.invoke('desktop:settings-log-save',errors),
     revealLog: id => ipcRenderer.invoke('desktop:settings-log-reveal',id),
     reportVersion: 2,
@@ -52,7 +94,7 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
     copyNote: input => ipcRenderer.invoke('desktop:support-copy-note',input),
     copy: input => ipcRenderer.invoke('desktop:support-copy',input),
     export: input => ipcRenderer.invoke('desktop:support-export',input),
-  }),
+  })),
   backup: Object.freeze({
     status: () => ipcRenderer.invoke('desktop:backup-status'),
     export: input => ipcRenderer.invoke('desktop:backup-export', input),
@@ -60,7 +102,7 @@ contextBridge.exposeInMainWorld('desktopAPI', Object.freeze({
     restore: input => ipcRenderer.invoke('desktop:backup-restore', input),
     cancel: token => ipcRenderer.invoke('desktop:backup-cancel', token),
   }),
-}));
+})));
 
 // The desktop can host navigation in a persistent child
 // view. Keep native links here as the single path through session restore,
@@ -82,14 +124,17 @@ if(process.argv.includes('--career-pinned-sidebar')){
     document.documentElement?.removeAttribute('data-rail-covered');
   });
   window.addEventListener('DOMContentLoaded',()=>{
-    const sidebar=document.getElementById('app-sidebar'),root=document.documentElement;
-    if(!sidebar||!available){ipcRenderer.send('rail:state',null);return;}
-    const items=[...sidebar.querySelectorAll('.brand,.side-tools button,.area-button,.side-leaf')];
+    const element=document.getElementById('app-sidebar'),root=document.documentElement;
+    if(!element||!available){ipcRenderer.send('rail:state',null);return;}
+    const sidebar=element;
+    const items=/** @type {HTMLElement[]} */ ([...sidebar.querySelectorAll('.brand,.side-tools button,.area-button,.side-leaf')]);
     const narrow=matchMedia('(max-width:760px)');
     const themeKeys=['data-color-mode','data-theme','data-accent','data-picked-purple','data-reduce-motion','data-pointer-mode'];
     const menu=sidebar.querySelector('.area-nav');
     const needsReservation=location.pathname==='/settings'&&!CSS.supports('left','anchor(--workspace-rail right)');
-    let scrollTop=0,frame;
+    let scrollTop=0;
+    /** @type {number|null|undefined} */
+    let frame;
     ipcRenderer.on('rail:scroll',(_event,offset)=>{
       scrollTop=offset;
       // Keep the covered document layer aligned before a native view handoff.
@@ -98,19 +143,26 @@ if(process.argv.includes('--career-pinned-sidebar')){
     // close() clears :modal immediately, while Chromium still composites the
     // dialog and its backdrop. Keep the document rail in that same layer
     // until the actual top-layer exit, including interrupted/nested closes.
+    /** @type {Set<Element>} */
     const covers=new Set();
     function covered(){
       for(const dialog of document.querySelectorAll('dialog:modal'))covers.add(dialog);
       let exiting=false;
       for(const dialog of covers){
         if(dialog.matches(':modal'))continue;
-        if(dialog.isConnected&&getComputedStyle(dialog).overlay==='auto')exiting=true;
+        if(dialog.isConnected&&/** @type {CSSStyleDeclaration & {overlay?:string}} */ (getComputedStyle(dialog)).overlay==='auto')exiting=true;
         else covers.delete(dialog);
       }
       if(exiting&&!frame)frame=requestAnimationFrame(()=>{frame=null;sync();});
       return narrow.matches||covers.size||document.querySelector('#roadmap-surface:popover-open,.driver-active');
     }
-    let previous,connected=false,paintPending=false,blend,started;
+    let connected=false,paintPending=false;
+    /** @type {string|undefined} */
+    let previous;
+    /** @type {Animation|null|undefined} */
+    let blend;
+    /** @type {number|undefined} */
+    let started;
     function holdingPage(){
       if(document.querySelector('#page-read-indicator[hidden]'))return true;
       if(root.hasAttribute('data-route-paint')){paintPending=true;return true;}
@@ -118,10 +170,11 @@ if(process.argv.includes('--career-pinned-sidebar')){
         paintPending=false;
         // A heavy first paint can separate a CSS unpause from the actual
         // compositor start. Observe the live transition, never a fixed delay.
-        blend=document.getAnimations().find(a=>a.effect?.pseudoElement==='::view-transition-new(workbench-page)');
+        blend=document.getAnimations().find(a=>
+          /** @type {KeyframeEffect|null} */ (a.effect)?.pseudoElement==='::view-transition-new(workbench-page)');
         if(blend){
           const release=()=>{
-            if(blend?.startTime!=null)started=performance.timeOrigin+blend.startTime;
+            if(blend?.startTime!=null)started=performance.timeOrigin+/** @type {number} */ (blend.startTime);
             blend=null;sync();
           };
           blend.ready.then(release,release);
@@ -144,6 +197,7 @@ if(process.argv.includes('--career-pinned-sidebar')){
       root.toggleAttribute('data-rail-covered',!on&&!narrow.matches&&covers.size>0);
       if(!on&&covers.size&&menu)menu.scrollTop=scrollTop;
       if(!on)document.querySelector('.side-hint')?.classList.remove('shown');
+      /** @type {RailState|null} */
       const state=on?{
         holding:holdingPage(),started,
         width,modeWidth:Number(sidebar.dataset.modeWidth)||0,tree:root.hasAttribute('data-side-tree'),fold:root.hasAttribute('data-side-fold'),
@@ -168,7 +222,7 @@ if(process.argv.includes('--career-pinned-sidebar')){
     document.addEventListener('toggle',sync,true);
     document.addEventListener('close',sync,true);
     window.addEventListener('pageshow',()=>{previous=undefined;sync();});
-    ipcRenderer.on('rail:ready',(_event,tourStyle)=>{
+    ipcRenderer.on('rail:ready',(_event,/** @type {RailTheme | undefined} */ tourStyle)=>{
       if(root.hasAttribute('data-roadmap-practice')){
         for(const [key,value] of Object.entries(tourStyle?.theme??{})){
           if(value===null)root.removeAttribute(key);else root.setAttribute(key,value);
@@ -179,8 +233,12 @@ if(process.argv.includes('--career-pinned-sidebar')){
       }
       connected=true;previous=undefined;sync();
     });
-    const topLink=()=>document.querySelector('.settings-appearance-screen .reference-heading button')??[...document.querySelectorAll('#workspace-topbar a,#workspace-topbar button')].find(el=>el.offsetWidth&&!el.disabled);
-    const skip=document.querySelector('[data-skip-main]');
+    const topLink=()=>/** @type {HTMLButtonElement|null} */ (
+      document.querySelector('.settings-appearance-screen .reference-heading button'))??
+      /** @type {(HTMLElement & {disabled?:boolean})[]} */ (
+        [...document.querySelectorAll('#workspace-topbar a,#workspace-topbar button')])
+        .find(el=>el.offsetWidth&&!el.disabled);
+    const skip=/** @type {HTMLElement|null} */ (document.querySelector('[data-skip-main]'));
     ipcRenderer.on('rail:activate',(_event,index)=>{
       if(!available||covered())return;
       items[index]?.click();
@@ -190,16 +248,16 @@ if(process.argv.includes('--career-pinned-sidebar')){
         e.preventDefault();ipcRenderer.send('rail:enter',e.shiftKey);
       }
     });
-    ipcRenderer.on('rail:leave',(_event,reverse)=>(reverse?skip:topLink())?.focus({focusVisible:true}));
+    ipcRenderer.on('rail:leave',(_event,reverse)=>(reverse?skip:topLink())?.focus(/** @type {FocusOptions & {focusVisible:true}} */ ({focusVisible:true})));
     ipcRenderer.on('rail:hint',(_event,index,y)=>{
-      const tip=document.querySelector('.side-hint'),el=items[index];
+      const tip=/** @type {HTMLElement|null} */ (document.querySelector('.side-hint')),el=items[index];
       if(!tip)return;
       if(!el||!root.hasAttribute('data-pinned-rail')||covered()){tip.classList.remove('shown');return;}
       const group=el.closest('.side-branch');
       // Width changes resend the same hint each frame. Replacing its text
       // node invalidates document-wide :has() rules, including long lists.
       const label=(group?group.getAttribute('aria-label')+' · ':'')+el.getAttribute('aria-label');
-      const text=tip.firstChild??tip.appendChild(document.createTextNode(''));
+      const text=/** @type {Text} */(tip.firstChild??tip.appendChild(document.createTextNode('')));
       if(text.data!==label)text.data=label;
       tip.style.left=sidebar.getBoundingClientRect().right+8+'px';
       tip.style.top=Math.max(5,Math.min(y-tip.offsetHeight/2,innerHeight-tip.offsetHeight-5))+'px';

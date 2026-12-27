@@ -1,19 +1,24 @@
+// @ts-check
+/** @import {Dispatcher, TransportOptions, PostOptions} from "./execution-contract.ts" */
 export const DEEPSEEK_ENDPOINT='https://api.deepseek.com/responses';
 export const DEEPSEEK_MODEL='deepseek-flash';
 
 // HTTP component only: it creates no authority, task, budget, credential store
 // or retry loop. Existing semantic.mjs owns parsing, validation and settlement.
+/** @param {Dispatcher & {networkStub?: typeof fetch}} [options] */
 export function createOfficialDeepSeekTransport({consumeContext,getCredential,networkStub}={}) {
   return createTransport({executionKind:'MOCK',consumeContext,getCredential,send:networkStub});
 }
 export const createMockTransport=createOfficialDeepSeekTransport;
 
+/** @param {Dispatcher & {fetchImpl?: typeof fetch}} [options] */
 export function createLocalLiveTransport({consumeContext,getCredential,fetchImpl=fetch}={}) {
   return createTransport({executionKind:'LOCAL_LIVE',consumeContext,getCredential,send:fetchImpl});
 }
 
+/** @param {TransportOptions} options */
 function createTransport({executionKind,consumeContext,getCredential,send}) {
-  return async(endpoint,options,context)=>{
+  return /** @param {string} endpoint @param {PostOptions} options @param {object} context */ async(endpoint,options,context)=>{
     try {
       if(endpoint!==DEEPSEEK_ENDPOINT || options?.method!=='POST' ||
           !(options.signal instanceof AbortSignal) || typeof consumeContext!=='function' ||

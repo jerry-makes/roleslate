@@ -1,3 +1,8 @@
+// @ts-check
+import {watchTourExample} from './appearance-page.mjs';
+export {showResumeExample} from './appearance-page.mjs';
+
+/** @type {Record<string,Parameters<typeof watchTourExample>[3]>} */
 const examples = {
   home:['产品运营（准备投递）','查看进展','岗位已进入准备投递阶段。'],
   jobs:['产品运营实习生（杭州）','查看岗位','职责：整理用户反馈，跟进产品数据。','收藏','已收藏'],
@@ -15,86 +20,31 @@ const examples = {
   ai:['演示连接（文本模型）','查看模型','该连接配置了一个文本模型。']
 };
 
+/** @param {string} id @param {number|undefined} count @param {boolean} [eligible] */
 export function updateTourInventory(id,count,eligible=true) {
   const main=document.querySelector('main');
   if(!main)return;
-  const value=Number.isSafeInteger(count)&&count>=0&&eligible?String(count):'';
+  const value=Number.isSafeInteger(count)&&/** @type {number} */(count)>=0&&eligible?String(count):'';
   if(main.dataset.tourInventory===id && main.dataset.tourCount===value)return;
   main.dataset.tourInventory=id;
   main.dataset.tourCount=value;
   document.dispatchEvent(new Event('tour-inventory-changed'));
 }
 
+/** @param {string} id */
 function eligible(id) {
   const main=document.querySelector('main');
   return main?.dataset.pageRead==='ready' && main.dataset.tourInventory===id && main.dataset.tourCount==='0' &&
     !main.querySelector('[data-load-state="error"],[data-load-error="true"],[aria-busy="true"]') &&
-    ![...main.querySelectorAll('input[type=search],input[placeholder*="搜索"]')].some(el=>el.getClientRects().length&&el.value.trim());
+    ![...main.querySelectorAll('input[type=search],input[placeholder*="搜索"]')].some(el=>el.getClientRects().length&&/** @type {HTMLInputElement} */(el).value.trim());
 }
 
+/**
+ * @param {string|undefined} id
+ * @param {Parameters<typeof watchTourExample>[0]} popover
+ * @param {AbortSignal} signal
+ * @param {()=>void} refresh
+ */
 export function attachTourExample(id,popover,signal,refresh) {
-  if (!id||!examples[id])return;
-  let panel;
-  const render=()=>{
-    if(!eligible(id)){if(panel){panel.remove();panel=null;refresh();}return;}
-    if(panel)return;
-    const [title,action,body,change,changed]=examples[id];
-    panel=document.createElement('section');panel.className='workbench-tour-example';panel.setAttribute('aria-label','示例');
-    const label=document.createElement('strong');label.textContent='示例';
-    const record=document.createElement('span');record.textContent=title;
-    const detail=document.createElement('details'),summary=document.createElement('summary'),info=document.createElement('p');
-    summary.textContent=action;info.textContent=body;detail.append(summary,info);
-    if(change){
-      const button=document.createElement('button');button.type='button';button.textContent=change;button.setAttribute('aria-pressed','false');
-      button.onclick=()=>{const pressed=button.getAttribute('aria-pressed')==='true';button.setAttribute('aria-pressed',String(!pressed));button.textContent=pressed?change:changed;};
-      detail.append(button);
-    }
-    detail.addEventListener('toggle',refresh,{signal});
-    panel.append(label,record,detail);popover.footer.before(panel);refresh();
-  };
-  document.addEventListener('tour-inventory-changed',render,{signal});
-  document.addEventListener('input',render,{signal});
-  signal.addEventListener('abort',()=>panel?.remove(),{once:true});
-  render();
-}
-
-export function showResumeExample(lesson, state, popover) {
-  if (!lesson) return;
-  const panel = document.createElement('section');
-  panel.className = 'workbench-tour-example';
-  panel.setAttribute('aria-label','示例');
-  const add = (tag, text, parent = panel) => {
-    const node = document.createElement(tag);
-    node.textContent = text;
-    parent.append(node);
-    return node;
-  };
-  add('strong', '示例');
-  if (lesson === 'role') {
-    const label = add('label','期望岗位');
-    const input = add('input','',label);
-    input.value = state.role;
-    input.oninput = () => { state.role = input.value; state.saved = false; };
-  } else if (lesson === 'reference') {
-    const label = add('label','');
-    const input = add('input','',label);
-    input.type = 'checkbox';
-    input.checked = state.reference;
-    label.append('引用：校园活动复盘');
-    input.onchange = () => { state.reference = input.checked; state.saved = false; };
-  } else if (lesson === 'preview') {
-    add('span',state.role || '简历');
-    const sections = ['教育经历　信息管理专业'];
-    if (state.reference) sections.push('项目经历　校园活动复盘');
-    for (const section of sections) add('p',section);
-  } else if (lesson === 'save') {
-    const save = add('button',state.saved ? '已保存示例' : '保存示例');
-    save.type = 'button';
-    save.onclick = () => { state.saved = true; save.textContent = '已保存示例'; };
-  } else {
-    const details = add('details','');
-    add('summary','导出预览',details);
-    add('p',state.role || '简历',details);
-  }
-  popover.footer.before(panel);
+  if(id&&examples[id])watchTourExample(popover,signal,refresh,examples[id],()=>eligible(id));
 }

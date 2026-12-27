@@ -206,10 +206,14 @@ export function feedCandidates(raw,type,url,{metadata=false}={}){
  }
  return rows;
 }
+// Encode plain text nodes only. This is not an HTML or URL sanitizer.
+export function escapeNoticeText(text) {
+ return text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+}
+
 export function clipboardTable(raw,format){
  if(format==='html')return raw;
- const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
- return '<table>'+raw.split(/\r?\n/).filter(line=>line.trim()).map(line=>'<tr>'+line.split('\t').map(value=>'<td>'+escape(value)+'</td>').join('')+'</tr>').join('')+'</table>';
+ return '<table>'+raw.split(/\r?\n/).filter(line=>line.trim()).map(line=>'<tr>'+line.split('\t').map(value=>'<td>'+escapeNoticeText(value)+'</td>').join('')+'</tr>').join('')+'</table>';
 }
 // Match the publisher's rights declaration to an image actually visible in this article.
 function articleImageLicenses(doc,resources,base){

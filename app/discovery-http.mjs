@@ -1,7 +1,10 @@
+// @ts-check
+/** @import {Opportunity} from './discovery-contract.ts' */
 import { randomUUID } from "node:crypto";
 import { opportunityFromSource, dedupeOpportunities } from "./job-discovery.mjs";
 
 // Discovery is deliberately separate from semantic actions and their task runner.
+/** @param {import('./discovery-contract.ts').DiscoveryRequest} ports */
 export async function discoveryRequest({ request, key, store, source, fetchSource, readJson, rateAllowed }) {
   const path = request.url;
   if (request.method === "GET" && path === "/api/profile/discovery") return {
@@ -19,7 +22,7 @@ export async function discoveryRequest({ request, key, store, source, fetchSourc
     throw new Error("beta_rate_limit");
   if (path === "/api/profile/discovery/search") {
     const latest = await source.search(input, await direction());
-    if (input.page > 1) {
+    if ((input.page ?? 0) > 1) {
       const previous = (await store.readDiscovery(key)).latest;
       if (!previous || previous.query !== latest.query || previous.location !== latest.location || previous.source_filter !== latest.source_filter)
         throw new Error("invalid_search");
@@ -28,14 +31,15 @@ export async function discoveryRequest({ request, key, store, source, fetchSourc
     return { discovery: await store.commitSearch(key, latest) };
   }
   if (path === "/api/profile/discovery/url") {
-    const latest = { id: randomUUID(), query: "", location: "", source: "manual", searched_at: new Date().toISOString() };
-    const opportunity = opportunityFromSource({ source_url: input.url }, { sourceType: "manual", direction: await direction(), sessionId: latest.id });
+    const header = { id: randomUUID(), query: "", location: "", source: "manual", searched_at: new Date().toISOString() };
+    const opportunity = opportunityFromSource({ source_url: /** @type {string} */ (input.url) }, { sourceType: "manual", direction: await direction(), sessionId: header.id });
     // Establish a recoverable source record even when the page cannot be read.
     const previous = await store.readDiscovery(key);
-    latest.results = [opportunity, ...(previous.latest?.results ?? []).filter((row) => row.canonical_url !== opportunity.canonical_url)].slice(0, 20);
-    const state = await store.commitSearch(key, latest);
+    const results = [opportunity, ...(previous.latest?.results ?? []).filter((row) => row.canonical_url !== opportunity.canonical_url)].slice(0, 20);
+    const state = await store.commitSearch(key, { ...header, results });
     const item = state.latest.results.find((row) => row.canonical_url === opportunity.canonical_url);
-    return preview(item);
+    // A successful commit includes the just-inserted canonical URL.
+    return preview(/** @type {Opportunity} */ (item));
   }
   const state = await store.readDiscovery(key);
   const item = [...state.saved, ...(state.latest?.results ?? [])].find((row) => row.id === input.id);
@@ -49,6 +53,7 @@ export async function discoveryRequest({ request, key, store, source, fetchSourc
   if (path === "/api/profile/discovery/save") return store.editOpportunity(key, item.id, "save");
   if (path === "/api/profile/discovery/delete") return store.editOpportunity(key, item.id, "delete");
   throw new Error("invalid_discovery_operation");
+  /** @param {Opportunity} opportunity */
   async function preview(opportunity) {
     if (opportunity.raw_job_text) return { discovery: await store.readDiscovery(key), opportunity };
     let parsed;

@@ -1,3 +1,4 @@
+// @ts-check
 // Independent of module imports: a failed entry module must still offer recovery.
 (() => {
   // Delay visibility, not completion. This also works when all motion is disabled.
@@ -9,7 +10,7 @@
   }, deadline);
   const timer = setTimeout(() => {
     if (!document.querySelector('main[data-page-read="loading"]')) return;
-    const recovery = document.querySelector('.page-read-recovery');
+    const recovery = /** @type {HTMLElement|null} */ (document.querySelector('.page-read-recovery'));
     if (recovery) recovery.hidden = false;
   }, 15000);
   const clear = () => {clearTimeout(reveal);clearTimeout(timer);};

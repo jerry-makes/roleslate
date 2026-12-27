@@ -1,8 +1,17 @@
+// @ts-check
+/** @typedef {import('./discovery-contract.ts').Discovery} Discovery */
+/** @typedef {import('./discovery-contract.ts').SourceJob} SourceJob */
+/** @typedef {import('./discovery-contract.ts').SourceRef} SourceRef */
+/** @typedef {import('./discovery-contract.ts').Opportunity} Opportunity */
+/** @typedef {import('./discovery-contract.ts').Direction} Direction */
 import { randomUUID } from "node:crypto";
 import { canonicalURL, sourceURL, sourceHash, sourceDate, plainText } from "./job-source.mjs";
 
+/** @returns {Discovery} */
 export const emptyDiscovery = () => ({ latest: null, saved: [] });
+/** @param {unknown} value */
 const text = (value, max = 500) => typeof value === "string" ? plainText(value).slice(0, max) : null;
+/** @param {SourceJob} item @param {{sourceName?:string, sourceType?:string, stamp?:string, direction?:Direction|null, sessionId?:string}} context */
 export function opportunityFromSource(item, context) {
   const url = canonicalURL(item.source_url), stamp = context.stamp ?? new Date().toISOString();
   const name = context.sourceName || new URL(url).hostname;
@@ -17,8 +26,19 @@ export function opportunityFromSource(item, context) {
     role_direction_id: context.direction?.id ?? null, role_direction_name: context.direction?.name ?? null,
     search_session_id: context.sessionId ?? null, converted_workspace_id: null, created_at: stamp, updated_at: stamp };
 }
+/** @template {Opportunity} T
+ * @param {T[]} items
+ * @returns {(T & {source_refs:SourceRef[]})[]} */
 export function dedupeOpportunities(items) {
-  const ids = new Map(), urls = new Map(), names = new Map(), results = [];
+  /** @typedef {T & {source_refs:SourceRef[]}} Match */
+  /** @type {Map<string,Match>} */
+  const ids = new Map();
+  /** @type {Map<string,Match>} */
+  const urls = new Map();
+  /** @type {Map<string,Match>} */
+  const names = new Map();
+  /** @type {Match[]} */
+  const results = [];
   for (const item of items) {
     const external = item.source_external_id ? `${item.source_name}:${item.source_external_id}` : null;
     const fallback = !external && item.title && item.company && item.location ? JSON.stringify([item.title, item.company, item.location]) : null;
@@ -30,6 +50,7 @@ export function dedupeOpportunities(items) {
   }
   return results;
 }
+/** @template {Discovery} T @param {T} state */
 export function validateDiscovery(state) {
   if (!state || !Array.isArray(state.saved) || state.latest && !Array.isArray(state.latest.results)) throw new Error("invalid_discovery");
   for (const items of [state.saved, state.latest?.results ?? []]) {
@@ -42,8 +63,10 @@ export function validateDiscovery(state) {
   }
   return state;
 }
+/** @param {import('./discovery-contract.ts').SearchOptions} [options] */
 export function createJobSearchSource({ name, searchJobs, filters = [], timeoutMs = 10000 } = {}) {
   return { name: name || null, configured: typeof searchJobs === "function", filters,
+    /** @param {{query:string,location?:string}} input @param {Direction|null} [direction] */
     async search(input, direction = null) {
       if (typeof searchJobs !== "function") throw new Error("search_source_not_configured");
       if (typeof input.query !== "string" || !input.query.trim() || input.query.length > 200 ||
@@ -52,6 +75,7 @@ export function createJobSearchSource({ name, searchJobs, filters = [], timeoutM
       const id = randomUUID(), stamp = new Date().toISOString();
       // Only query/location and supported filters cross this adapter; no Profile, Evidence or role reasoning.
       const signal = AbortSignal.timeout(timeoutMs);
+      /** @type {SourceJob[]} */
       const rows = await new Promise((resolve, reject) => {
         const abort = () => reject(new Error("search_source_timeout"));
         signal.addEventListener("abort", abort, { once: true });

@@ -1,3 +1,5 @@
+// @ts-check
+/** @import {Rule,Guidance,Cause,DiagnosticEvidence,SourceObservation,LocalRecord,Report,ReportInput} from '../troubleshooting-contract.ts' */
 // Evidence rules and export validation are shared by the renderer and the local save dialog.
 export const TROUBLESHOOTING_FORMAT='career-troubleshooting-v1';
 export const featureLabels={source:'招聘来源',ai:'AI',ui:'界面或其他功能'};
@@ -10,6 +12,7 @@ export const pageLabels={
 export const causeLabels={external:'外部服务',environment:'本机配置或连接',product:'工作台执行异常',unknown:'原因待确认'};
 export const severityLabels={blocking:'主要功能无法继续',partial:'部分操作受影响',minor:'轻微影响',unknown:'未填写'};
 export const frequencyLabels={always:'每次出现',sometimes:'偶尔出现',once:'仅遇到一次',unknown:'未记录'};
+/** @template {object} MapType @param {MapType} map @param {unknown} key @returns {key is keyof MapType & string} */
 const known=(map,key)=>typeof key==='string'&&Object.hasOwn(map,key);
 
 const external={
@@ -45,8 +48,11 @@ const unknown={
  insufficient:{title:'目前没有足够证据定位原因',steps:['先在原页面记录一次完整操作和可见错误。','填写现象、期望和复现步骤，预览问题报告；也可以下载只读排查说明。']},
 };
 
+/** @type {ReadonlySet<string|undefined>} */
 const setupCodes=new Set(['ai_model_required','ai_strength_required','discovery_ai_search_setup']);
+/** @type {ReadonlySet<string|undefined>} */
 const loginCodes=new Set(['source_login_required','source_session_expired','source_verification_required','source_login_incomplete']);
+/** @type {Record<string, Rule>} */
 const rules={
  source_access_required:[external,'access'],source_policy_restricted:[external,'policy'],source_http_gone:[external,'moved'],
  source_rate_limited:[external,'limit'],ai_rate_limited:[external,'limit'],discovery_ai_search_rate_limited:[external,'limit'],
@@ -59,41 +65,51 @@ const rules={
  discovery_source_structure_changed:[unknown,'structure'],discovery_source_identity_mismatch:[unknown,'structure'],source_identity_mismatch:[unknown,'structure'],
  browser_script_error:[product,'ui'],
 };
+/** @type {ReadonlySet<string|undefined>} */
 const otherCodes=new Set(['ai_network_failed','ai_provider_failed','discovery_ai_search_unsupported','source_network_failed',
  'source_page_unavailable','source_fetch_failed','ai_diagnosis_unavailable','request_transport_or_format','ai_invalid_response']);
+/** @param {string|undefined} code */
 const codeAllowed=code=>setupCodes.has(code)||loginCodes.has(code)||otherCodes.has(code)||known(rules,code);
+/** @type {ReadonlySet<string|undefined>} */
 const networkReasons=new Set(['proxy','dns','tls','connection','timeout','unknown']);
+/** @param {unknown} value */
 const time=value=>typeof value==='string'&&value.length<40&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():null;
-const status=value=>Number.isInteger(value)&&value>=100&&value<=599?value:null;
+/** @param {number|undefined} value */
+const status=value=>/** @type {(n: unknown) => n is number} */ (Number.isInteger)(value)&&value>=100&&value<=599?value:null;
+/** @param {DiagnosticEvidence} [input] @returns {DiagnosticEvidence} */
 export function diagnosticEvidence(input={}){
  if(!input||typeof input!=='object')return {};
+ /** @type {DiagnosticEvidence} */
  const result={};
  if(codeAllowed(input.code))result.code=input.code;
  if(status(input.httpStatus))result.httpStatus=input.httpStatus;
  if(networkReasons.has(input.network))result.network=input.network;
  if(time(input.at))result.at=time(input.at);
  if(time(input.retryAt))result.retryAt=time(input.retryAt);
- const windowSize=Date.parse(input.windowEnd)-Date.parse(input.windowStart);
- if(time(input.windowStart)&&time(input.windowEnd)&&windowSize>=0&&windowSize<=7*86400000&&Number.isSafeInteger(input.recorded)&&input.recorded>=1&&input.recorded<=1000000){
+ const windowSize=Date.parse(/** @type {string} */ (input.windowEnd))-Date.parse(/** @type {string} */ (input.windowStart));
+ if(time(input.windowStart)&&time(input.windowEnd)&&windowSize>=0&&windowSize<=7*86400000&&/** @type {(n: unknown) => n is number} */ (Number.isSafeInteger)(input.recorded)&&input.recorded>=1&&input.recorded<=1000000){
   result.windowStart=time(input.windowStart);result.windowEnd=time(input.windowEnd);result.recorded=input.recorded;
  }
  return result;
 }
 
+/** @param {DiagnosticEvidence} [value] @returns {Guidance & {kind:Cause, rule:string, evidence:DiagnosticEvidence}} */
 export function diagnoseIssue(value={}){
  const evidence=diagnosticEvidence(value),code=evidence.code;
+ /** @type {Rule} */
  let match=known(rules,code)?rules[code]:[unknown,'insufficient'];
  if(setupCodes.has(code))match=[environment,'model'];
  if(loginCodes.has(code))match=[external,'login'];
  if(code==='ai_network_failed')match=evidence.network==='timeout'?[unknown,'timeout']:
   known(environment,evidence.network)?[environment,evidence.network]:[unknown,'insufficient'];
- if(code==='ai_provider_failed'&&evidence.httpStatus>=500)match=[external,'incident'];
+ if(code==='ai_provider_failed'&&/** @type {number} */ (evidence.httpStatus)>=500)match=[external,'incident'];
  if(code==='source_http_gone'&&evidence.httpStatus!==410)match=[unknown,'insufficient'];
  const [group,rule]=match;
  const kind=group===external?'external':group===environment?'environment':group===product?'product':'unknown';
  return {kind,rule,...group[rule],evidence};
 }
 
+/** @param {SourceObservation|null|undefined} row @returns {DiagnosticEvidence} */
 export function sourceEvidence(row){
  if(!row||row.removed||row.removedAt)return {};
  const connected=row.connection?.status;
@@ -104,6 +120,7 @@ export function sourceEvidence(row){
   retryAt:row.waitingForRetry?row.nextRetryAt:undefined});
 }
 
+/** @type {Record<string,string[]>} */
 const modulesByPage={
  '/':['home-view.mjs','shell-client.mjs'], '/settings':['settings-workspace.mjs','troubleshooting-view.mjs','shell-client.mjs'],
  '/opportunities':['opportunities-client.mjs','pool-update-card.mjs','pool-sync-panel.mjs'],
@@ -114,6 +131,7 @@ const modulesByPage={
  '/resume':['resume-client.mjs'], '/resumes':['resume-manager.mjs'], '/analysis':['analysis-client.mjs'],
  '/mailbox':['mailbox-client.mjs'], '/automations':['automations-client.mjs'], '/assistant':['workbench-client.mjs']
 };
+/** @param {LocalRecord[]} rows @param {string} page @returns {DiagnosticEvidence} */
 export function localEvidence(rows=[],page,now=Date.now()){
  const from=now-7*86400000,knownModules=modulesByPage[page]??[];
  const local=rows.filter(row=>row?.route===page&&['browser_error','unhandled_promise'].includes(row.category)&&
@@ -124,6 +142,7 @@ export function localEvidence(rows=[],page,now=Date.now()){
 }
 
 // Free text is visibly redacted before the preview and checked again by native export.
+/** @param {unknown} value */
 export function redactTroubleshootingText(value,max=1600){
  if(typeof value!=='string')return '';
  const text=value.normalize('NFKC').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g,'').slice(0,max*2);
@@ -142,12 +161,15 @@ export function redactTroubleshootingText(value,max=1600){
  }).join('\n').trim().slice(0,max);
 }
 
+/** @param {ReportInput} [input] @returns {Report} */
 export function troubleshootingReport(input={}){
  const feature=known(featureLabels,input.feature)?input.feature:'ui';
  const page=known(pageLabels,input.page)?input.page:'other';
  const kind=input.kind==='agent'?'agent':'report';
  const evidence=diagnosticEvidence(input.evidence);
- const result=diagnoseIssue(evidence),record={format:TROUBLESHOOTING_FORMAT,kind,feature,page,
+ const result=diagnoseIssue(evidence);
+ /** @type {Report} */
+ const record={format:TROUBLESHOOTING_FORMAT,kind,feature,page,
   createdAt:time(input.createdAt)??new Date().toISOString()};
  if(Array.isArray(input.diagnosticLog))record.diagnosticLog=input.diagnosticLog.slice(-100).flatMap(row=>{
    if(!time(row?.time)||!['browser_error','unhandled_promise','request_error','operation_error'].includes(row.category))return [];
@@ -161,11 +183,11 @@ export function troubleshootingReport(input={}){
  if(input.environment&&typeof input.environment==='object'){
   const {version,platform}=input.environment;
   record.environment={
-   platform:['win32','darwin','linux','web'].includes(platform)?platform:'web',
+   platform:/** @type {readonly unknown[]} */ (['win32','darwin','linux','web']).includes(platform)?/** @type {'win32'|'darwin'|'linux'|'web'} */ (platform):'web',
    version:typeof version==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[a-z\d.]{1,18})?$/i.test(version)?version:null,
   };
  }
- for(const key of ['position','actual','expected','steps']){
+ for(const key of /** @type {const} */ (['position','actual','expected','steps'])){
   const text=redactTroubleshootingText(input[key],key==='position'?160:1600);
   if(text)record[key]=text;
  }
@@ -175,6 +197,7 @@ export function troubleshootingReport(input={}){
  return record;
 }
 
+/** @param {ReportInput} input */
 export function troubleshootingNote(input){
  const record=troubleshootingReport(input),result=diagnoseIssue(record.evidence),e=result.evidence;
  const platform={win32:'Windows 桌面版',darwin:'macOS 桌面版',linux:'Linux 桌面版',web:'网页版'};

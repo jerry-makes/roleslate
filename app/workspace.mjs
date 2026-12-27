@@ -1,9 +1,17 @@
+// @ts-check
+/**
+ * @import {AnalysisSession,Decision,Requirement,UserEvidence} from './analysis-contract.ts'
+ * @typedef {readonly (string | null | undefined)[]} StatusList
+ * @typedef {Pick<Requirement,'classification' | 'importance'> & {status?:string | null}} SummaryItem
+ */
+/** @type {Readonly<Record<string,string>>} */
 const statusText = {
   met: "已有事实满足要求", not_met: "已确认不满足要求", uncertain: "目前还无法确认",
   strong_support: "直接证据较充分", partial_support: "已有部分相关经历",
   confirmed_gap: "已确认存在差距",
 };
 
+/** @type {Readonly<Record<string,string>>} */
 const presentationExplanation = {
   met: "你提供的事实已满足这项明确申请门槛。",
   not_met: "你提供的事实明确表明目前不满足这项申请门槛。",
@@ -13,10 +21,12 @@ const presentationExplanation = {
   confirmed_gap: "你提供的事实明确表明目前未满足这项要求，因此当前确认存在差距。",
 };
 
+/** @param {string} value */
 const presentGeneratedText = (value) => statusText[value] ?? value.replace(
   /\b(?:strong_support|partial_support|confirmed_gap|not_met)\b/g,
   (token) => statusText[token]);
 
+/** @param {Decision} decision @param {SummaryItem[]} details */
 function coreEvidenceSummary(decision,details) {
   // Older snapshots may retain the tier and individual assessments without the aggregate counts.
   const selected=details.filter(item=>item.classification==='core'&&item.importance===decision.decisionCoreTier);
@@ -33,6 +43,7 @@ function coreEvidenceSummary(decision,details) {
   return '主要要求均有直接经历支持';
 }
 
+/** @param {AnalysisSession} session */
 export function buildWorkspaceModel(session) {
   const analysis = session.committedAnalysis;
   if (!analysis?.decision || !analysis.candidateAnalysis) throw new Error("Complete committed analysis required");
@@ -52,11 +63,11 @@ export function buildWorkspaceModel(session) {
       decisionRelevant: decision.eligibility !== "failed" && (requirement.classification === "gate" ?
         status === "uncertain" : requirement.classification === "core" &&
         requirement.importance === decision.decisionCoreTier && decision.decisionChangingUnresolved &&
-        ["uncertain", "partial_support"].includes(status)),
+        /** @type {StatusList} */ (["uncertain", "partial_support"]).includes(status)),
       evidenceOptional: true,
       jdQuote: requirement.jd_source_quote, status,
-      statusText: statusText[status] ?? "加分项，不参与核心判断",
-      presentationExplanation: presentationExplanation[status] ?? "这项加分要求不参与核心判断。",
+      statusText: statusText[/** @type {string} */ (status)] ?? "加分项，不参与核心判断",
+      presentationExplanation: presentationExplanation[/** @type {string} */ (status)] ?? "这项加分要求不参与核心判断。",
       evidence: (assessment?.candidate_evidence ?? []).map(link => archiveLabels.has(link.source_id)
         ? {...link,archiveTitle:archiveLabels.get(link.source_id)} : link),
       supplementQuestion: (() => {
@@ -75,6 +86,7 @@ export function buildWorkspaceModel(session) {
     };
   });
   const ranked = details.filter((item) => item.classification !== "bonus").sort((a, b) => {
+    /** @param {SummaryItem} item */
     const score = (item) => item.classification === "gate" && item.status === "not_met" ? 0 :
       item.classification === "gate" && item.status === "uncertain" ? 1 :
       item.importance === decision.decisionCoreTier && item.status === "confirmed_gap" ? 2 :
@@ -89,9 +101,9 @@ export function buildWorkspaceModel(session) {
     const decisionTier = item.importance === decision.decisionCoreTier;
     const contextLabel = item.classification === "gate" ? "申请资格门槛" :
       item.status === "confirmed_gap" && decisionTier ? "主要核心差距" :
-      ["uncertain", "partial_support"].includes(item.status) && decisionTier &&
+      /** @type {StatusList} */ (["uncertain", "partial_support"]).includes(item.status) && decisionTier &&
         decision.decisionChangingUnresolved ? "待确认的核心要求" :
-        ["strong_support", "partial_support"].includes(item.status) ? "已有支持的核心要求" :
+        /** @type {StatusList} */ (["strong_support", "partial_support"]).includes(item.status) ? "已有支持的核心要求" :
           item.status === "confirmed_gap" ? "其他核心差距" : "其他待确认的核心要求";
     return { ...item, contextLabel,
       briefReason: item.presentationExplanation, summary: `${item.title}：${item.statusText}` };
@@ -101,7 +113,7 @@ export function buildWorkspaceModel(session) {
     const linked = detail?.evidence.find((link) => link.source_quote === item.candidate_source_quote &&
       (!item.candidate_source_id || link.source_id === item.candidate_source_id) &&
       link.relation_to_requirement === "supports");
-    if (detail?.classification !== "core" || !["strong_support", "partial_support"].includes(detail.status) ||
+    if (detail?.classification !== "core" || !/** @type {StatusList} */ (["strong_support", "partial_support"]).includes(detail.status) ||
         !linked) return [];
     return [{ requirementId: detail.id, requirement: detail.title, jdQuote: detail.jdQuote,
       candidateQuote: linked.source_quote, source: linked.source,
@@ -124,7 +136,7 @@ export function buildWorkspaceModel(session) {
           previousChoice === "yes" ? "是" : previousChoice === "no" ? "否" : "暂时没有更多信息";
       return { ...item, question: presentGeneratedText(item.question),
         answerState: answer ? "applied" : "skipped", previousChoice, previousAnswer,
-        previousRawText: previousChoice === "facts" ? answer.raw_text : "",
+        previousRawText: previousChoice === "facts" ? /** @type {UserEvidence} */ (answer).raw_text : "",
         previousEvidenceId: answer?.id ?? null };
     });
   const followUpLifecycle = followUps.length ? "FOLLOW_UP_PENDING" : "FOLLOW_UP_EXHAUSTED";
@@ -169,6 +181,7 @@ export function buildWorkspaceModel(session) {
       { text: "根据现有信息决定是否继续投入；如愿意，可查看判断依据", cta: "查看判断依据", target: "key-reasons" } :
       suggestions.length ? { text: "强化已有的相关项目证据", cta: "查看怎么强化", target: "suggestions" } :
         { text: "继续准备这次申请", cta: "查看下一步行动", target: "next-actions" };
+  /** @type {{text:string; cta?:string; target:string; primary:boolean}[]} */
   const actions = [{ ...primary, primary: true }];
   if (suggestions.length && primary.target !== "suggestions") actions.push({
     text: "查看已有经历的简历呈现建议", target: "suggestions", primary: false });

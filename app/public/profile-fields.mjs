@@ -1,7 +1,16 @@
+// @ts-check
+/**
+ * @typedef {Partial<Record<typeof personalInformationKeys[number],string>>} PersonalValues
+ * @typedef {{title:string,fields:[keyof PersonalValues, string][]}} FieldGroup
+ * @typedef {{id:string,kind:string,title:string,resumeDetails?:{degree?:string,institution?:string,major?:string}}} EducationEntry
+ * @typedef {{experienceId:string,state:string,text:string,origin?:string,educationStudyMode?:string|null}} EducationEvidence
+ * @typedef {{experiences:EducationEntry[],evidence:EducationEvidence[]}} EducationProfile
+ */
 // Presentation/input helpers only. They never decide an Assessment or Eligibility.
 export const PROFILE_ARCHIVE_BYTES = 15_000_000;
 export const ACTIVE_SOURCE_LIMIT = 100;
 export const ACTIVE_SOURCE_FULL = `当前已有 ${ACTIVE_SOURCE_LIMIT} 份原文，请先归档一份。`;
+/** @param {object} profile */
 export function profileArchiveText(profile) {
   const text = JSON.stringify(profile, null, 2);
   if (new TextEncoder().encode(text).length <= PROFILE_ARCHIVE_BYTES) return text;
@@ -9,6 +18,7 @@ export function profileArchiveText(profile) {
   if (new TextEncoder().encode(compact).length > PROFILE_ARCHIVE_BYTES) throw Error('档案文件过大。');
   return compact;
 }
+/** @param {string} kind */
 export function experienceFields(kind) {
   const dates = [["start", "开始时间"], ["end", "结束时间"]];
   if (kind === "education") return [["institution", "学校"], ["major", "专业"], ["degree", "学历"], ...dates, ["courses", "相关课程（可选填）"]];
@@ -24,6 +34,7 @@ export const EXPECTED_CITY_LIMIT = 500;
 export const EXPECTED_CITY_ERROR = `意向城市不能超过 ${EXPECTED_CITY_LIMIT} 个字符`;
 export const PROFILE_URL_LIMIT=2048;
 export const profileUrlFields={website:'个人网站',linkedin:'LinkedIn'};
+/** @param {keyof typeof profileUrlFields} key @param {string | null | undefined} value */
 export const profileUrlError=(key,value)=>{
   if(!value)return null;
   const label=profileUrlFields[key];
@@ -31,16 +42,17 @@ export const profileUrlError=(key,value)=>{
   try{if(['https:','http:'].includes(new URL(value).protocol))return null;}catch{}
   return label+'请填写完整的 http 或 https 地址';
 };
+/** @param {PersonalValues} data */
 export function personalInformationError(data) {
-  if (data.expectedCity?.length > EXPECTED_CITY_LIMIT) return EXPECTED_CITY_ERROR;
-  if (data.targetRole?.length > TARGET_ROLE_LIMIT) return TARGET_ROLE_ERROR;
+  if (/** @type {number} */ (data.expectedCity?.length) > EXPECTED_CITY_LIMIT) return EXPECTED_CITY_ERROR;
+  if (/** @type {number} */ (data.targetRole?.length) > TARGET_ROLE_LIMIT) return TARGET_ROLE_ERROR;
   if (data.birthDate && (!/^\d{4}-\d{2}-\d{2}$/.test(data.birthDate) ||
       !Number.isFinite(Date.parse(data.birthDate)) || new Date(data.birthDate).toISOString().slice(0,10) !== data.birthDate))
     return "请选择有效的生日";
-  for(const key of Object.keys(profileUrlFields)){
+  for(const key of /** @type {(keyof typeof profileUrlFields)[]} */ (Object.keys(profileUrlFields))){
     const error=profileUrlError(key,data[key]);if(error)return error;
   }
-  for (const [key, title] of [['height','身高'],['weight','体重']]) {
+  for (const [key, title] of /** @type {const} */ ([['height','身高'],['weight','体重']])) {
     if(data[key]?.trim()&&/^\d+\.\d{3,}$/.test(data[key]))return `${title}最多保留两位小数`;
     if (data[key]?.trim() && (!/^\d+(?:\.\d{1,2})?$/.test(data[key]) || Number(data[key]) <= 0)) return `${title}请填写大于零的数值`;
   }
@@ -56,27 +68,31 @@ export function personalInformationError(data) {
 
 // Supplemental archive fields enter a resume only through explicit user-confirmed reference.
 // Automatic/legacy generation continues to use the core scope below.
-export const personalInformationKeys = ['name','phone','email','targetRole','location','gender','birthYear','birthMonth','photo',
-  'expectedCity','website','wechat','linkedin','birthDate','height','weight','ethnicity','hometown','politicalStatus','maritalStatus'];
+export const personalInformationKeys = /** @type {const} */ (['name','phone','email','targetRole','location','gender','birthYear','birthMonth','photo',
+  'expectedCity','website','wechat','linkedin','birthDate','height','weight','ethnicity','hometown','politicalStatus','maritalStatus']);
+/** @type {FieldGroup['fields']} */
 export const personalSupplementFields = [['expectedCity','意向城市'],['website','个人网站'],['wechat','微信'],['linkedin','LinkedIn'],
   ['birthDate','生日'],['height','身高 cm'],['weight','体重 kg'],['ethnicity','民族'],['hometown','籍贯'],['politicalStatus','政治面貌'],['maritalStatus','婚姻情况']];
 // Shared presentation groups; storage and resume field boundaries stay separate.
+/** @param {PersonalValues} [data] @returns {FieldGroup[]} */
 export function personalInformationGroups(data = {}, {editing=false} = {}) {
   return [
     {title:'基本信息',fields:[['name','姓名'],['phone','电话'],['email','邮箱'],['location','现居城市']]},
     {title:'求职意向',fields:[['expectedCity','意向城市'],['targetRole','意向职位']]},
     {title:'社交信息',fields:personalSupplementFields.filter(([key])=>['website','wechat','linkedin'].includes(key))},
-    {title:'其他信息',fields:[['gender','性别'],...personalSupplementFields.filter(([key])=>!['expectedCity','website','wechat','linkedin'].includes(key)),...(editing||data.birthMonth?[['birthMonth','出生年月']]:[]),...(data.birthYear&&!data.birthMonth?[['birthYear','已有出生年']]:[])]}
+    {title:'其他信息',fields:[['gender','性别'],...personalSupplementFields.filter(([key])=>!['expectedCity','website','wechat','linkedin'].includes(key)),...(editing||data.birthMonth?/** @type {FieldGroup['fields']} */ ([['birthMonth','出生年月']]):[]),...(data.birthYear&&!data.birthMonth?/** @type {FieldGroup['fields']} */ ([['birthYear','已有出生年']]):[])]}
   ];
 }
+/** @param {string | null | undefined} value */
 export function personalLocationLabel(value){
   if(typeof value!=='string')return value;
   const repeat=value.trim().match(/^(北京|上海|天津|重庆)市?(?:\s*·\s*|\s+)\1市?$/);
   return repeat?repeat[1]:value;
 }
 
+/** @param {PersonalValues} [data] */
 export function resumePersonalInformation(data = {}, {includeSupplemental=false} = {}) {
-  return Object.fromEntries((includeSupplemental?personalInformationKeys:['name','phone','email','targetRole','location','gender','birthYear','birthMonth','photo'])
+  return Object.fromEntries(/** @type {readonly (keyof PersonalValues)[]} */ (includeSupplemental?personalInformationKeys:['name','phone','email','targetRole','location','gender','birthYear','birthMonth','photo'])
     .filter(k => data[k] !== undefined).map(k => [k,data[k]]));
 }
 
@@ -118,6 +134,7 @@ export const provinceCities = {
   台湾: ["台北","新北","桃园","台中","台南","高雄","基隆","新竹","嘉义","新竹县","嘉义县","宜兰","花莲","台东","澎湖","金门","连江","苗栗","彰化","南投","云林","屏东"],
 };
 
+/** @param {EducationProfile} profile @param {string} experienceId */
 export function educationContext(profile, experienceId) {
   const experience = profile.experiences.find((item) => item.id === experienceId && item.kind === "education");
   if (!experience) return null;
@@ -131,34 +148,23 @@ export function educationContext(profile, experienceId) {
   // Older archives may retain only the user's typed confirmation. Reuse its
   // original context without recursively quoting a generated confirmation.
   let known=bachelorQuote?.text;
-  if(bachelorQuote?.educationStudyMode){let match;while((match=/^我确认：([\s\S]+)，这段本科教育(?:为全日制|不是全日制)。$/.exec(known)))known=match[1];}
+  if(bachelorQuote?.educationStudyMode){let match;while((match=/^我确认：([\s\S]+)，这段本科教育(?:为全日制|不是全日制)。$/.exec(/** @type {string} */ (known))))known=match[1];}
   return { id: experience.id, known: degree ?
     [details.institution || experience.title, details.major, degree].filter(Boolean).join(" · ") :
     known,
     mode: facts.findLast((item) => item.origin === "user_provided" && item.educationStudyMode)?.educationStudyMode ?? null };
 }
 
+/** @param {EducationProfile} profile @param {{classification:string,gateType?:string,jdQuote:string}|null|undefined} requirement */
 export function educationConfirmation(profile, requirement) {
   if (requirement?.classification !== "gate" || requirement.gateType === "minimum_duration" ||
       !/全日制.*本科/s.test(requirement.jdQuote)) return [];
   return profile.experiences.map((item) => educationContext(profile, item.id)).filter((item) => item && !item.mode);
 }
 
+/** @param {EducationProfile} profile @param {string} experienceId @param {string} choice */
 export function studyModeText(profile, experienceId, choice) {
   const context = educationContext(profile, experienceId);
   if (!context || !["yes", "no"].includes(choice)) throw new Error("请选择有效的教育经历和学习形式");
   return `我确认：${context.known}，这段本科教育${choice === "yes" ? "为全日制" : "不是全日制"}。`;
-}
-
-export function certificateForm(values={}){
-  const form=document.createElement('form'),grid=document.createElement('div');
-  form.className='book-certificate-form';grid.className='form-grid';form.append(grid);
-  for(const [key,text,type] of [['name','证书或荣誉名称','text'],['issuer','颁发机构','text'],['date','取得日期','date'],['description','说明','textarea']]){
-    const label=document.createElement('label'),input=document.createElement(type==='textarea'?'textarea':'input');
-    if(type!=='textarea')input.type=type;
-    if(key==='name'||key==='description')label.className='full';
-    input.name=key;input.required=key==='name';input.maxLength=500;input.defaultValue=values[key]??'';
-    label.append(text,input);grid.append(label);
-  }
-  return form;
 }

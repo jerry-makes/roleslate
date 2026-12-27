@@ -1,24 +1,32 @@
+// @ts-check
+/** @typedef {Omit<Extract<import('../ui/src/agent-store-contract').DocumentSection,{type:'qa'}>,'id'>} Question */
+/** @typedef {Record<string,unknown> & {status:string, title?:unknown}} QuestionEnvelope */
 import {convert} from 'html-to-text';
 
+/** @type {()=>never} */
 const invalid=()=>{throw Error('document_model_output')};
+/** @type {(v:unknown)=>v is string} */
 const nonempty=v=>typeof v==='string'&&v.trim().length>0;
+/** @param {unknown} question @param {unknown} answer @returns {Question} */
 function pair(question,answer){
  if(!nonempty(question)||!nonempty(answer))invalid();
  return {type:'qa',heading:question.trim(),answer:answer.trim()};
 }
+/** @param {Record<string, unknown>} obj @param {string[]} keys */
 function single(obj,keys) {
  const values=keys.filter(key=>Object.hasOwn(obj,key)).map(key=>obj[key]);
  if(values.length!==1)invalid();
  return values[0];
 }
+/** @param {unknown} value */
 function structured(value){
  if(!value||typeof value!=='object')invalid();
- let obj=value;
+ let obj=/** @type {QuestionEnvelope} */ (value);
  while(!Array.isArray(obj)&&obj&&typeof obj==='object'){
   const wrappers=['data','document','result'].filter(k=>Object.hasOwn(obj,k));
   if(wrappers.length!==1||!Object.keys(obj).every(k=>[wrappers[0],'status','success'].includes(k)))break;
   if(obj.success===false||['partial','incomplete','failed','cancelled'].includes(obj.status))invalid();
-  obj=obj[wrappers[0]];
+  obj=/** @type {QuestionEnvelope} */ (obj[wrappers[0]]);
  }
  if(!obj||typeof obj!=='object'||obj.complete===false||obj.truncated===true||['partial','incomplete','failed','cancelled'].includes(obj.status))invalid();
  const rows=Array.isArray(obj)?obj:single(obj,['sections','questions','qaPairs','items','qas']);
@@ -29,7 +37,9 @@ function structured(value){
  });
  return {title:obj.title??'面试问答',sections};
 }
+/** @param {string} html */
 const plain=html=>convert(html,{wordwrap:false,limits:{maxInputLength:Infinity,maxChildNodes:Infinity,maxDepth:Infinity},selectors:[{selector:'a',options:{ignoreHref:true}},{selector:'img',format:'skip'}]}).trim();
+/** @param {string} raw */
 function htmlDocument(raw){
  // Only extract closed, explicit question/answer pairs. No model markup is rendered or exported.
  let title='面试问答',html=raw.trim();
@@ -62,8 +72,10 @@ function htmlDocument(raw){
  }
  if(!sections.length)invalid();return {title,sections};
 }
+/** @param {string} raw */
 function markdown(raw){
- let title='面试问答',question=null,answer=null,number=null,implicit=false;
+ let title='面试问答',question=/** @type {string|null} */ (null),answer=/** @type {string[]|null} */ (null),number=/** @type {string|null} */ (null),implicit=false;
+ /** @type {Question[]} */
  const sections=[];
  const finish=()=>{if(question===null||answer===null)invalid();sections.push(pair(question,answer.join('\n')))};
  for(const original of raw.split(/\r?\n/)){
@@ -82,6 +94,7 @@ function markdown(raw){
  }
  finish();return {title,sections};
 }
+/** @param {string} text */
 export function normalizeQuestions(text){
  if(!nonempty(text))invalid();
  let raw=text.trim();

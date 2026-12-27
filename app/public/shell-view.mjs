@@ -1,3 +1,5 @@
+// @ts-check
+/** @type {[string,[string,string][]][]} */
 export const groups = [
   ['工作台', [['首页', '/'], ['求职助理','/assistant']]],
   ['找机会', [['岗位池', '/opportunities'], ['探索方向', '/roles']]],
@@ -7,6 +9,7 @@ export const groups = [
   ['更多工具', [['单次分析', '/analysis']]],
   ['底部设置', [['AI服务配置', '/api-config'], ['设置与帮助', '/settings']]],
 ];
+/** @param {string} path */
 export function navigationOwner(path) {
   if(path==='/applications')return '/my-jobs';
   if(path==='/personal-profile')return '/resume';
@@ -16,10 +19,12 @@ export function navigationOwner(path) {
 }
 export const legacyGroups = {'工作台':'开始','找机会':'岗位','求职管理':'岗位','效率工具':'岗位','我的资料':'求职准备','底部设置':'系统'};
 // Shared by server first paint and the interactive controller.
+/** @param {number} width */
 export function navigationState(width, collapsed = false) {
   const band = width <= 760 ? 'narrow' : width < 1380 ? 'compact' : 'wide';
   return {band, mode:band === 'narrow' ? 'hidden' : band === 'compact' || collapsed ? 'rail' : 'expanded'};
 }
+/** @type {Record<string,string>} */
 export const navigationIcons = {
   '/resumes':'M5 3h10l4 4v14H5ZM14 3v5h5M8 12h8M8 16h6',
   '/crawler':'M4 5h6l2 2h8v13H4ZM4 10h16M8 14h8M8 17h5',
@@ -40,24 +45,33 @@ export const navigationIcons = {
   '/api-config':'M7 7h10v10H7ZM3 9h4M3 15h4M17 9h4M17 15h4M9 3v4M15 3v4M9 17v4M15 17v4M10 10h4v4h-4Z',
   '/settings':'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l3 3M15 15l3 3M6 18l3-3M15 9l3-3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8'
 };
+/** @param {string} path @param {string|null} [id] */
 export function contextUrl(path, id) {
   return id ? `${path}?job=${encodeURIComponent(id)}` : path;
 }
+/** @param {{needsUpdate?:boolean,running?:boolean,advice?:unknown,resumeStatus?:string}} [job]
+ * @param {{followUps?:readonly unknown[]}|null} [workspace]
+ * @param {{status?:string,statusLabel?:string}|null} [application] */
 export function jobProgress(job = {}, workspace = null, application = null) {
   return [
     ['岗位判断', job.needsUpdate ? '需要更新' : job.running ? '进行中' : job.advice ? '已有判断' : '尚未分析'],
     ['补充信息', workspace?.followUps?.length ? '有待回答的问题' : workspace ? '无必须回答的问题' : '尚未分析'],
     ['申请准备', job.resumeStatus ? '已准备' : '可开始'],
     ['针对性简历', !job.resumeStatus ? '尚未准备' : job.resumeStatus === 'needs_check' ? '需要检查' : '已有版本'],
-    ['申请进展', application?.statusLabel ?? ({preparing:'准备申请',applied:'已投递',assessment:'笔试 / 测评',interview:'面试中',offer:'Offer',closed:'已结束'})[application?.status] ?? '尚未记录'],
+    ['申请进展', application?.statusLabel ?? /** @type {Record<string,string>} */ ({preparing:'准备申请',applied:'已投递',assessment:'笔试 / 测评',interview:'面试中',offer:'Offer',closed:'已结束'})[/** @type {string} */ (application?.status)] ?? '尚未记录'],
   ];
 }
+/** @template {{updated_at?:string}} Job
+ * @param {{experiences?:readonly unknown[]}|null} profile @param {readonly Job[]} jobs @param {boolean} configured */
 export function homeState(profile, jobs, configured) {
   const ready = !!profile?.experiences?.length;
   return { returning: ready && jobs.length > 0 && configured,
     recent: [...jobs].sort((a,b) => String(b.updated_at).localeCompare(String(a.updated_at))).slice(0,3), ready };
 }
+/** @template {{id:string}} Job
+ * @param {readonly Job[]} jobs @param {string|null} id */
 export function currentJob(jobs, id) { return jobs.find(job => job.id === id) ?? null; }
+/** @param {readonly unknown[]} jobs @param {readonly {status:string}[]} applications */
 export function applicationOverview(jobs, applications) {
   return [['收藏',jobs.length],['已投递',applications.filter(item=>item.status==='applied').length],
     ['笔试',applications.filter(item=>item.status==='assessment').length],
@@ -67,6 +81,7 @@ export function applicationOverview(jobs, applications) {
 }
 
 // Task areas own navigation only; URLs and object identifiers remain canonical.
+/** @type {[string,string,string,[string,string][]][]} */
 export const taskAreas = [
  ['overview','总览','/',[['首页','/']]],
  ['assistant','求职助理','/assistant',[['会话中心','/assistant']]],
@@ -77,5 +92,7 @@ export const taskAreas = [
  ['tools','工具','/automations',[['自动化任务','/automations'],['单次分析','/analysis']]],
  ['settings','设置','/settings',[['设置与帮助','/settings']]],
 ];
+/** @param {string} route */
 export function taskArea(route) { const owner=navigationOwner(route);return taskAreas.find(a=>a[3].some(([,path])=>path===owner))??taskAreas[0]; }
-export function routeTitle(route) {return ({'/resume':'简历制作','/resumes':'简历管理','/api-config':'AI 服务配置','/assistant':'求职助理','/crawler':'来源管理','/job-search':'全局求职','/jobs':'岗位列表','/workspace':'岗位分析','/preparation':'岗位简历','/personal-profile':'基本资料'})[route]??taskAreas.flatMap(a=>a[3]).find(([,path])=>path===route)?.[0]??'RoleSlate 求职工作台';}
+/** @param {string} route */
+export function routeTitle(route) {return /** @type {Record<string,string>} */ ({'/resume':'简历制作','/resumes':'简历管理','/api-config':'AI 服务配置','/assistant':'求职助理','/crawler':'来源管理','/job-search':'全局求职','/jobs':'岗位列表','/workspace':'岗位分析','/preparation':'岗位简历','/personal-profile':'基本资料'})[route]??taskAreas.flatMap(a=>a[3]).find(([,path])=>path===route)?.[0]??'RoleSlate 求职工作台';}

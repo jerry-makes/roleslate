@@ -1,15 +1,39 @@
+// @ts-check
+/**
+ * @typedef {import('./analysis-history-contract').Session} Session
+ * @typedef {import('./analysis-history-contract').Reference} Reference
+ * @typedef {import('./analysis-history-contract').Origin} Origin
+ * @typedef {import('./analysis-history-contract').Continued} Continued
+ * @typedef {import('./analysis-history-contract').Checkpoint} Checkpoint
+ * @typedef {import('./analysis-history-contract').Sources} Sources
+ * @typedef {import('./analysis-history-contract').Job} Job
+ * @typedef {import('./analysis-history-contract').Pending} Pending
+ * @typedef {import('./analysis-history-contract').HistoryContext} HistoryContext
+ * @typedef {import('./analysis-history-contract').Model} Model
+ * @typedef {import('./analysis-history-contract').Result} Result
+ * @typedef {import('./analysis-history-contract').Kind} Kind
+ * @typedef {import('./analysis-history-contract').Workspace} Workspace
+ * @typedef {import('./analysis-history-contract').HistoryRow} HistoryRow
+ * @typedef {import('./analysis-history-contract').Archive} Archive
+ * @typedef {import('./analysis-history-contract').Round} Round
+ * @typedef {import('./analysis-history-contract').Evidence} Evidence
+ */
 import {createHash} from 'node:crypto';
 import {buildWorkspaceModel} from './workspace.mjs';
 import {emptySession} from './session.mjs';
 
+/** @param {unknown} value */
 const text=value=>typeof value==='string';
+/** @param {unknown} value */
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 // Keep resume material in its original store. Quotes in the analysis point into
 // the exact original text and can only be expanded with a matching fingerprint.
+/** @param {Session} session @param {Reference|null} [reference] @returns {Continued|undefined} */
 export function continuationSnapshot(session, reference) {
   const a=session.committedAnalysis, resume=a.resumeText;
   if (a.stageBContractVersion!=='v1' || typeof resume!=='string' || (!resume.trim() && !a.archiveFacts?.length)) return undefined;
+  /** @param {unknown} value */
   const pack=value=>{
     if (resume && typeof value==='string' && value) {
       const index=resume.indexOf(value);
@@ -18,16 +42,18 @@ export function continuationSnapshot(session, reference) {
     }
     return value;
   };
+  /** @type {Record<string,unknown>} */
   const analysis={};
-  for (const k of ['requirements','candidateAnalysis','decision','durationChoices','systemFollowUps','answeredFollowUpIds','stageBContractVersion','archiveFacts','materialKind']) analysis[k]=a[k];
+  for (const k of ['requirements','candidateAnalysis','decision','durationChoices','systemFollowUps','answeredFollowUpIds','stageBContractVersion','archiveFacts','materialKind']) analysis[k]=a[/** @type {keyof typeof a} */(k)];
   const fields=['id','source','raw_text','evidence_purpose','related_requirement_ids','state','replaces_id','follow_up_id','duration_choice','answer_choice'];
   const userEvidence=(session.userEvidence??[]).filter(e=>e.source==='user_provided'&&e.state==='applied')
-    .map(e=>Object.fromEntries(fields.filter(k=>k in e).map(k=>[k,e[k]])));
+    .map(e=>Object.fromEntries(fields.filter(k=>k in e).map(k=>[k,e[/** @type {keyof Evidence} */(k)]])));
   const payload=JSON.parse(JSON.stringify({analysis,userEvidence},(_,v)=>pack(v)));
   const ref=reference&&typeof reference.id==='string'&&reference.id.length<=120&&Number.isSafeInteger(reference.revision)
     ?{id:reference.id,revision:reference.revision}:null;
   return {version:1,fingerprint:digest(resume),reference:ref,payload};
 }
+/** @param {HistoryRow} row @param {unknown} resume */
 export function resumeHistory(row, resume) {
   const checkpoint=row.continuation;
   if(checkpoint?.version!==1 || typeof resume!=='string' || digest(resume)!==checkpoint.fingerprint)return null;
@@ -42,6 +68,7 @@ export function resumeHistory(row, resume) {
 
 // A continued profile round refers back to the original workspace's sources.
 // Store quote offsets for those sources, never another copy of the source documents.
+/** @param {Session} session @param {Origin} origin @returns {Checkpoint} */
 export function profileRoundCheckpoint(session,origin){
   const a=session.committedAnalysis;
   const state={userEvidence:session.userEvidence,candidateAnalysis:a.candidateAnalysis,decision:a.decision,
@@ -57,10 +84,12 @@ export function profileRoundCheckpoint(session,origin){
   }));
   return {version:2,anchorId:origin.anchorId,workspaceId:origin.workspaceId,sourceFingerprint:digest(origin.sources),payload};
 }
+/** @param {Job} job @param {Checkpoint|null} checkpoint @param {Sources} sources */
 export function historicalProfileSession(job,checkpoint,sources){
   const session=structuredClone(job.session),a=session.committedAnalysis;
   if(checkpoint){
     if(checkpoint.sourceFingerprint!==digest(sources))return null;
+    /** @type {Round} */
     const state=JSON.parse(JSON.stringify(checkpoint.payload),(_key,v)=>{
       if(Array.isArray(v?.$parts))return v.$parts.join(sources[v.sourceIndex].raw_text);
       if(!Array.isArray(v?.$source))return v;
@@ -87,8 +116,16 @@ export function historicalProfileSession(job,checkpoint,sources){
 }
 
 // Reconstruct just the prior decision and its evidence for a user-submitted update.
+/**
+ * @template {object} O @template T
+ * @param {(input:O & {historyContext:HistoryContext})=>T} analyze
+ * @param {Session} session
+ * @param {Pending|null} [pending]
+ * @returns {(options:O)=>T}
+ */
 export function continuedCandidate(analyze,session,pending){
   const a=session.committedAnalysis;
+  /** @type {HistoryContext} */
   const historyContext={
     jd_text:a.jdText,previous_decision:a.decision,prior_assessments:a.candidateAnalysis.assessments,
     requirements:a.requirements.map(({requirement_id,requirement,jd_source_quote})=>({requirement_id,requirement,jd_source_quote})),
@@ -109,6 +146,7 @@ export function continuedCandidate(analyze,session,pending){
   }
   return options=>analyze({...options,historyContext});
 }
+/** @param {Model} model @returns {Result} */
 export function historyResult(model) {
   return {
     heading:model.presentationHeader, eligibility:model.eligibilityText, fit:model.coreFitText,
@@ -118,6 +156,7 @@ export function historyResult(model) {
     suggestions:model.suggestions.map(item=>item.suggestion)
   };
 }
+/** @param {unknown} rows */
 export function validHistory(rows){
   const ids=new Set();
   if(!Array.isArray(rows)||!rows.every(row=>{
@@ -127,28 +166,31 @@ export function validHistory(rows){
         (!/^[ow]:/.test(row.scope) || ![row.id,row.alternateWorkspaceReportId].every(id=>typeof id==='string' && /^[a-f0-9]{64}$/.test(id)))) return false;
     ids.add(row.id);
     const r=row.result;
-    return r&&[r.heading,r.eligibility,r.fit,r.status].every(text)&&[r.next,r.questions,r.suggestions].every(a=>Array.isArray(a)&&a.every(text))&&Array.isArray(r.details)&&r.details.every(i=>i&&[i.title,i.status,i.reason].every(text));
+    return r&&[r.heading,r.eligibility,r.fit,r.status].every(text)&&[r.next,r.questions,r.suggestions].every(a=>Array.isArray(a)&&a.every(text))&&Array.isArray(r.details)&&r.details.every(/** @param {{title?:unknown;status?:unknown;reason?:unknown}} i */ i=>i&&[i.title,i.status,i.reason].every(text));
   }))throw Error('invalid_analysis_history');
 }
+/** @param {string} scope @param {Session} session */
 export function workspaceResultId(scope,session){
   const a=session.committedAnalysis;
   return digest([scope,a.analysisId,a.jdText,a.candidateAnalysis,a.durationChoices,session.userEvidence?.map(item=>item.id)]);
 }
+/** @param {Workspace} workspace @param {Job|null|undefined} job @param {Kind} [kind] @returns {HistoryRow|null} */
 export function workspaceHistory(workspace,job,kind='existing'){
   const session=job?.session,analysis=session?.committedAnalysis;
   if(!analysis?.decision||!analysis.candidateAnalysis)return null;
   const scope=workspace.origin_opportunity_id?'o:'+workspace.origin_opportunity_id:'w:'+workspace.id;
-  const result=historyResult(buildWorkspaceModel(session));
+  const result=historyResult(buildWorkspaceModel(/** @type {Job['session']} */ (session)));
   // Skipping a question changes navigation, not the analysis round.
-  const id=workspaceResultId(scope,session);
+  const id=workspaceResultId(scope,/** @type {Session} */(session));
   const risk=analysis.aiRiskReview;
   if(risk?.status==='suspected')result.risk={summary:risk.summary,findings:(risk.findings??[]).map(f=>f.reason)};
   const task=workspace.task;
   const finished=analysis.analysisId && task?.status==='completed' && task.result?.analysisId===analysis.analysisId ? task.finished_at : null;
   const alternateWorkspaceReportId = workspace.origin_opportunity_id && analysis.analysisId
-    ? workspaceResultId('w:'+workspace.id,session) : null;
+    ? workspaceResultId('w:'+workspace.id,/** @type {Session} */(session)) : null;
   return {id,scope,...(alternateWorkspaceReportId ? {alternateWorkspaceReportId} : {}),title:workspace.title||'岗位分析',company:workspace.company||'',jdText:analysis.jdText,at:kind==='existing'?finished??null:new Date().toISOString(),kind,result};
 }
+/** @param {Pick<Archive,'analysisHistory'>} state @param {HistoryRow|null} row */
 export function appendHistory(state,row){
   if(!row)return;
   state.analysisHistory??=[];
@@ -159,14 +201,25 @@ export function appendHistory(state,row){
     prior.alternateWorkspaceReportId=prior.id===row.id ? row.alternateWorkspaceReportId : row.id;
   }
 }
+/** @param {string} scope */
 const standaloneScope = scope => /^s:[\w-]{1,120}$/.test(scope);
+/** @param {string} scope */
 const jobScope = scope => /^[ow]:[\w-]{1,120}$/.test(scope);
+/** @param {string} scope */
 export const validHistoryScope = scope => scope === 'tool' || scope === 'standalone' || jobScope(scope);
 
+/**
+ * @param {Archive} state
+ * @param {string} scope
+ * @param {{workspaceId?:string|null;id:string}[]} [converted]
+ * @returns {HistoryRow[]}
+ */
 export function historyRows(state, scope, converted = []) {
   if (!validHistoryScope(scope)) return [];
   const archive = state.analysisHistory ?? [];
+  /** @type {Map<string,string|null>} */
   const owners = new Map();
+  /** @param {string|null|undefined} workspace @param {string|null|undefined} opportunity */
   function link(workspace, opportunity) {
     if (!workspace || !opportunity) return;
     const key = 'w:' + workspace, owner = 'o:' + opportunity;
@@ -178,21 +231,26 @@ export function historyRows(state, scope, converted = []) {
   for (const item of [...(state.discovery?.saved ?? []), ...(state.discovery?.latest?.results ?? [])]) {
     link(item.converted_workspace_id, item.id);
   }
+  /** @param {string} key */
   const owner = key => owners.get(key) ?? key;
   const requested = owner(scope);
+  /** @param {string} key */
   const includes = key => standaloneScope(key) ? scope === 'tool' || scope === 'standalone'
     : jobScope(key) && (scope === 'tool' || owner(key) === requested);
   const scoped = archive.filter(row => includes(row.scope));
   // Hidden rows still identify a workspace's current judgment, which otherwise reappears as a legacy report.
   const archived = new Map(scoped.map(row => [row.id,row]));
+  /** @type {Map<string,string>} */
   const alternateIds = new Map();
+  /** @param {string} left @param {string} right */
   function pair(left,right) {
     alternateIds.set(left,right); alternateIds.set(right,left);
   }
   for (const row of scoped) {
     const alternate = row.alternateWorkspaceReportId;
-    if (alternate && jobScope(row.scope) && (!archived.has(alternate) || owner(archived.get(alternate).scope)===owner(row.scope))) pair(row.id,alternate);
+    if (alternate && jobScope(row.scope) && (!archived.has(alternate) || owner(/** @type {HistoryRow} */(archived.get(alternate)).scope)===owner(row.scope))) pair(row.id,alternate);
   }
+  /** @type {HistoryRow[]} */
   const legacy = [];
   const workspaces = [...state.workspaces];
   if (state.job && !workspaces.some(w => w.id === 'legacy')) {
@@ -212,11 +270,12 @@ export function historyRows(state, scope, converted = []) {
     const row = workspaceHistory(identity, w.job);
     if (row) legacy.push(row);
   }
+  /** @type {Set<string>} */
   const hiddenIds = new Set();
   for (const row of scoped) {
     if (!row.removedFromHistory) continue;
     hiddenIds.add(row.id);
-    if (alternateIds.has(row.id)) hiddenIds.add(alternateIds.get(row.id));
+    if (alternateIds.has(row.id)) hiddenIds.add(/** @type {string} */(alternateIds.get(row.id)));
   }
   const rows = scoped.filter(row => !hiddenIds.has(row.id));
   // A legacy record without a completion date cannot displace a dated success.

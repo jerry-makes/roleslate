@@ -10,7 +10,7 @@ import { parsePublicJob } from './public-job-parser.mjs';
 import {readAIPublicJobEvidence,readPublisherWorkLocations} from './ai-public-job-evidence.mjs';
 import {createPublicJobRenderer} from './ai-public-job-renderer.mjs';
 import {smartRecruitersDetail,parseSmartRecruitersDetail} from './smartrecruiters-public-job.mjs';
-import {clipboardTable,feedCandidates,noticeParts,officialArticleUrl,publicNoticeLink,requiresAccess,sourceFailure} from './public-notice.mjs';
+import {clipboardTable,escapeNoticeText,feedCandidates,noticeParts,officialArticleUrl,publicNoticeLink,requiresAccess,sourceFailure} from './public-notice.mjs';
 import {NOTICE_ROW_SOURCE,publicIdentityConflict} from './job-opportunities.mjs';
 import {createPublicPosterReader} from './public-poster-reader.mjs';
 import {recognizePoster} from './local-poster-ocr.mjs';
@@ -218,8 +218,7 @@ export function createSourceInspector({ store, cache = createSourceCache(store.s
       if(!extracted.rows.some(r=>r.conflict)&&(!extracted.rows.length||(inline.length===1&&inline[0].parsed?.job?.description&&(extracted.rows.length===1||inline[0].url&&canonicalURL(inline[0].url)===canonicalURL(root.url))))){
         let parsed=inline[0]?.parsed;
         if(!parsed&&notice.articleText&&notice.articleTitle&&/岗位|招聘|职位/.test(notice.articleText)&&!notice.resources.length){
-          const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-          parsed=parsePublicJob('<h1>'+escape(notice.articleTitle)+'</h1><article>'+escape(notice.articleText)+'</article>','text/html',root.url);
+          parsed=parsePublicJob('<h1>'+escapeNoticeText(notice.articleTitle)+'</h1><article>'+escapeNoticeText(notice.articleText)+'</article>','text/html',root.url);
         }
         if(!parsed&&notice.resources.length&&notice.articleText&&!/岗位职责|任职要求/.test(notice.articleText)){progress.status='completed';return {preview:null,...materials,...publication,diagnostics:{fetchStatus:'success',resultStatus:'materials'}};}
         try{
@@ -389,7 +388,6 @@ export function createSourceInspector({ store, cache = createSourceCache(store.s
     const bounded=AbortSignal.any([signal,AbortSignal.timeout(24000)]);
     const originHeading=plainText(page.text.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]??'').trim();
     const heading=/\u62db\u8058|\u6821\u62db|\u793e\u62db|recruitment|hiring/i;
-    const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
     for(const media of items){
       if(bounded.aborted)break;
       try{
@@ -398,7 +396,7 @@ export function createSourceInspector({ store, cache = createSourceCache(store.s
         const cleaned=text.replace(/(?<=\p{Script=Han})[ \t]+(?=\p{Script=Han})/gu,'');
         const title=heading.test(originHeading)?originHeading:cleaned.split(/\r?\n/).slice(0,8).map(line=>line.trim()).find(line=>line.length>=6&&line.length<=120&&heading.test(line));
         if(!title)continue;
-        const rendered='<h1>'+escape(title)+'</h1><article>'+escape(cleaned)+'</article>';
+        const rendered='<h1>'+escapeNoticeText(title)+'</h1><article>'+escapeNoticeText(cleaned)+'</article>';
         const confirmed=recruitingNotice({...page,text:rendered},{},publication??articlePublication(rendered),{media:true});
         if(confirmed)return {...confirmed,mediaEvidence:true};
       }catch(error){signal.throwIfAborted();}

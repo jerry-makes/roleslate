@@ -90,7 +90,7 @@ function enterHistoricalResult(result,reference){
  olderAnalysisStale=false;editingFollowUpId=null;unsavedResult=null;
  pdfInput.value='';pdfPreview.value='';pdfReview.hidden=true;pdfSessionBefore=null;
  resultInputs=analyzedInputs();archivedInputs=inputs();
- historyBlocked=false;historyMaterials?.remove();renderWorkspace();analysisLayout.select('decision');renderInput();
+ historyBlocked=false;clearHistoryMaterials();renderWorkspace();analysisLayout.select('decision');renderInput();
  if(!resumeView)$('#advice').focus();
 }
 async function continueFromAnalysis(item,scope){
@@ -109,12 +109,18 @@ async function continueFromAnalysis(item,scope){
  }
  if(await confirmLeaving())return 'navigate';
 }
+let releaseSavedReport;
+function clearHistoryMaterials(){
+ releaseSavedReport?.();
+ releaseSavedReport=undefined;
+ historyMaterials?.remove();
+}
 function recoveryPanel(){
- historyMaterials?.remove();historyMaterials=element('section',null,'panel analysis-report-content');
+ clearHistoryMaterials();historyMaterials=element('section',null,'panel analysis-report-content');
  document.querySelector('.analysis-d-head').after(historyMaterials);return historyMaterials;
 }
-function showSavedReport(result){
- const {item}=result,box=recoveryPanel();renderReport(box,item);
+function showSavedReport(result,views){
+ const {item}=result,box=recoveryPanel();releaseSavedReport=renderReport(box,item,views);
  const controls=element('div',null,'panel-body');box.querySelector('header').after(controls);
  const notice=element('p',historyDependency(result)||'请提供分析时使用的材料。');notice.role='status';controls.append(notice);
  for(const answer of result.answers??[])controls.append(element('p',answer));
@@ -175,7 +181,7 @@ function showHistoryRead(){
 async function openHistoryMaterials(){
  if(historyLoading)return;
  historyInitialized=historyLoading=true;
- historyMaterials?.remove();const finishRead=showHistoryRead();
+ clearHistoryMaterials();const finishRead=showHistoryRead();
  try{
   let result=await readContinuation();
   const {item,reference}=result;
@@ -192,7 +198,7 @@ async function openHistoryMaterials(){
    if(saved?.document)result=await readContinuation(savedResumeText(saved));
   }
   if(result.session){enterHistoricalResult(result,reference);if(resumeView){const tab=resumeView.tab?.replace('analysis-tab-','');if(['materials','questions'].includes(tab))analysisLayout.select(tab);resumeView=null;}return;}
-  showSavedReport(result);
+  showSavedReport(result,await import('./appearance-page.mjs'));
  }catch(error){
   if(resumeView&&error.status===404){resumeView=null;historyId=null;historyBlocked=false;entryScope=null;renderInput();return;}
   const box=recoveryPanel();box.role='alert';box.textContent=error.message+' ';
@@ -817,7 +823,7 @@ form.addEventListener("submit", async (event) => {
       }
       return;
     }
-    if(result.body.historySaved){archivedInputs=inputs();unsavedResult=null;historyMaterials?.remove();rememberContinuedRound(result.body.historyId);}
+    if(result.body.historySaved){archivedInputs=inputs();unsavedResult=null;clearHistoryMaterials();rememberContinuedRound(result.body.historyId);}
     if(refreshArchiveOnly)olderAnalysisStale=false;
     session = result.body.session; model = result.body.workspace;resultInputs=analyzedInputs();
     try { renderWorkspace();analysisLayout?.select('decision'); $("#advice").focus();analysisLayout?.progress.complete(); }
@@ -836,7 +842,7 @@ $("#clear").addEventListener("click", () => {
   if(busy)return;
   requestController?.abort();pdfSessionBefore=null;analysisLayout?.select('materials');
   olderAnalysisStale = false;unsavedResult=null;archivedInputs={resume:'',jd:'',title:''};standaloneGroup=crypto.randomUUID();
-  historyMaterials?.remove();delete resume.dataset.reference;currentResultId=null;currentResumeReference=null;if(resumedScope?.startsWith('s:'))resumedScope=null;
+  clearHistoryMaterials();delete resume.dataset.reference;currentResultId=null;currentResumeReference=null;if(resumedScope?.startsWith('s:'))resumedScope=null;
   pdfRequest++; analysisRequest++; session = clearSession(); model = null; busy = false;
   editingFollowUpId = null;
   resume.value = ""; jd.value = "";if(document.getElementById('analysis-job-title'))document.getElementById('analysis-job-title').value=''; pdfInput.value = ""; pdfPreview.value = "";

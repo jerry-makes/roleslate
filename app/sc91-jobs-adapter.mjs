@@ -1,3 +1,5 @@
+// @ts-check
+/** @typedef {import('../ui/board-pages.ts').Page} Page */
 import {plainText, sourceDate} from './job-source.mjs';
 import {collectPublicPages} from './public-page-collection.mjs';
 
@@ -8,27 +10,32 @@ export const SC91_SOURCE=Object.freeze({id:'sichuan-public',adapterId:'sichuan_p
 
 // These are the public site's own anonymous, read-only search form fields.
 // No resume, login, application, tracking or contact endpoints are accepted.
+/** @param {string} url @param {Record<string,string>} form */
 export function sc91ReadForm(url,form){
   const fixed={city:'51',zwlb:'1',dwlx:'1',acc210:'',gzxz:'0',gzjy:'0',xl:'0',xz:'1',keyword:''};
   if(url!==SC91_ENDPOINT||!form||Object.keys(form).sort().join(',')!==[...Object.keys(fixed),'page'].sort().join(',')||
     Object.entries(fixed).some(([key,value])=>form[key]!==value)||!(/^[1-9]\d{0,3}$/).test(form.page))throw Error('invalid_source_request');
   return new URLSearchParams(form).toString();
 }
+/** @param {number} page */
 const formForPage=page=>({city:'51',zwlb:'1',dwlx:'1',acc210:'',gzxz:'0',gzjy:'0',xl:'0',xz:'1',page:String(page),keyword:''});
+/** @param {Page} response */
 export function parseSc91Listing(response){
   let body;try{body=JSON.parse(response.text);}catch{throw Error('discovery_source_structure_changed');}
   if(!Array.isArray(body.datalist)||body.datalist.length>100)throw Error('discovery_source_structure_changed');
-  return body.datalist.map(row=>{
+  return /** @type {import('../ui/board-pages.ts').Sc91Input[]} */(body.datalist).map(row=>{
     const id=String(row.acb210??''),postId=String(row.aca111??''),title=plainText(row.acb213),company=plainText(row.aab004);
     if(!/^[1-9]\d{0,12}$/.test(id)||!/^\d{1,12}$/.test(postId)||!title||!company||title.length>200||company.length>200)throw Error('discovery_source_structure_changed');
     return {id,postId,title,company,sourceUpdatedAt:sourceDate(row.aae044?.slice(0,10)),
       url:`https://www.sc91.org.cn/app/home/jobdetail/${id}.shtml?comptype=1&post_id=${postId}`};
   });
 }
+/** @param {string} html @param {string} label */
 function field(html,label){
   const escaped=label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   return plainText(html.match(new RegExp(`<span[^>]*class=["']title_th_name["'][^>]*>\\s*${escaped}[：:]?\\s*</span>\\s*<span[^>]*>([\\s\\S]*?)</span>`))?.[1]);
 }
+/** @param {Page} response @param {ReturnType<typeof parseSc91Listing>[number]} row */
 export function parseSc91Detail(response,row){
   if(response.url!==row.url)throw Error('discovery_source_identity_mismatch');
   // Scope before recommendations/contact scripts: unrelated positions and recruiter PII are never stored.
@@ -53,7 +60,11 @@ export function parseSc91Detail(response,row){
 }
 export function createSc91JobsAdapter({limits=SC91_SOURCE.limits}={}){
   return {adapterId:SC91_SOURCE.adapterId,fixtureOnly:false,sourceType:'html',parser:'HTML',
-    canHandle:url=>url===SC91_SOURCE.sourceUrl,validateSource:url=>{if(url!==SC91_SOURCE.sourceUrl)throw Error('invalid_discovery_source');},normalizeCandidate:row=>row,
+    canHandle:/** @param {string} url */url=>url===SC91_SOURCE.sourceUrl,validateSource:/** @param {string} url */url=>{if(url!==SC91_SOURCE.sourceUrl)throw Error('invalid_discovery_source');},normalizeCandidate:/** @template T @param {T} row */row=>row,
+    /**
+     * @param {import('../ui/board-pages.ts').Board} source
+     * @param {import('../ui/board-pages.ts').Reader<ReturnType<typeof parseSc91Detail>>} context
+     */
     async discover(source,{fetch,signal,cursor,onBatch,committedDetails}){
       if(source.sourceUrl!==SC91_SOURCE.sourceUrl)throw Error('invalid_discovery_source');
       return collectPublicPages({source,limits,cursor,onBatch,committedDetails,signal,pageSize:10,fetchPage:async page=>{

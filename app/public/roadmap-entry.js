@@ -1,13 +1,20 @@
+// @ts-check
+/** @typedef {import('../../ui/src/RoadmapTour').RoadmapGlobal} RoadmapGlobal */
 // A classic head script installs the same single-paint surface on both sides of a document navigation.
 (() => {
   const root = document.documentElement;
+  /** @type {Parameters<RoadmapGlobal['ensureRoadmapSurface']>[0]} */
   let leaveTour;
   // This script runs before page modules. Keep a way out even if startup or
   // a target stalls. Never dismiss the curtain onto the practice workspace.
+  /** @param {HTMLElement} host */
   function watchWait(host) {
-    let timer, panel;
+    /** @type {ReturnType<typeof setTimeout>|undefined} */
+    let timer;
+    /** @type {HTMLElement|null|undefined} */
+    let panel;
     function reset() {
-      clearTimeout(timer);timer=null;panel?.remove();panel=null;
+      clearTimeout(timer);timer=undefined;panel?.remove();panel=null;
     }
     const waiting = () => host.isConnected && !host.querySelector('.roadmap-welcome:not([inert])') &&
       (host.hasAttribute('data-covered') || host.hasAttribute('data-input-locked') ||
@@ -16,7 +23,7 @@
       if (!waiting()) {reset();return}
       if (panel || timer) return;
       timer=setTimeout(()=>{
-        timer=null;
+        timer=undefined;
         if (!waiting()) return;
         panel=document.createElement('section');
         panel.className='roadmap-panel roadmap-recovery';
@@ -33,7 +40,7 @@
           }
           if(root.hasAttribute('data-roadmap-practice')){
             exit.disabled=true;
-            try{if((await window.desktopAPI.roadmap.practice.leave()).ok)return}catch{}
+            try{if((await /** @type {typeof window & {desktopAPI:{roadmap:Required<import('../../ui/src/RoadmapTour').TourSession>}}} */ (window).desktopAPI.roadmap.practice.leave()).ok)return}catch{}
             label.textContent='退出失败，请重试';exit.disabled=false;return;
           }
           sessionStorage.removeItem('acceptance-roadmap-run-v1');
@@ -50,6 +57,7 @@
     }).observe(host,{attributes:true,attributeFilter:['data-covered','data-input-locked','data-pointing','data-starting']});
     check();
   }
+  /** @param {Parameters<RoadmapGlobal['ensureRoadmapSurface']>[0]} [exit] */
   function surface(exit) {
     leaveTour=exit;
     let host = document.getElementById('roadmap-surface');
@@ -60,9 +68,10 @@
     }
     return host;
   }
-  window.ensureRoadmapSurface = surface;
+  /** @type {typeof window & RoadmapGlobal} */ (window).ensureRoadmapSurface = surface;
   // Cross-document snapshots can briefly paint the old or new page above the tour.
   // Let the existing top-layer curtain own guided navigation, not a second animation.
+  /** @param {Event & {viewTransition?: ViewTransition|null}} event */
   const skipGuidedTransition = (event) => {
     if (root.hasAttribute('data-roadmap-pending')) event.viewTransition?.skipTransition();
   };
@@ -71,7 +80,7 @@
   try {
     const trail = sessionStorage.getItem('acceptance-roadmap-run-v1');
     const target = sessionStorage.getItem('acceptance-roadmap-route-v1');
-    const firstHome = location.pathname === '/' && !localStorage.getItem('acceptance-roadmap-seen-v1') && !window.desktopAPI?.roadmap?.seen;
+    const firstHome = location.pathname === '/' && !localStorage.getItem('acceptance-roadmap-seen-v1') && !/** @type {typeof window & RoadmapGlobal} */ (window).desktopAPI?.roadmap?.seen;
     // Page modules parse location.search before the tour controller runs.
     // Consume the private launch marker here, never as a business filter.
     const url=new URL(location.href);

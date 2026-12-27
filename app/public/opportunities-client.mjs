@@ -1,6 +1,7 @@
+import {createImportSections,createBatchPreview,renderJobInformation,renderJobFacts,renderJobSource,bindPoolSearch,createPoolResultControls,createQuickFilters,centeredPoolOptions,mountCompanyPicker,createPoolNavigation,samePoolQuery,poolMetricQuery} from './appearance-page.mjs';
 import {revealPanelContent} from './panel-motion.mjs';
 import {autoSaveSetting} from './gear-preferences.mjs';
-import {highlightSearch} from './search-highlight.mjs';
+import {searchTextParts} from './search-highlight.mjs';
 import {updateTourInventory} from './product-tour-examples.mjs';
 import {tutorialPreview} from './product-tour-topics.mjs';
 import {settlePageRead,releaseReadLayer} from './read-state.mjs';
@@ -8,12 +9,12 @@ import {showResultToast} from './ui-surfaces.mjs';
 import {pageState,returningToPage,poolQueryState} from './session-navigation.mjs';
 import {createPoolTable,installPoolTableLayout} from './pool-table.mjs';
 import {installPoolCompanyView} from './pool-company-view.mjs';
-import {noticeLink,noticeMaterialReader} from './notice-material-client.mjs';
+import {noticeHref,noticeMaterialReader} from './notice-material-client.mjs';
 import {createImportWizard} from './import-wizard.mjs';
 import {GEOGRAPHY_PROVINCES,completeGeographyOptions,canonicalProvince,canonicalCity} from '/geography-catalog.mjs';
-import {updatePoolNumber,installPoolGalleryLayout,centeredPoolOptions,installPoolHeaderA} from './opportunity-gallery.mjs';
+import {updatePoolNumber,installPoolGalleryLayout,installPoolHeaderA} from './opportunity-gallery.mjs';
 import {dropdownChevron} from './ui-surfaces.mjs';
-import {renderJobInformation,renderJobFacts,renderJobSource,salaryLabel,pageTarget,indexLabels,sourceLabels,visibleSourceName,jobPublishedLabel,jobSourceLabel,comparisonJobContent} from './job-presentation.mjs';
+import {jobSections,jobFactRows,jobSourceSummary,salaryLabel,pageTarget,indexLabels,sourceLabels,visibleSourceName,jobPublishedLabel,jobSourceLabel,comparisonJobContent} from './job-presentation.mjs';
 import {compactValues,poolCardFacts} from './pool-summary.mjs';
 import {explicitMatchConflict} from './match-evidence-state.mjs';
 const takeFeedbackTrigger=installFeedbackTriggers(document);
@@ -40,7 +41,11 @@ const poolReadState=document.createElement('section');poolReadState.className='w
 function poolReadFailed(error){root.dataset.readState=result?'stale':'error';poolReadState.hidden=false;poolReadState.replaceChildren();emptyState(poolReadState,{title:'暂时无法读取岗位',description:result?'下方保留上次读取的岗位。请重试更新。':'已有岗位不会删除，请重试。',primary:{label:'重新读取',onClick:()=>void load()}});}
 
 const overview=document.createElement('div');overview.className='pool-overview page-head';const metrics=document.createElement('div');metrics.className='pool-overview-metrics';overview.append(metrics);const metricsValues=new Map();for(const [key,label]of [['companies','家公司'],['jobs','个岗位'],['new','可投递'],['risk','今日发现']]){const cell=document.createElement('div'),value=document.createElement('strong'),caption=document.createElement('span');value.textContent='—';caption.textContent=label;cell.append(value,caption);metrics.append(cell);metricsValues.set(key,value);}const pageActions=document.querySelector('main>header>.actions');pageActions.classList.add('page-tools');overview.append(pageActions);root.before(overview);document.querySelector('main>header').hidden=true;
-const advancedPanel=$('pool-more-filters').querySelector('.pool-advanced-panel'),advancedToggle=$('pool-more-filters').querySelector('summary');for(const input of advancedPanel.querySelectorAll('input,select,textarea'))input.setAttribute('form','pool-query');document.body.append(advancedPanel);const advancedPopup=centeredPoolOptions(advancedToggle,advancedPanel);advancedToggle.onclick=e=>{e.preventDefault();advancedPopup.toggle();};advancedPanel.addEventListener('toggle',e=>{$('pool-more-filters').open=e.newState==='open';});
+const advancedPopup=centeredPoolOptions({
+  current:()=>params,defaults:()=>defaults,closeIcon,
+  submit(){applyingAdvanced=true;$('pool-query').requestSubmit();applyingAdvanced=false;}
+});
+const {panel:advancedPanel,trigger:advancedToggle}=advancedPopup;
 
 document.querySelector('[popovertarget="pool-risk-disclaimer"]')?.setAttribute('hidden','');
 // The scope line precedes risk totals at every width, including block flow on mobile.
@@ -71,25 +76,29 @@ more.append($('pool-sourceCategory').closest('label'));const geographyPanel=docu
 const geographyValue=document.createElement('span');geographyTrigger.replaceChildren(geographyValue,dropdownChevron());
 function paintGeography(){geographyValue.textContent=[$('pool-province').value,$('pool-city').value].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' · ')||'不限地点';geographyTrigger.title=geographyValue.textContent;}
 field('employmentType','工作性质',[['all','全部工作性质'],['fulltime','全职'],['parttime','兼职'],['internship','实习'],['contract','合同 / 劳务'],['remote','远程'],['hybrid','混合办公'],['unknown','未说明']],basics);$('pool-recruitmentType').options[0].textContent='全部岗位类别';
-const quickFilters=document.createElement('div');quickFilters.className='pool-quick-filters';const quickButtons=[];for(const [key,value,label]of [['publishedWithin','7','近7天发布'],['experience','entry','应届 / 无经验'],['employmentType','fulltime','全职岗位'],['employmentType','internship','实习岗位']]){const b=document.createElement('button');b.type='button';b.className='small';b.textContent=label;b.onclick=()=>{const control=$('pool-'+key);control.value=control.value===value?defaults[key]??'':value;control.dispatchEvent(new Event('change',{bubbles:true}));syncQuickFilters();};quickButtons.push([b,key,value]);quickFilters.append(b);}$('pool-query').append(quickFilters);$('pool-query').querySelector('.pool-search-actions').prepend($('pool-more-filters'));advancedToggle.textContent='更多筛选';
-function syncQuickFilters(){for(const [b,key,value]of quickButtons)b.setAttribute('aria-pressed',String($('pool-'+key)?.value===value));}
-advancedPanel.addEventListener('change',syncQuickFilters);
+const {quickFilters,syncQuickFilters}=createQuickFilters(advancedPanel,()=>defaults);
+$('pool-query').append(quickFilters);$('pool-query').querySelector('.pool-search-actions').prepend($('pool-more-filters'));advancedToggle.textContent='更多筛选';
 
 field('deadlineWithin','招聘截止',[['any','不限截止时间'],['7','近7天截止']],more);
 field('education','学历要求',[['','不限学历'],['any','学历不限'],['school','高中 / 中专'],['college','大专'],['bachelor','本科'],['master','硕士'],['doctor','博士'],['unknown','未说明']],more);
 field('salaryDisclosure','薪资说明',[['all','不限薪资说明'],['disclosed','薪资已说明'],['undisclosed','薪资未说明']],more);
 field('experience','经验要求',[['','不限经验'],['entry','应届 / 无经验要求'],['1-3','1–3年'],['3-5','3–5年'],['5+','5年以上'],['unknown','未说明']],more);
-for(const input of advancedPanel.querySelectorAll('input,select,textarea'))input.setAttribute('form','pool-query');
-const collections=document.createElement('nav');collections.className='pool-collections';collections.setAttribute('aria-label','收藏视图');
-for(const [value,text]of [['all','全部机会'],['saved','已收藏'],['my_jobs','跟进中']]){const b=document.createElement('button');b.type='button';b.textContent=text;b.className='secondary';b.dataset.collection=value;b.onclick=()=>{void applyCommonQuery(filterQuery(params,{userState:value==='all'?null:value}));};collections.append(b);}
+advancedPopup.associate();
+const {collections,views,updateScope,updateDisplay}=createPoolResultControls({
+  current:()=>params,
+  apply:next=>void applyCommonQuery(next),
+  show:view=>void changePoolView(view)
+});
 document.querySelector('.pool-results-heading').prepend(collections);const sortLabel=$('pool-sort').closest('label');$('pool-sort').setAttribute('form','pool-query');document.querySelector('.pool-results-heading>.actions').prepend(sortLabel);
-const toolbar=document.querySelector('.pool-results-heading'),toolbarSummary=document.createElement('div');toolbarSummary.className='pool-toolbar-summary';toolbarSummary.append(collections,$('opportunity-count').parentElement);toolbar.prepend(toolbarSummary);const toolbarTools=toolbar.querySelector(':scope>.actions');toolbarTools.classList.add('pool-toolbar-tools');const comparisonTools=document.createElement('div');comparisonTools.className='pool-comparison-tools';comparisonTools.setAttribute('role','group');comparisonTools.setAttribute('aria-label','岗位比较');comparisonTools.append($('compare-count'),$('pool-compare'),$('compare-clear'));toolbarTools.append(comparisonTools);const views=document.createElement('div');views.className='pool-view-tools';views.setAttribute('role','group');views.setAttribute('aria-label','视图');const viewLabel=document.createElement('span');viewLabel.textContent='视图';views.append(viewLabel);const viewButtons=[];let poolView=['table','cards'].includes(sessionStorage.getItem('career-pool-display-b'))?sessionStorage.getItem('career-pool-display-b'):'cards';for(const [value,label]of [['table','表格'],['cards','卡片']]){const b=document.createElement('button');b.type='button';b.className='small';b.textContent=label;b.onclick=()=>void changePoolView(value);views.append(b);viewButtons.push([b,value]);}toolbarTools.prepend(views);
+const toolbar=document.querySelector('.pool-results-heading'),toolbarSummary=document.createElement('div');toolbarSummary.className='pool-toolbar-summary';toolbarSummary.append(collections,$('opportunity-count').parentElement);toolbar.prepend(toolbarSummary);const toolbarTools=toolbar.querySelector(':scope>.actions');toolbarTools.classList.add('pool-toolbar-tools');const comparisonTools=document.createElement('div');comparisonTools.className='pool-comparison-tools';comparisonTools.setAttribute('role','group');comparisonTools.setAttribute('aria-label','岗位比较');comparisonTools.append($('compare-count'),$('pool-compare'),$('compare-clear'));toolbarTools.append(comparisonTools);
+let poolView=['table','cards'].includes(sessionStorage.getItem('career-pool-display-b'))?sessionStorage.getItem('career-pool-display-b'):'cards';
+toolbarTools.prepend(views);
 
 const gallery=installPoolGalleryLayout({root,overview,pageActions,advancedPanel,basics,geographyTrigger,compactFilters,quickFilters});
 field('matchFit','AI 匹配',[['all','全部匹配度'],['rated','已评'],['extreme','极高匹配'],['high','高匹配'],['medium','中匹配'],['low','低匹配'],['unrated','未评']],document.querySelector('.pool-gallery-fields')).setAttribute('aria-label','AI 匹配');
 const matchSortOption=new Option('匹配度优先','matchFit');$('pool-sort').add(matchSortOption);
 // Gallery layout moves work nature outside the form; keep its real form owner.
-for(const input of advancedPanel.querySelectorAll('input,select,textarea'))input.setAttribute('form','pool-query');
+advancedPopup.associate();
 const defaults = {salaryDisclosure:'all',matchFit:'all',deadlineWithin:'any',employmentType:'all', hasPlan:'any', status: 'active',recruitmentStatus:'all',userState:'all',recruitmentType:'all',personalFit:'all',newOnly:'any', publishedWithin: 'any', discoveredWithin: 'any', sort: 'publishedDesc', pageSize: '20' };
 function defaultPageSize(query,view=poolView){
   return view==='cards'&&!['company','announcements'].includes(query.get('poolMetric'))?'24':defaults.pageSize;
@@ -100,18 +109,34 @@ async function changePoolView(view){
   poolView=view;
   try{sessionStorage.setItem('career-pool-display-b',view);}catch{/* The view still works without session storage. */}
   const size=defaultPageSize(params,view);
-  const pending=poolNavigation||$('opportunity-list').hasAttribute('data-view-read');
+  const pending=poolReads.pending||$('opportunity-list').hasAttribute('data-view-read');
   const resize=!params.has('pageSize')&&size!==previousSize;
   if(!pending&&!resize){render();revealPanelContent($('opportunity-list'));return;}
   const target=new URLSearchParams(params);
   // Anchor repeated switches to the last successful page, never to another filter's results.
-  if(resize&&result.page>1&&samePoolQuery(target,renderedQuery,['page'])){
+  const previousQuery=new URLSearchParams(renderedQuery);
+  previousQuery.delete('page');
+  const scope=new URLSearchParams(target);
+  scope.delete('page');
+  if(resize&&result.page>1&&samePoolQuery(scope,previousQuery)){
     target.set('page',String(Math.floor((result.page-1)*result.pageSize/Number(size))+1));
   }
   // A cached page for the same URL may have a different implicit page size.
   await navigatePool(target,{forceRead:true});
 }
 let sourceJump;try{sourceJump=JSON.parse(sessionStorage.getItem('career-source-jobs-scope')||'null');}catch{}
+let mountAnnouncementList,releaseAnnouncementList;
+let releaseCompanyTable;
+let mountJobRows,jobRows,poolDetail,mountJobComparison,releaseComparison;
+function clearPoolList(list){
+  releaseCompanyTable?.();
+  releaseCompanyTable=undefined;
+  jobRows?.dispose();
+  jobRows=undefined;
+  releaseAnnouncementList?.();
+  releaseAnnouncementList=undefined;
+  list.replaceChildren();
+}
 let params = new URLSearchParams(location.search), result = null, items = [], selected = null, busy = false, poolUpdateCard=null;
 const assistantVisit=params.get('from')==='assistant';
 let directionKeyword=params.get('from')==='direction'?params.get('q'):null;
@@ -130,7 +155,7 @@ if(params.has('experience')&&![...$('pool-experience').options].some(o=>o.value=
 if(legacyOpportunity&&!location.hash)history.replaceState(null,'',location.pathname+(params.size?'?'+params:'')+'#opportunity='+encodeURIComponent(legacyOpportunity));
 const poolReturn=pageState('pool',()=>({comparison:[...compareIds],previous:poolQueryState(priorMatchQuery),
  jobQuery:poolQueryState(parkedJobQuery),noticeQuery:poolQueryState(parkedNoticeQuery),search:searchDraft}));
-let poolNavigation=null,poolMatching=null,priorMatchQuery=poolReturn.previous!=null?new URLSearchParams(poolReturn.previous):null;
+let poolMatching=null,priorMatchQuery=poolReturn.previous!=null?new URLSearchParams(poolReturn.previous):null;
 let parkedJobQuery=poolReturn.jobQuery!=null?new URLSearchParams(poolReturn.jobQuery):null,parkedNoticeQuery=new URLSearchParams(poolReturn.noticeQuery??{poolMetric:'announcements'});
 const wantsAnnouncements=(query=params)=>query.get('poolMetric')==='announcements';
 let legacyDirectionId=!params.has('q')&&!wantsAnnouncements()?params.get('role'):null;params.delete('role');
@@ -151,7 +176,7 @@ async function resolveLegacyDirection(){
  else showResultToast('该方向已不可用',{error:true});
  legacyDirectionId=null;updatePoolURL();
 }
-let searchTimer,searchComposing=false,searchDraft=null;
+let searchDraft=null;
 if(!wantsAnnouncements())for(const name of ['tag','personalFit','hasPlan','company','location'])params.delete(name);
 if(!['saved','my_jobs'].includes(params.get('userState')))params.delete('userState');
 // Older deep links keep a meaningful broad group, without an invisible extra risk filter.
@@ -301,7 +326,7 @@ const detailReadView=document.createElement('section');
     $('job-agent')?.close?.();
     clearDetailSelection();$('opportunity-dialog-status').textContent='';
   },
-  emptyRecovery:poolEmptyRecovery,addFavorite:companyFavorite
+  emptyRecovery:poolEmptyRecovery,addFavorite:companyFavorite,mount:mountCompanyPicker
 });
 new MutationObserver(()=>$('opportunity-dialog-status').textContent=status.dataset.phase==='waiting'?'':status.textContent).observe(status,{childList:true,characterData:true,subtree:true});
 async function closeDetail(){
@@ -337,7 +362,7 @@ async function writeUserState(item,input){
 }
 function needsUserStateRefresh(field){
   const scope=params.get('userState');
-  return !result||activePoolReads>0||poolNavigation||discoveryBusy||
+  return !result||activePoolReads>0||poolReads.pending||discoveryBusy||
     result.grouping||wantsAnnouncements()||!samePoolQuery(params,renderedQuery)||
     scope==='unfollowed'||scope===(field==='favorite'?'saved':'my_jobs');
 }
@@ -355,7 +380,6 @@ async function setUserState(item,input){
   try{saved=await writeUserState(item,input);}
   catch(error){
     if(!input.undoJoin||error.message!=='opportunity_version_conflict')throw error;
-    status.textContent='';
     if(activePoolDetail(item,revision)){
       recentJoin=undefined;
       renderDetailActions();
@@ -494,39 +518,23 @@ function updateComparisonSelection() {
   $('compare-clear').disabled=busy||compareIds.size===0;
 }
 let renderedQuery='';
-let metricReadSequence=0,lastPaintedMetricRead=0,lastPaintedListRead=0,lastPaintedNoticeRead=0,navigationVersion=0;
-
-function poolScope(input,omit=[]){
-  const query=new URLSearchParams(input);
-  for(const name of omit)query.delete(name);
-  query.sort();return query.toString();
-}
-const poolMetricQuery=input=>poolScope(input,['page','pageSize','sort','poolMetric']);
-const samePoolQuery=(left,right,omit)=>poolScope(left,omit)===poolScope(right,omit);
 const metricParams=()=>wantsAnnouncements()?parkedJobQuery??new URLSearchParams():params;
-function paintPoolMetrics(counts,scope,read){
-  const query=metricParams();
-  if(read<lastPaintedMetricRead||scope!==poolMetricQuery(query))return false;
-  lastPaintedMetricRead=read;
-  updateTourInventory('jobs',counts?.all,comparablePoolScope(query,defaults)&&(query.get('riskGroup')??'all')==='all'&&(params.get('poolMetric')??'all')==='all'&&(params.get('collection')??'all')==='all');
-  poolUpdateCard?.setCounts(counts,{selectedMetric:params.get('poolMetric')??'all',
-    isFiltered:!comparablePoolScope(query,defaults)||(query.get('riskGroup')??'all')!=='all'});
-  return true;
-}
-function paintAnnouncementCount(count,read){
-  if(!Number.isSafeInteger(count)||read<lastPaintedNoticeRead)return;
-  lastPaintedNoticeRead=read;
-  poolUpdateCard?.setAnnouncementCount(count);
-}
-async function refreshPoolMetrics(signal){
-  updateTourInventory('jobs',undefined);
-  const scope=poolMetricQuery(metricParams()),read=++metricReadSequence;
-  const query=new URLSearchParams(scope);query.set('includeAnnouncements','1');
-  const {poolMetrics,announcementCount}=await api('/metrics?'+query,'GET',undefined,{signal});
-  if(signal?.aborted)return false;
-  paintAnnouncementCount(announcementCount,read);
-  return paintPoolMetrics(poolMetrics,scope,read);
-}
+const poolReads=createPoolNavigation({
+  get params(){return params}, set params(next){params=next},
+  get result(){return result}, get renderedQuery(){return renderedQuery},
+  get discoveryBusy(){return discoveryBusy}, get card(){return poolUpdateCard},
+  get list(){return $('opportunity-list')},
+  root,poolReadState,noticeSearch,noticeSource,defaults,metricParams,
+  inventory:updateTourInventory,comparable:comparablePoolScope,
+  request:(query,signal)=>api('/metrics?'+query,'GET',undefined,{signal}),
+  moveIndex:next=>indexClient.navigate(next),
+  defaultPageSize,wantsAnnouncements,readControls,render,updatePoolURL,revealPanelContent,
+  updatePaging,sizePoolResultLayout,resultName:()=>resultName(),paintPoolNavigation,refresh,releaseReadLayer,
+  addSkeleton:list=>add(list,'div','','pool-view-skeleton'),
+  setPageSize:size=>{$('pool-pageSize').value=size},
+  scrollTop:()=>$('main-scroll')?.scrollTop??0
+});
+const {navigatePool,refreshPoolMetrics,paintPoolMetrics,paintAnnouncementCount}=poolReads;
 
 function wantsCompanyView(query=params){return query.get('poolMetric')==='company';}
 function usesPoolNavigation(query=params){return wantsAnnouncements(query)||['company','recent'].includes(query.get('poolMetric'));}
@@ -538,14 +546,14 @@ function setPoolLayout(companyMode){
 
   noticeForm.hidden=!noticeMode;
   views.hidden=companyMode||noticeMode;
-  for(const [b,value]of viewButtons)b.setAttribute('aria-pressed',String(value===poolView));
+  updateDisplay(poolView);
   tableLayout.update(companyMode||noticeMode?'table':poolView,!companyMode&&!noticeMode);
 }
 const resultName=()=>wantsAnnouncements()?'招聘公告':wantsCompanyView()?'公司':'岗位';
 function paintPoolNavigation(state,retry){
   const list=$('opportunity-list'),companyMode=wantsCompanyView();
   if(!result)root.dataset.readState=state==='loading'?'navigating':'navigation-error';
-  list.replaceChildren();
+  clearPoolList(list);
   list.inert=false;
   list.dataset.viewRead=state;
   list.classList.remove('pool-empty','pool-card-mode','pool-recent-empty');
@@ -562,180 +570,83 @@ function paintPoolNavigation(state,retry){
   }else emptyState(list,{title:'暂时无法读取'+resultName(),icon:'job',primary:{label:'重新读取',onClick:retry}});
   updatePaging();
 }
-function navigatePool(next,{initial=false,forceRead=false,fromMetric=false}={}){
-  indexClient.navigate(next);
-  navigationVersion++;
-  const pageSize=next.get('pageSize')??defaultPageSize(next);
-  const returning=!forceRead&&poolNavigation&&result&&!discoveryBusy&&
-    String(result.pageSize)===pageSize&&samePoolQuery(next,renderedQuery);
-  clearTimeout(poolNavigation?.timer);
-  poolNavigation?.controller.abort();
-  poolNavigation?.layer?.remove();
-  poolNavigation?.status?.remove();
-  $('opportunity-list').querySelector(':scope > .pool-view-skeleton[data-retained]')?.remove();
-  if(returning){
-    poolNavigation=null;params=next;
-    poolUpdateCard?.selectMetric(params.get('poolMetric')??'all');
-    if(!wantsAnnouncements())readControls();
-    render();updatePoolURL();revealPanelContent($('opportunity-list'));
-    return Promise.resolve(true);
-  }
-  const offset=fromMetric?Math.min($('main-scroll')?.scrollTop??0,root.querySelector('.pool-update-card')?.offsetHeight??0):0;
-  const controller=new AbortController(), navigation={controller,offset};
-  poolNavigation=navigation;params=next;
-  $('pool-pageSize').value=pageSize;
-  if(wantsAnnouncements()){noticeSearch.value=next.get('q')??'';noticeSource.value=next.get('source')??'';}
-  poolReadState.hidden=true;
-  poolUpdateCard?.selectMetric(params.get('poolMetric')??'all');
-  // Keep a stable, non-interactive result until this read owns either
-  // a skeleton or its content. Stale reads must not touch the next view.
-  const list=$('opportunity-list');
-  const retained=result&&list.childElementCount&&!list.dataset.viewRead;
-  if(retained){
-    list.inert=true;
-    list.setAttribute('aria-busy','true');
-    updatePaging();
-    navigation.timer=setTimeout(()=>{
-      if(poolNavigation!==navigation)return;
-      // Keep the previous list inert underneath. A near-boundary response
-      // can reverse a faint skeleton instead of flashing a full replacement.
-      const layer=navigation.layer=add(list,'div','','pool-view-skeleton');
-      layer.dataset.retained='';
-      // The old list is inert. Keep the announcement outside its subtree.
-      const status=navigation.status=document.createElement('span');
-      status.className='visually-hidden';status.role='status';
-      list.after(status);status.textContent='正在读取'+resultName()+'…';
-      sizePoolResultLayout();
-    },400);
-  }else paintPoolNavigation('loading');
-  navigation.promise=read();
-  return navigation.promise;
-
-  async function read(){
-    try{
-      const ready=await refresh({signal:controller.signal});
-      if(!ready||navigation!==poolNavigation||!retained)return ready;
-      // Only the data-free layer may finish over the committed list.
-      const {layer,strength}=navigation;
-      if(!layer)revealPanelContent(list);
-      else if(strength>0){
-        layer.style.animation='none';
-        layer.style.opacity=String(strength);
-        list.append(layer);
-        releaseReadLayer(layer);
-      }
-      return ready;
-    }
-    catch(error){
-      if(controller.signal.aborted||navigation!==poolNavigation)return false;
-      if(initial&&error.message==='beta_access_required')throw error;
-      paintPoolNavigation('error',()=>void navigatePool(new URLSearchParams(params)));
-      return false;
-    }finally{
-      clearTimeout(navigation.timer);
-      navigation.status?.remove();
-      if(navigation===poolNavigation){
-        poolNavigation=null;
-        if(list.inert){list.inert=false;list.removeAttribute('aria-busy');updatePaging();}
-      }
-    }
-  }
-}
 function render() {
-  const query=params.toString(),scroll=document.getElementById('main-scroll'),pagePosition=query===renderedQuery?scroll?.scrollTop??0:poolNavigation?.offset??0,position=query===renderedQuery?$('opportunity-list').scrollTop:0;renderedQuery=query;
+  const query=params.toString(),scroll=document.getElementById('main-scroll'),pagePosition=query===renderedQuery?scroll?.scrollTop??0:poolReads.pending?.offset??0,position=query===renderedQuery?$('opportunity-list').scrollTop:0;renderedQuery=query;
   const companyMode=result.grouping==='company',list=$('opportunity-list');
-  if(poolNavigation?.layer?.isConnected)
-    poolNavigation.strength=Number(getComputedStyle(poolNavigation.layer).opacity);
+  poolReads.rememberOverlay();
   poolMatching?.bindScope(result.matchScope??null);
   list.inert=false;delete list.dataset.viewRead;list.removeAttribute('aria-busy');
   list.classList.remove('pool-recent-empty');
   list.setAttribute('aria-label',resultName()+'列表');
-  if(wantsAnnouncements())renderAnnouncements(list);
-  else renderJobs(list,companyMode,pagePosition);
-  list.scrollTop=position;if(scroll)scroll.scrollTop=pagePosition;
-}
-function renderJobs(list,companyMode,pagePosition){
+  if(wantsAnnouncements()){
+    renderAnnouncements(list);
+    list.scrollTop=position;if(scroll)scroll.scrollTop=pagePosition;
+    return;
+  }
   paintGeography();syncQuickFilters();
   for(const [key,value]of Object.entries({companies:result.grouping?result.total:undefined,jobs:result.totalJobs??result.total,new:result.summary?.recruiting,risk:result.summary?.discoveredToday})){
     const node=metricsValues.get(key);
     if(key==='jobs'||key==='companies')updatePoolNumber(node,poolCountText(value));
     else node.textContent=poolCountText(value);
   }
-  list.replaceChildren();gallery.update(result);
+  clearPoolList(list);gallery.update(result);
   list.classList.toggle('pool-empty',companyMode&&!result.companies.length);
   $('pool-total').textContent=`本地 ${result.poolTotal} 个岗位`;$('pool-total').hidden=!([...params].some(([name,value])=>!['page','pageSize','sort'].includes(name)&&value&&value!==defaults[name]));
   $('pool-count-scope').textContent='当前搜索与筛选范围'+((params.get('status')??'active')==='active'?'（不含已忽略岗位）':'');
-  indexClient.report();for(const b of collections.children)b.setAttribute('aria-pressed',String(b.dataset.collection===(['saved','my_jobs'].includes(params.get('userState'))?params.get('userState'):'all')));
+  indexClient.report();updateScope();
   const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
   $('pool-page-info').textContent = `第 ${result.page} / ${pages} 页`;
   updatePaging();
-  if(companyMode)companyView.render(result.companies);
+  if(companyMode)releaseCompanyTable=companyView.render(result.companies);
   const rows=companyMode?items:items.concat(indexClient.rows());
   const tableBody=poolView==='table'&&rows.length?createPoolTable(list):null;
-  renderJobRows(rows,tableBody);
+  if(rows.length)jobRows=mountJobRows(tableBody??list,rows.map(poolRow),!!tableBody);
   paintPoolContentState(pagePosition);
+  list.scrollTop=position;if(scroll)scroll.scrollTop=pagePosition;
 }
-function renderJobRows(rows,tableBody){
-  for(const item of rows){
-    const card = add(tableBody??$('opportunity-list'), tableBody?'tr':'article', '', tableBody?'pool-table-row':'workspace-section pool-job-card');
-    if(item.searchPreview)card.dataset.searchPreview=item.id;else card.dataset.opportunityId=item.id;
-    card.tabIndex=0;
-    const indexState=result.jobRadar?.[item.id]?.state;
-    const indexNote=indexState&&indexState!=='seen'?indexLabels[indexState]:null;
-    const openCard=()=>void openJobDetail(item,card);
-    card.onclick=event=>{if(!event.target.closest('button,a,input,label,select,summary,details'))openCard();};
-    card.onkeydown=event=>{if(event.target===card&&(event.key==='Enter'||(poolView==='cards'&&event.key===' '))){event.preventDefault();openCard();}};
-    if(item.searchPreview){if(tableBody)add(card,'td','');}
-    else{
-    const choice = add(tableBody?add(card,'td','','pool-table-choice'):card, 'label', '选择比较 '), checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';checkbox.disabled=!!item.historicalOnly; checkbox.checked = compareIds.has(item.id); choice.prepend(checkbox);
-    checkbox.onchange = () => {
+function poolRow(item) {
+  const indexState=result.jobRadar?.[item.id]?.state;
+  const level=directionSearch()?null:result.matchLevels?.[item.id];
+  const category=result.sourceCategories?.[item.id];
+  const indexSource=indexRecord(item)?jobSourceLabel(item)+(item.searchPreview?' · 未保存':''):null;
+  const ai=!!item.source?.startsWith('ai-source-');
+  const labels={company:'公司招聘平台',official:'官方招聘平台',software:'招聘软件',other:'其他来源'};
+  const facts=poolCardFacts(item);
+  return {
+    id:item.id,title:item.title,company:item.company||'公司未说明',mark:item.company?.slice(0,1)||'职',
+    education:item.education||'学历未说明',salary:salaryLabel(item),facts,
+    deadlineTitle:facts.deadline?'招聘截止：'+dateLabel(facts.deadlineISO):'',
+    indexNote:indexState&&indexState!=='seen'?indexLabels[indexState]:null,indexSource,ai,
+    source:indexSource??(ai?'AI 检索':labels[category]||visibleSourceName(item.sourceName)||'来源未说明'),
+    hasBadges:!!(matchLabels[level]||recruitmentLabel(item)),
+    preview:!!item.searchPreview,historical:!!item.historicalOnly,checked:compareIds.has(item.id),
+    open:trigger=>void openJobDetail(item,trigger),
+    compare(checkbox) {
       if (checkbox.checked && compareIds.size >= 4) { checkbox.checked = false; status.textContent = '一次最多比较 4 个岗位。'; return; }
       if (checkbox.checked) compareIds.add(item.id); else compareIds.delete(item.id);
       updateComparisonSelection();
-    };
-    checkbox.setAttribute('aria-label','选择'+item.title);
-    }
-    if(poolView==='cards'){
-      card.classList.add('pool-vacancy-card');card.setAttribute('aria-roledescription','可打开详情的岗位卡片');card.setAttribute('aria-keyshortcuts','Enter Space');card.setAttribute('aria-label',(item.company||'公司未说明')+' · '+item.title);
-      const inner=add(card,'div','','pool-card-inner'),company=add(inner,'div','','pool-card-company');add(company,'span',item.company?.slice(0,1)||'职','v3-company-mark');
-      const copy=add(company,'div','','pool-card-company-copy'),name=add(copy,'p',item.company||'公司未说明');name.title=item.company||'公司未说明';
-      const level=directionSearch()?null:result.matchLevels?.[item.id];
-      const sourceRow=matchLabels[level]||recruitmentLabel(item)?add(copy,'div','','pool-card-source-row'):copy;
-      const origin=add(sourceRow,'div','','pool-card-origin'),category=result.sourceCategories?.[item.id];add(origin,'span',indexRecord(item)?jobSourceLabel(item)+(item.searchPreview?' · 未保存':''):item.source?.startsWith('ai-source-')?'AI 检索':({company:'公司招聘平台',official:'官方招聘平台',software:'招聘软件',other:'其他来源'})[category]||visibleSourceName(item.sourceName)||'来源未说明');
-      if(sourceRow!==copy)showPoolBadges(sourceRow,item,level);
-      if(indexNote)add(origin,'span',indexNote);
-      const titleBox=add(inner,'div','','pool-card-title-box');add(titleBox,'h3',item.title,'pool-card-title');
-      const facts=poolCardFacts(item),meta=add(titleBox,'div','','pool-card-meta');for(const [kind,text]of Object.entries({location:facts.location,nature:facts.nature,experience:facts.experience})){const value=add(meta,'span',text);value.dataset.fact=kind;value.title=text;}
-      const terms=add(inner,'div','','pool-card-terms');add(terms,'strong',salaryLabel(item),'pool-salary');
-      if(facts.deadline){const year=new Date(facts.deadlineISO).getFullYear(),label=(year!==new Date().getFullYear()?year+'-':'')+facts.deadline;const deadline=add(terms,'time',label+' 截止','pool-card-deadline');deadline.dateTime=facts.deadlineISO;deadline.title='招聘截止：'+dateLabel(facts.deadlineISO);}
-      else add(terms,'span','截止未说明','pool-card-deadline pool-unknown-deadline');
-      if(result.riskGroups[item.id]==='high')warning(inner,result.riskHints?.[item.id],{evidence:true});
-      if(item.searchPreview){
-        const actions=add(card,'div','','pool-card-actions');
-        button(actions,'查看详情',event=>void openJobDetail(item,event.currentTarget));
-        savePreviewButton(actions,item);continue;
+    },
+    decorate(row,table) {
+      const badges=row.querySelector(table?'.pool-table-identity':'.pool-card-source-row');
+      if(badges)showPoolBadges(badges,item,level);
+      if(result.riskGroups[item.id]==='high')warning(table?badges:row.querySelector('.pool-card-inner'),result.riskHints?.[item.id],{evidence:!table});
+      if(table&&item.pendingSourceUpdate){
+        const marker=add(badges,'span','来源有更新','pool-table-clue');
+        marker.title='显示已保存的岗位内容';
       }
-      if(item.historicalOnly)continue;
-      const actions=add(card,'div','','pool-card-actions'),state=result.userStates[item.id];userActions(actions,item,state,origin);paintFavorite(actions.querySelector('.pool-favorite'),item.id);
-      continue;
+      const actions=row.querySelector(table?'.pool-table-actions':'.pool-card-actions');
+      if(item.searchPreview){
+        if(!table)button(actions,'查看详情',event=>void openJobDetail(item,event.currentTarget));
+        savePreviewButton(actions,item);
+        return;
+      }
+      if(item.historicalOnly)return;
+      userActions(actions,item,result.userStates[item.id],table?undefined:row.querySelector('.pool-card-origin'));
+      const favorite=actions.querySelector('.pool-favorite');
+      if(table)favorite.dataset.favoriteTitle=item.title;
+      paintFavorite(favorite,item.id);
     }
-    const main=add(card,'td','','pool-table-identity'),title=button(main,item.title,event=>void openJobDetail(item,event.currentTarget));title.className='pool-table-title pool-job-title pool-detail-open';title.setAttribute('aria-label','查看详情：'+item.title);
-    const company=add(main,'span',item.company||'公司未说明','pool-table-company');company.title=item.company||'公司未说明';
-    if(indexRecord(item))add(main,'span',jobSourceLabel(item)+(item.searchPreview?' · 未保存':''),'pool-source-tag');
-    if(item.source?.startsWith('ai-source-'))add(main,'span','AI 检索','pool-source-tag');
-    showPoolBadges(main,item,directionSearch()?null:result.matchLevels?.[item.id]);
-    if(result.riskGroups[item.id]==='high')warning(main,result.riskHints?.[item.id]);if(item.pendingSourceUpdate){const marker=add(main,'span','来源有更新','pool-table-clue');marker.title='显示已保存的岗位内容';}
-    const summary=poolCardFacts(item),location=add(card,'td','','pool-table-location');const city=add(location,'span',summary.location,'pool-table-cell-text');city.title=summary.location;
-    const conditions=add(card,'td','','pool-table-conditions');
-    for(const text of [item.education||'学历未说明',summary.experience])add(conditions,'span',text,'pool-table-cell-text').title=text;
-    const pay=add(card,'td','','pool-table-pay');const salary=add(pay,'strong',salaryLabel(item),'pool-salary');salary.title=salaryLabel(item);
-    const actions=add(card,'td','','pool-table-actions');const viewButton=button(actions,'查看详情',event=>void openJobDetail(item,event.currentTarget));viewButton.className='pool-table-open';viewButton.setAttribute('aria-label','查看岗位详情：'+item.title);
-    if(item.searchPreview){savePreviewButton(actions,item);continue;}
-    if(item.historicalOnly)continue;
-    userActions(actions,item,result.userStates[item.id]);const favorite=actions.querySelector('.pool-favorite');favorite.dataset.favoriteTitle=item.title;paintFavorite(favorite,item.id);
-
-  }
+  };
 }
 function recruitmentLabel(item,{includeActive=false}={}){
   const state=item?.recruitmentCheck?.status;
@@ -787,16 +698,13 @@ function paintPoolContentState(pagePosition){
   }
   setPoolLayout(companyMode);sizePoolResultLayout(pagePosition);
 }
-function filterQuery(input,changes){
-  const next=new URLSearchParams(input);
+function noticeQuery(){
+  const next=new URLSearchParams(params);
   next.delete('page');
-  for(const [field,value] of Object.entries(changes)){
-    if(value==null)next.delete(field);else next.set(field,value);
+  for(const [field,value] of [['q',noticeSearch.value.trim()],['source',noticeSource.value]]){
+    if(value)next.set(field,value);else next.delete(field);
   }
   return next;
-}
-function noticeQuery(){
-  return filterQuery(params,{q:noticeSearch.value.trim()||null,source:noticeSource.value||null});
 }
 noticeForm.onsubmit=event=>{event.preventDefault();void navigatePool(noticeQuery());};
 noticeSource.onchange=()=>void navigatePool(noticeQuery());
@@ -807,7 +715,7 @@ function clearNoticeFilters(){
 }
 $('pool-announcement-clear').onclick=clearNoticeFilters;
 function renderAnnouncements(list){
-  list.replaceChildren();
+  clearPoolList(list);
   list.classList.remove('pool-card-mode');
   list.classList.toggle('pool-empty',!result.total);
   $('opportunity-count').textContent=result.total+' 条公告';
@@ -819,26 +727,17 @@ function renderAnnouncements(list){
   noticeSource.value=source;
   const filtered=params.has('q')||params.has('source');
   $('pool-announcement-clear').disabled=!filtered;
-  for(const notice of result.items){
-    const row=add(list,'article','','pool-announcement-row');
-    const identity=add(row,'div','','pool-announcement-identity');
-    highlightSearch(add(identity,'strong',''),notice.title,params.get('q'));
-    const meta=[notice.sourceName,notice.publishedAt?'发布 '+dateLabel(notice.publishedAt):null].filter(Boolean).join('，');
-    if(meta)add(identity,'p',meta);
-    for(const poster of notice.posters??[]){
-      button(row,'核对海报岗位（'+poster.roles.length+'）',()=>{
-        openLink();const field=$('source-url');field.value=notice.sourceUrl;field.dispatchEvent(new Event('input',{bubbles:true}));
+  if(result.items.length){
+    const query=params.get('q');
+    releaseAnnouncementList=mountAnnouncementList(list,result.items,{
+      titleParts:title=>searchTextParts(title,query),
+      dateLabel,
+      review(url,poster){
+        openLink();const field=$('source-url');field.value=url;field.dispatchEvent(new Event('input',{bubbles:true}));
         noticeReader.reviewSaved(poster);
-      });
-    }
-    const articles=notice.articles??[];
-    const upstream=(notice.articleOrigins?.[articles[0]]??notice.origins??[])[0]?.url;
-    const original=articles.includes(notice.sourceUrl)?upstream:notice.sourceUrl;
-    for(const [label,url] of [['查看公告原文',original],...articles.map(url=>['公众号原文',url]),...(notice.applications??[]).map(url=>['投递入口',url])]){
-      if(!url)continue;
-      const link=add(row,'a',label,'secondary ui-action-link');link.href=url;link.target='_blank';link.rel='noopener noreferrer';
-      if(label==='公众号原文')button(row,'读取此公告',()=>readNoticeUrl(url));
-    }
+      },
+      readArticle:readNoticeUrl,
+    });
   }
   if(!result.total)emptyState(list,{title:filtered?'没有匹配的招聘公告':'暂无招聘公告',icon:'job',
     primary:filtered?{label:'清空筛选',onClick:clearNoticeFilters}:undefined});
@@ -933,56 +832,71 @@ async function refresh(options){
   try{return await readPool(options);}finally{activePoolReads--;}
 }
 async function readPool({background=false,signal}={}) {
-  if(background&&poolNavigation)return false;
+  if(background&&poolReads.pending)return false;
   const noticeMode=wantsAnnouncements();
   if(!noticeMode&&!params.has('sort'))params.set('sort','publishedDesc');
-  const query=new URLSearchParams(params),queryAtStart=params.toString(),read=++metricReadSequence,version=navigationVersion;
+  const query=new URLSearchParams(params),queryAtStart=params.toString(),ticket=poolReads.beginList(),{read}=ticket;
   if(!query.has('pageSize'))query.set('pageSize',defaultPageSize(params));
-  const companyMode=wantsCompanyView(query);
-  const path=noticeMode?'/announcements':companyMode?'/companies':'';
-  if(noticeMode)query.delete('poolMetric');
-  else{
-    query.set('compactFacets','1');
-    if(companyMode)query.set('companyView','summary');
-  }
-  const next=await api(path+'?'+query,'GET',undefined,{signal});
-  if(signal?.aborted||version!==navigationVersion||read<lastPaintedListRead||
-    queryAtStart!==params.toString()||(background&&busy))return false;
-  if(!noticeMode){
-    if(!result&&returningToPage()&&params.has('matchScope')&&next.matchScope&&!next.matchScope.id){
-      params=priorMatchQuery??new URLSearchParams();priorMatchQuery=null;updatePoolURL();return refresh({background,signal});
-    }
-    const provinceAlias=params.get('province');
-    if(provinceAlias&&canonicalProvince(provinceAlias)!==provinceAlias){params.set('province',canonicalProvince(provinceAlias));return refresh({background,signal});}
-    const legacyCity=params.get('city');if(legacyCity&&!next.filterOptions.cities.includes(legacyCity)){const canonical=canonicalCity(legacyCity,params.get('province')??'');const matches=next.filterOptions.cities.filter(city=>city===canonical||legacyCity.includes(city));if(matches.length===1)params.set('city',matches[0]);else params.delete('city');return refresh({background,signal});}
-  }
-  const unit=noticeMode?' 条公告':next.grouping?' 家公司':' 条';
-  lastPaintedListRead=read;
-  result=next;
-  root.dataset.readState='ready';poolReadState.hidden=true;
-  for(const option of $('pool-pageSize').options)option.textContent=option.value+unit;
-  $('pool-pageSize').value=String(result.pageSize);
-  if(params.has('page'))params.set('page',String(result.page));
-  updatePoolURL();
   if(noticeMode){
+    query.delete('poolMetric');
+    const [next,view]=await Promise.all([
+      api('/announcements?'+query,'GET',undefined,{signal}),
+      import('./appearance-page.mjs'),
+    ]);
+    if(!currentRead())return false;
+    mountAnnouncementList=view.mountAnnouncementList;
+    acceptRead(next,' 条公告');
     items=[];
     paintAnnouncementCount(next.announcementCount,read);
-  }else{
-    paintPoolMetrics(result.poolMetrics??{all:result.riskCounts?.all??result.totalJobs??result.total,company:result.companyTotal},poolMetricQuery(params),read);
-    items = result.items;
-    options('pool-location', result.filterOptions.locations, '全部地点'); options('pool-company', result.filterOptions.companies, '全部公司');
-    options('pool-province',GEOGRAPHY_PROVINCES,'全部省份');
-    const province=params.get('province');
-    options('pool-city',province?completeGeographyOptions(province).cities:[],'全部城市');
-    options('pool-source', result.filterOptions.sources, '全部来源');
-    readControls();
-    $('pool-tag').replaceChildren();
-    for (const tag of result.filterOptions.tags) { const option = add($('pool-tag'), 'option', tag); option.value = tag; option.selected = params.getAll('tag').some(value => value.toLowerCase() === tag.toLowerCase()); }
-    $('pool-tags-empty').hidden=!!result.filterOptions.tags.length;
-    renderChips();
+    render();
+    return true;
   }
+  if(!query.has('sort'))query.set('sort','recommended');
+  const companyMode=query.get('poolMetric')==='company';
+  query.set('compactFacets','1');
+  if(companyMode)query.set('companyView','summary');
+  const [next,views]=await Promise.all([
+    api((companyMode?'/companies':'')+'?'+query.toString(),'GET',undefined,{signal}),
+    import('./appearance-page.mjs')
+  ]);
+  if(!currentRead())return false;
+  mountJobRows=views.mountJobRows;
+  mountJobComparison=views.mountJobComparison;
+  poolDetail??=views.createPoolDetail(jobContent,recruitmentFacts,applicationActions);
+  if(!result&&returningToPage()&&params.has('matchScope')&&next.matchScope&&!next.matchScope.id){
+    params=priorMatchQuery??new URLSearchParams();priorMatchQuery=null;updatePoolURL();return refresh({background,signal});
+  }
+  const provinceAlias=params.get('province');
+  if(provinceAlias&&canonicalProvince(provinceAlias)!==provinceAlias){params.set('province',canonicalProvince(provinceAlias));return refresh({background,signal});}
+  const legacyCity=params.get('city');if(legacyCity&&!next.filterOptions.cities.includes(legacyCity)){const canonical=canonicalCity(legacyCity,params.get('province')??'');const matches=next.filterOptions.cities.filter(city=>city===canonical||legacyCity.includes(city));if(matches.length===1)params.set('city',matches[0]);else params.delete('city');return refresh({background,signal});}
+  acceptRead(next,next.grouping?' 家公司':' 条');
+  paintPoolMetrics(result.poolMetrics??{all:result.riskCounts?.all??result.totalJobs??result.total,company:result.companyTotal},poolMetricQuery(params),read);
+  items = result.items;
+  options('pool-location', result.filterOptions.locations, '全部地点'); options('pool-company', result.filterOptions.companies, '全部公司');
+  options('pool-province',GEOGRAPHY_PROVINCES,'全部省份');
+  const province=params.get('province');
+  options('pool-city',province?completeGeographyOptions(province).cities:[],'全部城市');
+  options('pool-source', result.filterOptions.sources, '全部来源');
+  readControls();
+  $('pool-tag').replaceChildren();
+  for (const tag of result.filterOptions.tags) { const option = add($('pool-tag'), 'option', tag); option.value = tag; option.selected = params.getAll('tag').some(value => value.toLowerCase() === tag.toLowerCase()); }
+  $('pool-tags-empty').hidden=!!result.filterOptions.tags.length;
+  renderChips();
   render();
   return true;
+  function currentRead(){
+    return !signal?.aborted&&ticket.current()&&
+      queryAtStart===params.toString()&&(!background||!busy);
+  }
+  function acceptRead(next,unit){
+    ticket.accept();
+    result=next;
+    root.dataset.readState='ready';poolReadState.hidden=true;
+    for(const option of $('pool-pageSize').options)option.textContent=option.value+unit;
+    $('pool-pageSize').value=String(result.pageSize);
+    if(params.has('page'))params.set('page',String(result.page));
+    updatePoolURL();
+  }
 }
 function clearedPoolQuery(){const scope=params.get('matchScope');return scope?new URLSearchParams({matchScope:scope,sort:'matchFit',status:'all'}):new URLSearchParams();}
 function markPoolChoices(){
@@ -998,7 +912,7 @@ function paintClearFilters(){
 function clearFilters() {
   indexClient.reset();
   if(document.activeElement===$('pool-clear'))$('pool-q').focus({preventScroll:true});
-  clearTimeout(searchTimer);searchDraft=null;pendingCommonQuery=null;
+  cancelSearchTimer();searchDraft=null;pendingCommonQuery=null;
   if(!busy){void navigatePool(clearedPoolQuery());return;}
   run(async () => { params = clearedPoolQuery(); readControls(); await refresh(); }, '正在读取岗位池…');
 }
@@ -1007,41 +921,24 @@ function poolEmptyRecovery(){
   if(!result.poolTotal&&!hasQuery)return {label:'新增岗位',onClick:()=>$('pool-add').click()};
   return {label:hasQuery?'清空搜索':'清空筛选',onClick(){
     if(busy)return;
-    clearTimeout(searchTimer);searchDraft=null;pendingCommonQuery=null;
+    cancelSearchTimer();searchDraft=null;pendingCommonQuery=null;
     const next=hasQuery?new URLSearchParams(params):clearedPoolQuery();
     const metric=params.get('poolMetric');if(metric)next.set('poolMetric',metric);
     next.delete('q');next.delete('page');$('pool-q').focus({preventScroll:true});void navigatePool(next);
   }};
 }
 readControls();
-function formQuery(group=params.get('riskGroup')){
-  const query=new URLSearchParams();if(group&&group!=='all')query.set('riskGroup',group);
-  if(params.has('poolMetric'))query.set('poolMetric',params.get('poolMetric'));
-  if(params.has('matchScope'))query.set('matchScope',params.get('matchScope'));
-  const staged=new Set(advancedControls.map(control=>control.name));
-  for(const [field,value]of new FormData($('pool-query')))if((applyingAdvanced||!staged.has(field))&&value.trim()&&(field==='pageSize'?params.has(field)||value!==defaultPageSize(params):value!==defaults[field]))query.append(field,value.trim());
-  if(!applyingAdvanced)for(const [field,value]of params)if(staged.has(field))query.append(field,value);
-  // The form hides the raw source selector; its scope is represented by the removable pill.
-  for(const source of params.getAll('source'))if(!query.getAll('source').includes(source))query.append('source',source);
-  if(query.has('source')&&params.get('status')==='all'&&params.get('recruitmentStatus')==='all'){
-    if(!query.has('status'))query.set('status','all');
-    if(!query.has('recruitmentStatus'))query.set('recruitmentStatus','all');
-  }
-  return query;
-}
 const searchSubmit=$('pool-query').querySelector('button[type=submit]');
 const indexClient=createIndexClient({
  api,field:$('pool-q'),submit:searchSubmit,info:$('pool-result-info'),counts:$('opportunity-count'),current:()=>params,
  append(rows){
-   if(!items.length){render();return;}
-   const list=$('opportunity-list');
-   renderJobRows(rows,poolView==='table'?list.querySelector('tbody'):null);
+   if(!items.length||!jobRows){render();return;}
+   jobRows.append(rows.map(poolRow));
    sizePoolResultLayout();
  },
  clear(){
-   const list=$('opportunity-list');
-   for(const preview of list.querySelectorAll('[data-search-preview]'))preview.remove();
-   if(result&&!items.length&&!wantsAnnouncements()&&!wantsCompanyView()&&!poolNavigation)render();
+   jobRows?.clearPreviews();
+   if(result&&!items.length&&!wantsAnnouncements()&&!wantsCompanyView()&&!poolReads.pending)render();
  }
 });
 function savePreviewButton(parent,item){
@@ -1067,27 +964,25 @@ function showPreview(item){
  detailReadView.replaceChildren();
  add(detailReadView,'h2',item.title).id='pool-detail-read-title';
  add(detailReadView,'p',item.company+' · 未保存','pool-detail-read-company');
- renderJobFacts(add(detailReadView,'div','','pool-detail-facts'),item);
- renderJobSource(add(detailReadView,'div','','job-source'),item,true);
- renderJobInformation(add(detailReadView,'div','','pool-detail-panel'),item);
+ renderJobFacts(add(detailReadView,'div','','pool-detail-facts'),jobFactRows(item));
+ renderJobSource(add(detailReadView,'div','','job-source'),jobSourceSummary(item,true));
+ renderJobInformation(add(detailReadView,'div','','pool-detail-panel'),jobSections(item));
  savePreviewButton(detailReadView,item);
  setDetailReadState('preview');ensureDetailDialog();
  detailReadView.parentElement.scrollTop=0;
  $('opportunity-back').focus({preventScroll:true});
 }
-$('pool-query').onsubmit = event => {event.preventDefault();if(searchComposing)return;clearTimeout(searchTimer);const next=formQuery();if(!applyingAdvanced&&event.submitter===searchSubmit)indexClient.arm(next);void applyCommonQuery(next);$('pool-more-filters').open=false;advancedPopup.hide();};
-$('pool-q').addEventListener('compositionstart',()=>{searchComposing=true;indexClient.reset();clearTimeout(searchTimer);});
-$('pool-q').addEventListener('compositionend',()=>{searchComposing=false;$('pool-q').dispatchEvent(new Event('input'));});
-$('pool-q').oninput=event=>{indexClient.reset();searchDraft=$('pool-q').value;paintClearFilters();clearTimeout(searchTimer);if(searchComposing||event.isComposing)return;const q=searchDraft.trim();searchTimer=setTimeout(()=>void applyCommonQuery(filterQuery(pendingCommonQuery??params,{q:q||null})),220);};
-$('pool-q').onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing&&!searchComposing){event.preventDefault();if(!event.repeat)$('pool-query').requestSubmit(searchSubmit);}};
+const cancelSearchTimer=bindPoolSearch({
+  input:$('pool-q'),form:$('pool-query'),submit:searchSubmit,defaults,pageSize:defaultPageSize,
+  current:()=>params,pending:()=>pendingCommonQuery,
+  staged:()=>advancedControls,applying:()=>applyingAdvanced,
+  edit(raw){searchDraft=raw;paintClearFilters();},
+  resetExternal:indexClient.reset,armExternal:indexClient.arm,
+  apply(next){if(busy)pendingCommonQuery=next;else void applyCommonQuery(next);},
+  dismiss(){$('pool-more-filters').open=false;advancedPopup.hide();}
+});
 // Common filters apply immediately; advanced fields remain staged until Apply.
-const advanced=$('pool-more-filters'),advancedControls=[...advancedPanel.querySelectorAll('select')].filter(e=>e.id!=='pool-pageSize');
-function resetAdvanced(){for(const control of advancedControls){if(control.multiple)for(const option of control.options)option.selected=false;else control.value=defaults[control.name]??'';control.dispatchEvent(new Event('change',{bubbles:true}));}syncQuickFilters();}
-function cancelAdvanced(){for(const control of advancedControls){if(control.multiple)for(const option of control.options)option.selected=params.getAll(control.name).includes(option.value);else control.value=params.get(control.name)??defaults[control.name]??'';control.dispatchEvent(new Event('change',{bubbles:true}));}advanced.open=false;advancedPopup.hide();syncQuickFilters();}
-$('pool-advanced-reset').onclick=resetAdvanced;$('pool-advanced-cancel').onclick=cancelAdvanced;
-$('pool-advanced-apply').onclick=()=>{applyingAdvanced=true;$('pool-query').requestSubmit();applyingAdvanced=false;};
-advanced.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();cancelAdvanced();advanced.querySelector('summary').focus();}});
-document.addEventListener('click',event=>{if(advanced.open&&!advanced.contains(event.target)&&!advancedPanel.contains(event.target)&&!advancedPopup.dialog.contains(event.target))cancelAdvanced();});
+const advancedControls=advancedPopup.bind(syncQuickFilters);
 function applyCommonQuery(next){
   if(busy){pendingCommonQuery=next;return Promise.resolve(false);}
   const local=navigatePool(next);
@@ -1102,21 +997,21 @@ function flushCommonQuery(){
 for(const field of ['matchFit','province','city','recruitmentType','sourceCategory','sort','pageSize'])$('pool-'+field).onchange=()=>{
   markPoolChoices();
   if(wantsAnnouncements()){
-    if(field==='pageSize')void navigatePool(filterQuery(params,{pageSize:$('pool-pageSize').value}));
+    if(field==='pageSize'){
+      const next=new URLSearchParams(params);next.set('pageSize',$('pool-pageSize').value);next.delete('page');
+      void navigatePool(next);
+    }
     return;
   }
-  const value=$('pool-'+field).value;
-  const next=filterQuery(pendingCommonQuery??params,{
-    [field]:value&&(field==='pageSize'||value!==defaults[field])?value:null,
-    q:$('pool-q').value.trim()||null
-  });
-  if(field==='province'){
+  const next=new URLSearchParams(pendingCommonQuery??params);if(field==='province'){
     const province=$('pool-province').value,available=province?completeGeographyOptions(province).cities:[];
     const city=canonicalCity(next.get('city')??'',province);
     if(!available.includes(city))next.delete('city');else next.set('city',city);
     options('pool-city',available,'全部城市',next.get('city')??'');$('pool-city').value=next.get('city')??'';
   }
-  void applyCommonQuery(next);
+  const value=$('pool-'+field).value,q=$('pool-q').value.trim();
+  if(value&&(field==='pageSize'||value!==defaults[field]))next.set(field,value);else next.delete(field);if(q)next.set('q',q);else next.delete('q');next.delete('page');
+  if(busy)pendingCommonQuery=next;else void applyCommonQuery(next);
 };
 // Draft state follows persisted input, not UI controls created after the dialog is built.
 const manualDraftIds=['title','company','location','url','description','salary','education','experience','type','source-name','external-id','published','requirements'];
@@ -1242,37 +1137,41 @@ const progressRow=document.createElement('div');progressRow.className='pool-disc
 const showFailedSources=true;let lastProgress={status:'starting'};
 function paintDiscoveryProgress(value,options){lastProgress=value;progressText.textContent=poolProgressText(value,{includeFailedSources:showFailedSources});poolUpdateCard?.setProgress(value,options);}
 $('pool-clear').onclick = clearFilters;
-function selectJobMetric(query,metric){
-  query.delete('page');query.delete('poolMetric');
-  if(metric!=='all')query.set('poolMetric',metric);
-}
 for(const button of document.querySelectorAll('[data-pool-metric]'))button.onclick=()=>{
   if(busy)return;
-  clearTimeout(searchTimer);
+  cancelSearchTimer();
   const metric=button.dataset.poolMetric;
-  if(wantsAnnouncements()){
-    if(metric==='announcements'){
+  if(metric==='announcements'){
+    if(wantsAnnouncements()){
       if($('opportunity-list').dataset.viewRead==='error')void navigatePool(new URLSearchParams(params));
       return;
     }
-    parkedNoticeQuery=new URLSearchParams(params);
-    const next=new URLSearchParams(parkedJobQuery??'');
-    if(metric!==(next.get('poolMetric')??'all'))selectJobMetric(next,metric);
-    searchDraft=null;
-    void navigatePool(next);
-    return;
-  }
-  const q=$('pool-q').value.trim();
-  if(metric==='announcements'){
-    parkedJobQuery=q===(params.get('q')??'')?new URLSearchParams(params):filterQuery(params,{q:q||null});
+    parkedJobQuery=new URLSearchParams(params);
+    const q=$('pool-q').value.trim();
+    if(q!==(parkedJobQuery.get('q')??'')){
+      if(q)parkedJobQuery.set('q',q);else parkedJobQuery.delete('q');
+      parkedJobQuery.delete('page');
+    }
     geographyPopup.hide();advancedPopup.hide();
     void navigatePool(new URLSearchParams(parkedNoticeQuery));
     return;
   }
+  if(wantsAnnouncements()){
+    parkedNoticeQuery=new URLSearchParams(params);
+    const next=new URLSearchParams(parkedJobQuery??'');
+    if(metric!==(next.get('poolMetric')??'all')){
+      next.delete('page');next.delete('poolMetric');
+      if(metric!=='all')next.set('poolMetric',metric);
+    }
+    searchDraft=null;
+    void navigatePool(next);
+    return;
+  }
   const next=new URLSearchParams(params);
-  selectJobMetric(next,metric);
-  if(q)next.set('q',q);else next.delete('q');
-  if(samePoolQuery(next,params)&&(poolNavigation||result)&&$('opportunity-list').dataset.viewRead!=='error')return;
+  next.delete('page');next.delete('poolMetric');
+  if(button.dataset.poolMetric!=='all')next.set('poolMetric',button.dataset.poolMetric);
+  const q=$('pool-q').value.trim();if(q)next.set('q',q);else next.delete('q');
+  if(samePoolQuery(next,params)&&(poolReads.pending||result)&&$('opportunity-list').dataset.viewRead!=='error')return;
   // Changing a metric resets the results page, not the visible filter strip.
   void navigatePool(next,{fromMetric:true});
 };
@@ -1328,38 +1227,15 @@ function externalSource(item){
 }
 function activePoolDetail(item,revision){return detailDialog.open&&selected?.id===item.id&&detailRevision===revision;}
 function renderRecruitmentFacts(item){
-  recruitmentFacts.replaceChildren();
   const check=item.recruitmentCheck;
-  recruitmentFacts.hidden=!check;
-  if(!check)return;
-  const stateValue=[...facts.querySelectorAll('dt')].find(node=>node.textContent==='招聘状态')?.nextElementSibling;
-  if(stateValue){stateValue.replaceChildren();recruitmentBadge(stateValue,item,{includeActive:true});}
-  const reason=check.status!=='active'?check.reason:'';
-  const lastActiveAt=['unknown','paused'].includes(check.status)?check.lastActiveAt:null;
-  const canRecheck=externalSource(item)&&!item.historicalOnly;
-  recruitmentFacts.hidden=!(reason||check.checkedAt||lastActiveAt||canRecheck);
-  if(recruitmentFacts.hidden)return;
-  const line=add(recruitmentFacts,'div','','pool-recruitment-line');
-  if(reason||check.checkedAt||lastActiveAt){
-    const summary=add(line,'div','','pool-recruitment-summary');
-    if(reason)add(summary,'p',reason,'pool-recruitment-explanation');
-    if(check.checkedAt||lastActiveAt){
-      const dates=add(summary,'dl','','pool-recruitment-dates');
-      const appendDate=(label,value)=>{
-        if(!value)return;
-        const group=add(dates,'div','');
-        add(group,'dt',label);
-        const time=add(add(group,'dd',''),'time',dateLabel(value));time.dateTime=value;
-      };
-      appendDate('最近核验',check.checkedAt);
-      appendDate('上次确认在招',lastActiveAt);
-    }
+  if(check){
+    const stateValue=[...facts.querySelectorAll('dt')].find(node=>node.textContent==='招聘状态')?.nextElementSibling;
+    if(stateValue){stateValue.replaceChildren();recruitmentBadge(stateValue,item,{includeActive:true});}
   }
-  if(canRecheck){
-    const pending=recruitmentReads.has(item.id);
-    const control=button(line,pending?'核验中…':check.checkedAt?'重新核验':'核验是否在招',()=>void recheckRecruitment(item));
-    control.classList.add('pool-recheck');control.disabled=pending;control.setAttribute('aria-busy',String(pending));
-  }
+  poolDetail.verification({
+    check,dateLabel,pending:recruitmentReads.has(item.id),
+    recheck:check&&externalSource(item)&&!item.historicalOnly?()=>void recheckRecruitment(item):undefined
+  });
 }
 async function recheckRecruitment(item){
   if(recruitmentReads.has(item.id))return;
@@ -1399,23 +1275,17 @@ async function setPoolApplication(item,operation,expectedRevision){
   }
 }
 function renderApplicationActions(item){
-  applicationActions.replaceChildren();
-  const application=currentApplication,state=item.recruitmentCheck?.status;
-  applicationActions.hidden=!application||!application.applied&&!(application.canMark&&openedApplicationLinks.has(item.id)&&!['closed','expired','paused'].includes(state));
-  if(applicationActions.hidden)return;
-  const saving=applicationWrites.has(item.id);
-  if(application.applied){
-    const label=add(applicationActions,'strong','已投','pool-applied-indicator');
-    if(application.appliedAt)label.title=dateLabel(application.appliedAt);
-    const link=add(applicationActions,'a','查看我的岗位','workbench-text-link');
-    link.href='/my-jobs?opportunity='+encodeURIComponent(item.id);
-    if(application.undoRevision)button(applicationActions,saving?'撤销中…':'撤销已投',()=>void setPoolApplication(item,'undo_pool_application',application.undoRevision)).disabled=saving;
-    return;
-  }
-  add(applicationActions,'strong','已经在原站投递了吗？');
-  button(applicationActions,saving?'记录中…':'标记已投',()=>void setPoolApplication(item,'record_pool_application')).classList.add('primary','pool-mark-applied');
-  applicationActions.querySelector('.pool-mark-applied').disabled=saving;
-  button(applicationActions,'还没投',()=>{openedApplicationLinks.delete(item.id);renderApplicationActions(item);source.querySelector('a')?.focus({preventScroll:true});}).disabled=saving;
+  poolDetail.application({
+    id:item.id,application:currentApplication,status:item.recruitmentCheck?.status,
+    opened:openedApplicationLinks.has(item.id),saving:applicationWrites.has(item.id),dateLabel,
+    onRecord:()=>void setPoolApplication(item,'record_pool_application'),
+    onUndo:revision=>void setPoolApplication(item,'undo_pool_application',revision),
+    onDecline(){
+      openedApplicationLinks.delete(item.id);
+      renderApplicationActions(item);
+      source.querySelector('a')?.focus({preventScroll:true});
+    }
+  });
 }
 async function show(item,{signal,fromCompany=false}={}) {
   if(linkedRead&&signal!==linkedRead.signal)linkedRead.abort();
@@ -1425,6 +1295,11 @@ async function show(item,{signal,fromCompany=false}={}) {
     [{opportunity:item,matchAssessment:(await api(path+'/match-assessment?'+new URLSearchParams({matchScope:scope}),'GET',undefined,{signal})).assessment},{context:null}]:
     await Promise.all([api(detailPath,'GET',undefined,{signal}),api(path+'/context','GET',undefined,{signal}),
       externalSource(item)?careerRequest('pool-application?opportunity='+encodeURIComponent(item.id),'GET',undefined,signal).catch(()=>null):null]);
+  // An announcement-only view can open a deep link before loading any job rows.
+  if(!poolDetail){
+    const views=await import('./appearance-page.mjs');
+    poolDetail??=views.createPoolDetail(jobContent,recruitmentFacts,applicationActions);
+  }
   item=review.opportunity;
   if(signal?.aborted||scope!==params.get('matchScope'))return;
   context=loaded.context;currentApplication=applied?.application??null;
@@ -1434,9 +1309,9 @@ async function show(item,{signal,fromCompany=false}={}) {
   document.dispatchEvent(new CustomEvent('career-job-selected',{detail:{jobOpportunityId:item.id,workspaceId:item.metadata.workspaceId??null}}));
   $('opportunity-detail-title').textContent = item.title;
   $('opportunity-detail-info').textContent=item.company||'公司未说明';
-  renderJobFacts($('opportunity-facts'),item,{index:review.jobRadar});
-  const hasJobInformation=renderJobInformation(jobContent,item)>0;
-  renderJobSource(source,item,hasJobInformation);
+  renderJobFacts($('opportunity-facts'),jobFactRows(item,{index:review.jobRadar}));
+  const hasJobInformation=poolDetail.information(jobSections(item));
+  renderJobSource(source,jobSourceSummary(item,hasJobInformation));
   renderRecruitmentFacts(item);renderApplicationActions(item);
   const sourceLink=source.querySelector('a.pool-detail-source-link');
   if(sourceLink)sourceLink.addEventListener('click',()=>{
@@ -1502,19 +1377,15 @@ const compareTask=taskDialog({id:'pool-compare-dialog',title:'比较岗位',node
 $('pool-compare').onclick = event => {comparisonOpener=event.currentTarget;return run(async () => {
   const query = new URLSearchParams(); for (const id of compareIds) query.append('id',id);
   const {jobs} = await api('/compare?' + query);
-  const table = $('comparison-table'); table.replaceChildren();table.style.minWidth=(90+jobs.length*220)+'px';
-  const heading = add(table,'thead'), header = add(heading,'tr'); add(header,'th','字段');
-  for (const {opportunity} of jobs) add(header,'th',opportunity.title).scope='col';
-  const body = add(table,'tbody');
-  const fields = [ ['岗位名称',item => item.title], ['公司',item => item.company], ['地点',item => item.location],
-    ['工作类型',item => item.employmentType], ['薪资',salaryLabel], ['发布时间',item => jobPublishedLabel(item)??'未说明'],
-    ['发现时间',item => Number.isFinite(Date.parse(item.discoveredAt)) ? dateLabel(item.discoveredAt) : null], ['来源',jobSourceLabel],
-    ['状态',item => labels[item.status]], ['我的标签',(_item,tags) => tags.join('、')],
-    ['岗位内容',item => comparisonJobContent(item)] ];
-  for (const [label,value] of fields) { const row = add(body,'tr'); add(row,'th',label).scope='row';
-    for (const {opportunity,tags} of jobs) { const cell = add(row,'td');add(cell,'div',value(opportunity,tags) || '未提供').className='pool-comparison-text'; }
-  }
-  const actions=add(body,'tr');actions.className='pool-comparison-actions';add(actions,'th','查看岗位');for(const {opportunity}of jobs){const cell=add(actions,'td');button(cell,'查看完整岗位',event => {detailOpener=event.currentTarget;return run(() => show(opportunity),'正在读取岗位…');});}
+  releaseComparison?.();
+  releaseComparison=mountJobComparison($('comparison-table'),{
+    jobs,salaryLabel,published:jobPublishedLabel,discovered:dateLabel,source:jobSourceLabel,
+    statuses:labels,content:comparisonJobContent,
+    show(trigger,opportunity){
+      detailOpener=trigger;
+      return run(() => show(opportunity),'正在读取岗位…');
+    }
+  });
   $('job-comparison').hidden = false;compareTask.show();compareTask.dialog.scrollTop=0;
 }, '正在读取比较…');};
 $('compare-clear').onclick = () => {const restore=document.activeElement===$('compare-clear');compareIds.clear(); render(); updateComparisonSelection();if(restore)$('opportunity-list').focus({preventScroll:true}); };
@@ -1553,8 +1424,8 @@ async function load() {
     if(!result&&usesPoolNavigation()){
       root.hidden=false;settlePageRead(['/opportunities']);
       await navigatePool(new URLSearchParams(params),{initial:true});
-      if(poolNavigation)await poolNavigation.promise;
-    }else if(!await refresh()&&!result&&!poolNavigation)await refresh();
+      if(poolReads.pending)await poolReads.pending.promise;
+    }else if(!await refresh()&&!result&&!poolReads.pending)await refresh();
     root.hidden = false; $('opportunity-beta').hidden = true;sizePoolResultLayout();if(status.textContent==='正在读取岗位…')status.textContent='';
     settlePageRead(['/opportunities']);
     if(wantsAnnouncements())void refreshPoolMetrics(AbortSignal.timeout(8000)).catch(()=>{});
@@ -1575,7 +1446,7 @@ const readActions=document.createElement('div');readActions.className='source-re
 const sourceStop=button(readActions,'停止读取',()=>{sourceReadVersion++;sourceReadController?.abort();setSourceDetails();status.textContent='';showResultToast('已取消读取，链接仍保留。',{status:'info'});});sourceStop.dataset.readStop='';sourceStop.hidden=true;
 const batchPanel=document.createElement('section');batchPanel.id='source-batch-preview';batchPanel.hidden=true;$('source-preview').after(batchPanel);
 const materialHost=document.createElement('section');sourceDiagnostics.after(materialHost);
-const noticeReader=noticeMaterialReader({host:materialHost,api,onSaved:count=>paintAnnouncementCount(count,++metricReadSequence),table:(text,format)=>{
+const noticeReader=noticeMaterialReader({host:materialHost,api,onSaved:count=>paintAnnouncementCount(count,poolReads.nextRead()),table:(text,format)=>{
  if(!$('source-url').reportValidity())return;
  run(async()=>{
    const current=++sourceReadVersion;sourceReadController?.abort();const c=new AbortController();sourceReadController=c;
@@ -1594,32 +1465,30 @@ const noticeReader=noticeMaterialReader({host:materialHost,api,onSaved:count=>pa
 $('source-url').addEventListener('input',()=>{noticeReader.reset();sourceReadVersion++;sourceReadController?.abort();sourcePreview=null;$('source-preview').hidden=true;batchPanel.hidden=true;setSourceDetails();});
 importTask.dialog.addEventListener('close',()=>{if(!importTask.dialog.open){noticeReader.suspend();sourceReadVersion++;sourceReadController?.abort();}});
 function fillSourcePreview(preview){sourcePreview=preview;$('source-preview').hidden=false;sourceExisting.hidden=!preview.existingId;$('source-save').querySelector('button').hidden=!!preview.existingId;$('source-title').value=preview.title??'';$('source-company').value=preview.company??'';$('source-location').value=preview.location??'';$('source-body').textContent=preview.description;$('source-info').textContent=`${preview.parser}（${preview.publishedAt??'发布时间未知'}），原文：${preview.sourceUrl}`;importWizard?.resultsReady();}
-function renderSourceBatch(batch,materials,articleUrl,sharedArticle){
-  batchPanel.replaceChildren();batchPanel.toggleAttribute('data-no-read',!batch.read);batchPanel.hidden=false;
-  add(batchPanel,'h3',batch.read?'选择要保存的岗位':'岗位读取结果');add(batchPanel,'p',`发现候选 ${batch.found}、已读取 ${batch.read}、失败 ${batch.failed}、未处理或不支持 ${batch.unsupported}、已去重 ${batch.duplicates}`,'source-batch-summary');
-  if(batch.limited)add(batchPanel,'p','部分候选未能读取，可查看具体原因或单独读取原链接。','source-batch-note');
-  if(materials?.length||sharedArticle)noticeReader.show(materials,articleUrl,add(batchPanel,'div'),undefined,sharedArticle);
-  const list=add(batchPanel,'div','','source-batch-list'),checks=[];
-  for(const row of batch.rows){const card=add(list,'article','','source-batch-item');card.dataset.state=row.status;
-    const heading=add(card,'div','','source-batch-heading');
-    add(heading,'h4',row.title);
-    if(row.preview){const preview=row.preview;add(card,'p',[preview.company||'公司未说明',preview.location||'地点未说明'].join(' · '));const label=add(card,'label');const check=document.createElement('input');check.type='checkbox';check.value=preview.previewToken;check.setAttribute('aria-label','选择岗位：'+row.title);check.disabled=!preview.saveable||!!preview.existingId;check.checked=!check.disabled;label.append(check);
-      if(preview.existingId){
-        const state=add(heading,'span','已在岗位池','source-batch-state');
-        state.id='source-batch-state-'+checks.length;
-        check.setAttribute('aria-describedby',state.id);
-      }else label.append(document.createTextNode(preview.saveable?'保存此岗位':'信息不完整，请核对补充'));
-      checks.push(check);
-      const detail=add(card,'details');add(detail,'summary','查看原文');add(detail,'p',preview.description,'source-batch-description');button(card,'核对信息',()=>{fillSourcePreview(preview);$('source-preview').scrollIntoView({block:'start'});}).classList.add('source-batch-inspect');
-    }else {add(card,'p',row.reason||'未取得可保存的岗位信息');if(row.evidence){const evidence=add(card,'details');add(evidence,'summary','查看原文');add(evidence,'p',row.evidence);}}
-    if(row.noticeUrl)button(card,'读取此公告',()=>readNoticeUrl(row.noticeUrl));
-    if(row.preview?.jobUrl&&row.preview.jobUrl!==row.sourceUrl)noticeLink(card,'投递入口',row.preview.jobUrl);
-    try{const url=new URL(row.sourceUrl);if(['http:','https:'].includes(url.protocol)){const link=add(card,'a','原始岗位链接','workbench-text-link');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';}}catch{/* unknown source URL stays unavailable */}
+const presentBatch=createBatchPreview(batchPanel,{
+  noticeHref,
+  readNotice:readNoticeUrl,
+  paint:()=>importWizard?.paint(),
+  inspect(preview){
+    fillSourcePreview(preview);
+    $('source-preview').scrollIntoView({block:'start'});
+  },
+  async save(previewTokens){
+    if(!await confirmAction(`保存所选的 ${previewTokens.length} 个岗位到岗位池？重复岗位会按现有规则合并。`,{copyId:"P037",copyValues:{context:[['已选岗位',previewTokens.length+' 个']]},title:'保存所选岗位？',confirmLabel:'确认保存',danger:false,parent:importTask.dialog}))return;
+    void run(async()=>{
+      const result=await api('/save-previews','POST',{previewTokens});
+      finishLinkImport();
+      if(await returnToMyJobs(result.opportunities))return;
+      await linkTask.close(true);await refresh();
+      status.textContent=`已保存所选 ${result.selected} 个岗位。`;return false;
+    },'正在保存岗位…');
   }
-  const actions=add(batchPanel,'div','','source-batch-actions');const selectAll=button(actions,'全选可保存岗位',()=>{for(const c of checks)if(!c.disabled)c.checked=true;sync();});
-  button(actions,'清空选择',()=>{for(const c of checks)c.checked=false;sync();});
-  const save=button(actions,'保存所选（0）',async()=>{const previewTokens=checks.filter(c=>c.checked&&!c.disabled).map(c=>c.value);if(!previewTokens.length)return;if(!await confirmAction(`保存所选的 ${previewTokens.length} 个岗位到岗位池？重复岗位会按现有规则合并。`,{copyId:"P037",copyValues:{context:[['已选岗位',previewTokens.length+' 个']]},title:'保存所选岗位？',confirmLabel:'确认保存',danger:false,parent:importTask.dialog}))return;void run(async()=>{const result=await api('/save-previews','POST',{previewTokens});finishLinkImport();if(await returnToMyJobs(result.opportunities))return;await linkTask.close(true);await refresh();status.textContent=`已保存所选 ${result.selected} 个岗位。`;return false;},'正在保存岗位…');});
-  save.classList.add('source-batch-save');function sync(){const count=checks.filter(c=>c.checked&&!c.disabled).length;save.textContent=`保存所选（${count}）`;save.disabled=!count;selectAll.disabled=!checks.some(c=>!c.disabled);importWizard?.paint();}for(const c of checks)c.onchange=sync;sync();if(batch.read)importWizard?.resultsReady();
+});
+function renderSourceBatch(batch,materials,articleUrl,sharedArticle){
+  presentBatch(batch,materials?.length||sharedArticle
+    ? parent=>{noticeReader.show(materials,articleUrl,parent,undefined,sharedArticle);}
+    : undefined);
+  if(batch.read)importWizard?.resultsReady();
 }
 const sourceExisting=button($('source-preview'),'查看已有岗位',()=>run(async()=>{const id=sourcePreview?.existingId;if(!id)return false;finishLinkImport();if(await returnToMyJobs([{id}]))return;linkTask.close(true);await show({id});},'正在打开已有岗位…'));sourceExisting.hidden=true;
 $('source-inspect').onsubmit = event => { event.preventDefault(); run(async () => {
@@ -1747,7 +1616,7 @@ async function discover(force=false,existingTask=null,trigger='manual',scope=exi
   finally{liveReads.abort();metricNotice?.dismiss?.();listReadNotice?.dismiss?.();discoveryBusy=false;discoveryRunId=null;$('discovery-preferences').setAttribute('aria-busy','false');setPoolFetchDisabled(false);poolUpdateCard.setCollectionDisabled(false);}
 }
 async function loadDiscovery(){
-  const read=++metricReadSequence;
+  const read=poolReads.nextRead();
   discoveryState=await discoveryAPI('preferences');if(discoveryBusy)return;
   paintAnnouncementCount(discoveryState.announcementCount,read);
   const preferences=discoveryState.preferences;
@@ -1804,7 +1673,7 @@ poolMatching=installPoolMatching({key,getPreferences:()=>discoveryState?.prefere
      const next=priorMatchQuery??new URLSearchParams();priorMatchQuery=null;
      return navigatePool(next,{forceRead:true});
    }
-   await poolNavigation?.promise;
+   await poolReads.pending?.promise;
    if(!params.has('matchScope'))await refresh();
  },
  onRefreshScope:()=>refresh({background:true})
@@ -1817,5 +1686,5 @@ poolUpdateCard=installPoolUpdateCard({root,progressRow,settingsPanel:preferenceP
 poolUpdateCard.element.addEventListener('workbench-notification-in-view',()=>{
  if(!discoveryBusy)void refresh({background:true}).catch(()=>{});
 });
-importWizard=createImportWizard({task:importTask,importPanel,manualPanel,manualForm:form,sourceEntry,entryTabs,footer:importFooter,manualSubmit:submitImport,batchPanel,sourcePreview:$('source-preview'),sourceSave:$('source-save'),sourceExisting,fallback:importFallback,chooseMode:entryMode});importBaseline=manualDraft();linkBaseline=linkDraft();$('pool-add').onclick=()=>importWizard.start();
+importWizard=createImportWizard({createSections:createImportSections,task:importTask,importPanel,manualPanel,manualForm:form,sourceEntry,entryTabs,footer:importFooter,manualSubmit:submitImport,batchPanel,sourcePreview:$('source-preview'),sourceSave:$('source-save'),sourceExisting,fallback:importFallback,chooseMode:entryMode});importBaseline=manualDraft();linkBaseline=linkDraft();$('pool-add').onclick=()=>importWizard.start();
 updateComparisonSelection();await load();if(location.hash==='#add-job')reveal($('opportunity-title'));

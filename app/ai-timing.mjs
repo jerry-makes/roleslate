@@ -1,4 +1,6 @@
+// @ts-check
 // Finite local Beta execution limits; unrelated to semantic generation parameters.
+/** @param {string} name @param {number} fallback @param {Record<string,string|undefined>} [env] */
 export function executionTimeout(name, fallback, env = process.env) {
   const value = env[name] === undefined || env[name] === "" ? fallback : Number(env[name]);
   if (!Number.isSafeInteger(value) || value <= 0 || value > 3_600_000)

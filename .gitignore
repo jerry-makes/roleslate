@@ -74,3 +74,4 @@ prototypes/phase-2a/screenshots/
 *.dpapi
 workbench-update.json
 distributed-job-sources.json
+/app/public/build/

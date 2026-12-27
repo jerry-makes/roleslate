@@ -1,9 +1,17 @@
+// @ts-check
+/**
+ * @typedef {import('../ui/runtime-contract.ts').RuntimeOptions} Options
+ * @typedef {import('../ui/runtime-contract.ts').Capability} Capability
+ * @typedef {import('../ui/backup-contract.ts').BackupPreferences} Preferences
+ * @typedef {import('./runtime-view.mjs').Slot} Slot
+ */
 import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { readdir, rename, rm } from 'node:fs/promises';
 import { atomicJson, readJson } from './settings.mjs';
 import { providers, resolvePreset } from './providers.mjs';
-import { requiredSlot } from './routing.mjs';
+import { requiredSlot, selectedSlot } from './routing.mjs';
+import { providerDependencies, runtimePreferences, runtimeStatus } from './runtime-view.mjs';
 import { validatePreferences } from './backup.mjs';
 import { DEFAULT_AI_USAGE, validateAiUsage } from './ai-usage.mjs';
 
@@ -11,72 +19,74 @@ const messages = { encryption_unavailable: '系统加密存储不可用，未保
   unsupported_preset: '当前厂商暂无此档位。', invalid_key: '请输入有效的 API Key。',
   storage_failed: '配置保存失败，原配置保持不变。', invalid_config: '配置不被支持，原配置保持不变。' };
 export { DEFAULT_AI_USAGE, validateAiUsage } from './ai-usage.mjs';
+/** @param {Options} options */
 export async function createDesktopRuntime({ directories, safeStorage, fetchImpl = fetch, registry = providers }) {
   const path = join(directories.settings, 'runtime.json');
   // The profile key cannot be reconstructed from the hashed filenames. Never
   // infer ownership from age, a single matching extension, or a backup name.
-  let settings = await readJson(path, undefined);
+  let loaded = /** @type {import('../ui/runtime-contract.ts').DiskSettings|undefined} */ (await readJson(path, undefined));
   const files = await readdir(directories.data);
   const profiles = files.filter(name => /^[0-9a-f]{64}\.(json|sqlite)$/i.test(name));
   if (profiles.length) {
-    const id = typeof settings?.profileKey === 'string' &&
-      createHash('sha256').update(settings.profileKey).digest('hex');
+    const id = typeof loaded?.profileKey === 'string' &&
+      createHash('sha256').update(loaded.profileKey).digest('hex');
     if (!id || !profiles.some(name => name.toLowerCase().startsWith(id + '.'))) {
       throw new Error('profile_selection_required');
     }
   }
-  if (settings === undefined) settings = { provider: 'deepseek', strength: 'standard', credential: null,
+  if (loaded === undefined) loaded = { provider: 'deepseek', strength: 'standard', credential: null,
     profileKey: randomBytes(32).toString('base64url'), connection: 'untested', aiUsage: DEFAULT_AI_USAGE };
-  if (!settings || typeof settings !== 'object') throw new Error('local_settings_unavailable');
+  if (!loaded || typeof loaded !== 'object') throw new Error('local_settings_unavailable');
+  /** @param {string} id @param {Slot["strength"]} strength */
   const presetFor = (id, strength) => resolvePreset(id, strength, registry);
-  if (settings.version !== 2) {
-    presetFor(settings.provider, settings.strength);
-    settings = { version: 2, profileKey: settings.profileKey,
-      credentials: settings.credential ? { [settings.provider]: { credential_ref: settings.credential, configured_at: null, updated_at: null } } : {},
-      main: { provider: settings.provider, strength: settings.strength, connection: settings.connection },
-      lightweight: { strategy: 'follow_main', provider: settings.provider, strength: settings.strength, connection: 'untested' },
-      aiUsage: settings.aiUsage ?? DEFAULT_AI_USAGE };
+  if (loaded.version !== 2) {
+    presetFor(loaded.provider, loaded.strength);
+    loaded = { version: 2, profileKey: loaded.profileKey,
+      credentials: loaded.credential ? { [loaded.provider]: { credential_ref: loaded.credential, configured_at: null, updated_at: null } } : {},
+      main: { provider: loaded.provider, strength: loaded.strength, connection: loaded.connection },
+      lightweight: { strategy: 'follow_main', provider: loaded.provider, strength: loaded.strength, connection: 'untested' },
+      aiUsage: loaded.aiUsage ?? DEFAULT_AI_USAGE };
   }
-  settings.aiUsage = validateAiUsage(settings.aiUsage ?? DEFAULT_AI_USAGE);
+  loaded.aiUsage = validateAiUsage(loaded.aiUsage ?? DEFAULT_AI_USAGE);
+  /** @param {Preferences["main"] & {unsupported?:boolean}} slot @param {Capability} name */
   const validateSlot = (slot, name) => { presetFor(slot.provider, slot.strength); const definition = registry.find(item => item.id === slot.provider); if (!definition?.[name]) throw new Error('invalid_config'); };
+  /** @param {Preferences["main"] & {unsupported?:boolean}} slot @param {Capability} name */
   const validateRestoredSlot = (slot, name) => {
     if (!slot?.unsupported) return validateSlot(slot, name);
     if (typeof slot.provider !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/.test(slot.provider) || !['basic','standard','strong'].includes(slot.strength)) throw new Error('invalid_config');
   };
-  validateRestoredSlot(settings.main, 'supports_main_slot');
-  if (!['follow_main', 'independent', 'disabled'].includes(settings.lightweight.strategy)) throw new Error('invalid_config');
-  if (settings.lightweight.strategy === 'independent') validateRestoredSlot(settings.lightweight, 'supports_lightweight_slot');
-  for (const entry of Object.values(settings.credentials)) if (!/^[\w-]+\.json$/.test(entry.credential_ref)) throw new Error('local_settings_unavailable');
-  if (!/^[\w-]{43}$/.test(settings.profileKey)) throw new Error('local_settings_unavailable');
+  validateRestoredSlot(loaded.main, 'supports_main_slot');
+  if (!['follow_main', 'independent', 'disabled'].includes(loaded.lightweight.strategy)) throw new Error('invalid_config');
+  if (loaded.lightweight.strategy === 'independent') validateRestoredSlot(loaded.lightweight, 'supports_lightweight_slot');
+  for (const entry of Object.values(loaded.credentials)) if (!/^[\w-]+\.json$/.test(entry.credential_ref)) throw new Error('local_settings_unavailable');
+  if (!/^[\w-]{43}$/.test(loaded.profileKey)) throw new Error('local_settings_unavailable');
+  // Only validated v2 settings are retained by the runtime methods.
+  let settings = loaded;
   await atomicJson(path, settings);
+  /** @type {Promise<unknown>} */
   let serial = Promise.resolve();
+  /** @template T @param {()=>Promise<T>} action */
   const locked = action => { const next = serial.then(action); serial = next.catch(() => {}); return next; };
   const available = () => safeStorage.isEncryptionAvailable() &&
     safeStorage.getSelectedStorageBackend?.() !== 'basic_text';
+  /** @param {string} providerId */
   const key = async providerId => {
     const credential = settings.credentials[providerId]?.credential_ref;
     if (!credential) return '';
     if (!available()) throw new Error('encryption_unavailable');
-    const data = await readJson(join(directories.credentials, credential), null);
+    const data = /** @type {{encrypted?:string}|null} */ (await readJson(join(directories.credentials, credential), null));
     if (!data?.encrypted) throw new Error('credential_unavailable');
     return safeStorage.decryptString(Buffer.from(data.encrypted, 'base64'));
   };
-  const slotStatus = slot => ({ provider: slot.provider, providerName: registry.find(item => item.id === slot.provider)?.display_name ?? slot.provider, strength: slot.strength,
-    model: slot.unsupported ? null : presetFor(slot.provider, slot.strength).model, available: !slot.unsupported,
-    configured: !slot.unsupported && !!settings.credentials[slot.provider], connection: slot.unsupported ? 'unsupported' : slot.connection });
-  const status = () => ({ ...slotStatus(settings.main), main: slotStatus(settings.main),
-    aiUsage: { ...settings.aiUsage },
-    lightweight: settings.lightweight.strategy === 'disabled' ? { strategy: 'disabled', configured: false } :
-      { strategy: settings.lightweight.strategy, ...slotStatus(settings.lightweight.strategy === 'follow_main' ? settings.main : settings.lightweight) },
-    encryptionAvailable: available(), providers: registry, version: null });
-  const dependencies = providerId => ['MAIN', ...(settings.lightweight.strategy === 'disabled' ? [] : ['LIGHTWEIGHT'])]
-    .filter(slot => (slot === 'MAIN' || settings.lightweight.strategy === 'follow_main' ? settings.main : settings.lightweight).provider === providerId);
-  const resultError = error => ({ ok: false, error: messages[error.message] ?? '本机操作失败，请重试。' });
+  const status = () => runtimeStatus(settings, registry, presetFor, available);
+  /** @param {string} providerId */
+  const dependencies = providerId => providerDependencies(settings, providerId);
+  /** @param {unknown} error */
+  const resultError = error => ({ ok: false, error: messages[/** @type {keyof typeof messages} */ (/** @type {Error} */ (error).message)] ?? '本机操作失败，请重试。' });
   return {
     profileKey: settings.profileKey, status, dependencies,
-    preferences() { return { main: { provider: settings.main.provider, strength: settings.main.strength },
-      lightweight: { strategy: settings.lightweight.strategy, provider: settings.lightweight.provider, strength: settings.lightweight.strength },
-      aiUsage: { ...settings.aiUsage }, ui: settings.ui ?? {} }; },
+    preferences() { return runtimePreferences(settings); },
+    /** @param {unknown} input */
     saveUsage(input) { return locked(async () => {
       try {
         const aiUsage = validateAiUsage(input);
@@ -84,8 +94,10 @@ export async function createDesktopRuntime({ directories, safeStorage, fetchImpl
         return { ok: true, status: status() };
       } catch (error) { return resultError(error); }
     }); },
+    /** @param {unknown} input */
     restorePreferences(input) { return locked(async () => {
       const preferences = validatePreferences(input);
+      /** @template {Preferences['main']} T @param {T} value @param {Capability} role */
       const slot = (value, role) => {
         let unsupported = false;
         try { validateSlot(value, role); } catch { unsupported = true; }
@@ -102,12 +114,13 @@ export async function createDesktopRuntime({ directories, safeStorage, fetchImpl
     async provider(action = 'A') {
       const slot = requiredSlot(action);
       if (slot === 'LIGHTWEIGHT' && settings.lightweight.strategy === 'disabled') throw new Error('lightweight_disabled');
-      const selected = slot === 'MAIN' || settings.lightweight.strategy === 'follow_main' ? settings.main : settings.lightweight;
+      const selected = selectedSlot(settings, slot);
       if (selected.unsupported) throw new Error('unsupported_preset');
       const preset = presetFor(selected.provider, selected.strength);
       const apiKey = await key(selected.provider);
       return { ...preset, getApiKey: () => apiKey };
     },
+    /** @param {import('../ui/runtime-contract.ts').SelectRequest} input */
     configure(input) { return locked(async () => {
       try {
         if (!input || Object.keys(input).some(name => !['slot', 'strategy', 'provider', 'strength'].includes(name))) throw new Error('invalid_config');
@@ -120,7 +133,9 @@ export async function createDesktopRuntime({ directories, safeStorage, fetchImpl
         await atomicJson(path, next); settings = next; return { ok: true, status: status() };
       } catch (error) { return resultError(error); }
     }); },
+    /** @param {import('../ui/runtime-contract.ts').SaveRequest} input */
     save(input) { return locked(async () => {
+      /** @type {string|undefined} */
       let newPath;
       try {
         if (!input || Object.keys(input).some(name => !['provider', 'strength', 'key', 'slot'].includes(name)) || input.slot !== undefined && !['MAIN', 'LIGHTWEIGHT'].includes(input.slot)) throw new Error('invalid_key');
@@ -131,6 +146,7 @@ export async function createDesktopRuntime({ directories, safeStorage, fetchImpl
         newPath = join(directories.credentials, name);
         await atomicJson(newPath, { encrypted: safeStorage.encryptString(input.key.trim()).toString('base64') });
         const now = new Date().toISOString();
+        /** @type {import('../ui/runtime-contract.ts').LocalSettings} */
         const next = { ...settings,
           credentials: { ...settings.credentials, [input.provider]: { credential_ref: name,
             configured_at: settings.credentials[input.provider]?.configured_at ?? now, updated_at: now } } };
@@ -143,7 +159,7 @@ export async function createDesktopRuntime({ directories, safeStorage, fetchImpl
         if (old) await import('node:fs/promises').then(fs => fs.rm(join(directories.credentials, old), { force: true })).catch(() => {});
         return { ok: true, status: status() };
       } catch (error) {
-        if (newPath) await import('node:fs/promises').then(fs => fs.rm(newPath, { force: true })).catch(() => {});
+        if (newPath) await import('node:fs/promises').then(fs => fs.rm(/** @type {string} */ (newPath), { force: true })).catch(() => {});
         return resultError(error);
       }
     }); },

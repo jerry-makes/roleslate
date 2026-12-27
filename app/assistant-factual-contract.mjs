@@ -1,6 +1,8 @@
+// @ts-check
 // Narrow guards for explicit résumé bullets and application summaries.
 // User material and material actually returned by read_profile are the only
 // evidence for how the applicant performed an action; JD and assistant text are not.
+/** @param {unknown} raw @param {number} count */
 export function exactBulletText(raw,count){
  const text=String(raw??'').trim();
  let list;
@@ -12,7 +14,9 @@ export function exactBulletText(raw,count){
  return list.map((line,i)=>(i+1)+'. '+line.trim()).join('\n');
 }
 
+/** @type {[string,RegExp][]} */
 const actions=[['sort',/归类|分类|归为|分为|分组/],['review',/复核|核对|校验|核验|复查/],['analyse',/分析|统计/],['write',/写作|撰写|改写|编写/],['build',/搭建|设计|制作/]];
+/** @param {string} text */
 function methodEdges(text){
  const rows=[];
  for(const part of String(text??'').normalize('NFKC').split(/[。.!！？!?；;，,\r\n]/u)){
@@ -23,6 +27,7 @@ function methodEdges(text){
  }
  return rows;
 }
+/** @param {string} text @param {string[]} authority */
 export function reassignsConfirmedMethod(text,authority){
  const supported=new Map();
  for(const source of authority)for(const {tool,action} of methodEdges(source)){
@@ -36,6 +41,7 @@ export function reassignsConfirmedMethod(text,authority){
 const targetFields='(?:目标岗位|目标职位|投递目标|投递岗位)';
 const statedTargetPart=new RegExp(targetFields+'(?:已经|已)?(?:确定为|明确为|定为|是|为|[：:])\\s*(.{2,140})','u');
 const unsettledTargetPart=new RegExp('(?:'+targetFields+'.{0,8}(?:未确定|没确定|不确定|还没|尚未|待确定|待确认|待选|待定|重新选)|(?:暂不确定|没确定|撤回|放弃).{0,8}'+targetFields+')','u');
+/** @param {string[]} authority @param {{title?:string}|null} [verifiedJob] */
 export function confirmedTarget(authority,verifiedJob){
  for(const text of [...authority].reverse()){
   const clauses=String(text??'').split(/[\n。；;？?!！]/u);
@@ -48,6 +54,7 @@ export function confirmedTarget(authority,verifiedJob){
  return verifiedJob?.title??'';
 }
 const pendingJobIdentity=/^(?:请\s*)?(?:(?:需要|再次|待)\s*)?(?:确认|明确|选择|确定|核对)?(?:最终的?|具体的?)?\s*(?:目标岗位|目标职位|投递目标|投递岗位)\s*(?:[:：是为（(].*|[。！？?.!]?)$/u;
+/** @param {import("../ui/src/agent-store-contract").DocumentSection[]} sections @param {string} target */
 export function removeSettledTarget(sections,target){
  if(!target)return sections;
  const label=target.normalize('NFKC').replace(/[\s。；:：]/gu,'');

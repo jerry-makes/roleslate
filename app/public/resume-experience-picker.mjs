@@ -1,11 +1,12 @@
 import {highlightSearch} from './search-highlight.mjs';
 import {removeSurface} from './surface-motion.mjs';
-import {appendTextElement as node,confirmAction,closeIcon} from './ui-surfaces.mjs';
-import {resumeExperienceSource} from './resume-experience-source.mjs';
+import {confirmAction,closeIcon} from './ui-surfaces.mjs';
+import {RESUME_EXPERIENCE_KINDS,resumeExperienceSource} from './resume-experience-source.mjs';
 import {experienceKinds,formatPeriod} from './profile-content.mjs';
+const node=(p,t,text)=>{const n=document.createElement(t);if(text!==undefined)n.textContent=text;p.append(n);return n;};
 
 export async function openResumeExperiencePicker({sources,getDocument,changed,render,isCurrent=()=>true,updateReferences,section}){
- const allowed={education:['education'],work:['work','internship'],project:['project'],campus:['campus','organization'],other:['competition','other']}[section];
+ const allowed=RESUME_EXPERIENCE_KINDS[section];
  const opener=document.activeElement,d=node(document.body,'dialog');d.className='resume-source-dialog book-resume-picker';d.setAttribute('aria-label','选择经历');const head=node(d,'header'),title=node(head,'h2','选择经历'),x=node(head,'button');x.type='button';closeIcon(x,'关闭选择经历');const body=node(d,'div');body.className='ui-dialog-body';const foot=node(d,'footer');foot.className='ui-dialog-footer';
  const act=(p,label,fn)=>{const b=node(p,'button',label);b.type='button';b.onclick=fn;return b;};let latest,busy=false,selection,doc=getDocument(),dirty=false;
  const status=node(body,'p');status.role='status';

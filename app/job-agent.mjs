@@ -11,7 +11,7 @@ import {createAgentTools,agentContext,parseModelArgs,queryJobList} from './agent
 import {createAgentProvider} from './agent-provider.mjs';
 import {requestAgentModel} from './agent-model-request.mjs';
 import {redactAgentText,sessionTitle,nameSessionFromUser,lastUserSubmission,recordUserSubmission} from './agent-state.mjs';
-import {AGENT_SCENES,GLOBAL_AGENT_SCENE,agentScope,sessionContext,sessionHistoryGroup,orderedSessionHistory,moveSessionInHistory} from './public/agent-scenes.mjs';
+import {AGENT_SCENES,GLOBAL_AGENT_SCENE,agentScope,sessionContext,sessionHistoryGroup,changedSessionOrder} from './public/agent-scenes.mjs';
 import {WORKBENCH_ERRORS} from './workbench-service.mjs';
 
 export const AGENT_ERRORS={agent_read_only:'我可以帮你核对资料，但没有权限修改记录。请在对应页面手动操作。',agent_fresh_request_required:'历史摘要不能用来确定操作。请在本条消息写明要做什么、具体对象和所需日期时间。尚未写入。',agent_recall_limit:'无法继续核对原话，请补充更具体的关键词。未执行任何操作。',agent_memory_changed:'对话或模型已变化。原文已保留，请重新发送。',agent_search_conditions_required:'检索条件与本轮要求不一致，未创建任务。请核对关键词、发布天数和入库条数。',agent_single_schedule_required:'一次只能核对一条安排。请指明一封邮件和要安排的时间，收件时间不能自动当作面试时间。',agent_automation_time_required:'任务时间不明确或与要求不一致，未保存。请写明一个执行时间，例如每天 19:00。一天有多个时刻时，请按时刻分别建任务。',agent_experience_selection_required:'请先查重，再指定组号和要保留的经历。',agent_specific_request_required:'请明确说明要执行的动作和具体对象，尚未改动。',agent_merge_conflict:'经历存在冲突，两条记录均已保留。',agent_experience_duplicate_not_found:'这两条经历无法确认属于同一项，未删除。',agent_experience_delete_intent_required:'请先说明要删除哪条经历；没有修改任何资料。',profile_revision_conflict:'我的经历已变化，请重新核对后再操作。',ai_tools_unsupported:'当前模型或接口不支持工具调用。仍可普通聊天，查询或修改工作台资料请切换到支持工具的模型。',ai_effort_unsupported:'当前型号、地址或协议不支持所选推理设置，请在 AI 配置的“当前模型”处重新选择型号和可用强度。',ai_configuration_changed:'当前模型或推理设置已改变，请核对后再试。',agent_not_configured:'请先在 AI 配置中保存自己的 API Key。',agent_tools_unsupported:'当前模型尚未适配工具调用，请选择已支持的 DeepSeek 模型。',agent_tools_rejected:'服务商拒绝了工具调用格式，未执行操作。',agent_provider_http:'模型请求失败，请检查服务状态后重试。',agent_provider_network:'网络请求失败，请检查连接后重试。',agent_request_timeout:'模型请求超时，请稍后重试。',agent_invalid_response:'模型响应格式异常，未执行操作。',agent_incomplete_response:'模型响应未完成，请缩小问题范围。',agent_context_changed:'相关岗位、资料或记录已变化，请重新提出操作。',agent_context_missing:'当前对象已不存在，请重新打开。',agent_busy:'当前会话仍在处理，请先停止或等待完成。',agent_explicit_date_required:'请明确日期；具体时间还需要时区。',agent_invalid_arguments:'工具参数不完整或不受支持，未执行操作。',agent_application_evidence_required:'缺少用户明确陈述，不能更新申请进度。',agent_unknown_tool:'该工具未注册，不能执行。',agent_operation_expired:'操作方案已过期，请重新提出。',agent_job_required:'请先打开一个岗位，或明确指定岗位。',no_active_evidence:'还没有确认可用于简历的经历，请先整理“我的经历”。',ai_agent_context_exceeded:'本次材料超出模型可用范围。对话原文已保留，请缩小范围或换用更长上下文的模型后重试。',agent_history_limit:'本次模型输入过长，请缩小本次处理范围后重试。'};
@@ -278,13 +278,12 @@ export function createJobAgent({store,model,providerOptions,confirmTransfers=fal
       ||!['pinned','recent'].includes(input.group)||!['before','after'].includes(input.position))throw Error('agent_invalid_arguments');
     const {group}=input;
     const state=await store.editAgent(key,a=>{
-      const rows=orderedSessionHistory(a.sessions.filter(s=>sessionHistoryGroup(s)===group).map(s=>({
+      const groupRows=a.sessions.filter(s=>sessionHistoryGroup(s)===group).map(s=>({
         ...s,lastSubmittedAt:lastUserSubmission(s)
-      })),a.historyOrder);
-      const next=moveSessionInHistory(rows,input);
-      if(!next)throw Error('agent_context_changed');
-      if(next.every((session,index)=>session===rows[index]))return;
-      (a.historyOrder??={})[group]=next.map(session=>session.id);
+      }));
+      const ids=changedSessionOrder(groupRows,a.historyOrder,input);
+      if(!ids)return;
+      (a.historyOrder??={})[group]=ids;
       return a;
     },{allowUnchanged:true});
     return {historyOrder:state.historyOrder??null};

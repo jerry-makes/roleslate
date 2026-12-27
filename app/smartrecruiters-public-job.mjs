@@ -1,7 +1,9 @@
+// @ts-check
 import {plainText,sourceDate,sourceURL} from './job-source.mjs';
 
 // The publisher documents this anonymous endpoint as its public Posting API.
 // Company and job ID both bind the requested visible permalink to the response.
+/** @param {unknown} value */
 export function smartRecruitersDetail(value){
  let u;try{u=sourceURL(value);}catch{return null;}
  if(u.protocol!=='https:'||u.hostname!=='jobs.smartrecruiters.com'||u.port)return null;
@@ -10,6 +12,7 @@ export function smartRecruitersDetail(value){
  const [,company,id]=m;
  return {company,id,apiUrl:'https://api.smartrecruiters.com/v1/companies/'+company+'/postings/'+id};
 }
+/** @param {string} raw @param {{company:string;id:string}} expected */
 export function parseSmartRecruitersDetail(raw,expected){
  let value;try{value=JSON.parse(raw);}catch{throw Error('source_insufficient');}
  if(String(value?.id)!==expected.id||value?.company?.identifier?.toLowerCase()!==expected.company.toLowerCase())throw Error('source_identity_conflict');

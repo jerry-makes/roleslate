@@ -1,125 +1,199 @@
-import {currentPresentation,savePresentation} from './presentation-settings.mjs';
-import {settingsButton,settingsEntry,settingsRow,revealSetting,settingsSwitchRow} from './settings-layout.mjs';
+// @ts-check
+import {currentPresentation, savePresentation} from './presentation-settings.mjs';
+import {settingsIconPath, settingsSwitchRow, revealSetting, settingsButton, settingsPressFeedback, appearanceTransition} from './settings-layout.mjs';
 import {showResultToast} from './ui-surfaces.mjs';
 import {afterSurfaceExit} from './surface-motion.mjs';
+import {mountAppearance} from '../../ui/src/appearance.tsx';
 
-const colors=[
- ['purple','紫色','#6351A3'],['blue','蓝色','#2456A8'],['teal','青绿色','#14665D'],
- ['#397a48','草木绿'],['#8c732a','琥珀色'],['#b76531','橙色'],['#ad4754','珊瑚红'],
- ['#a24777','玫瑰色'],['#69449b','鸢尾紫'],['#47697e','蓝灰色']
-];
-function element(parent,tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;parent.append(n);return n;}
-function group(root,title){const panel=element(root,'section','appearance-group');if(title)element(panel,'h3','appearance-group-title',title);return panel;}
-function toggle(parent,label,run){const b=settingsButton(parent,'',run);b.className='switch';b.role='switch';b.setAttribute('aria-label',label);return b;}
-function checked(b,on){b.setAttribute('aria-checked',String(on));b.classList.toggle('on',on);}
-function pickerHex(value){
- const digits=value.trim().replace(/^#/,'');
- if(!/^(?:[\da-f]{3}|[\da-f]{6})$/i.test(digits))return null;
- return '#'+(digits.length===3?[...digits].map(d=>d+d).join(''):digits).toLowerCase();
+import {createSettingsWorkspace} from '../../ui/src/SettingsWorkspace.tsx';
+
+export const settingsWorkspace = createSettingsWorkspace({settingsButton, settingsPressFeedback, appearanceTransition});
+
+// Share one local React runtime at the existing browser module URL.
+export {createRunProgress} from '../../ui/src/RunProgress.tsx';
+export {mountRunDetails} from '../../ui/src/RunDetails.tsx';
+export {mountMatchHistory} from '../../ui/src/MatchHistory.tsx';
+export {mountSavedReport,mountChapterSelect} from '../../ui/src/SavedReport.tsx';
+export {createSourceTable} from '../../ui/src/SourceTable.ts';
+export {mountManualJobEditor} from '../../ui/src/ManualJobEditor.tsx';
+export {installBulkSources} from '../../ui/src/SourceBulkActions.tsx';
+export {mountSourceLedger} from '../../ui/src/SourceLedger.tsx';
+export {mountSourceSamples,mountSampleFacts} from '../../ui/src/SourceDetail.tsx';
+export {mountSourceChanges} from '../../ui/src/SourceChanges.tsx';
+export {mountSchedule} from '../../ui/src/ScheduleForm.tsx';
+export {replyFrame, mountReply, mountPending} from '../../ui/src/AgentReply.tsx';
+export {directionViews} from '../../ui/src/DirectionNotebook.tsx';
+export {turnView} from '../../ui/src/AgentTurn.tsx';
+export {mountCalendarToolbar} from '../../ui/src/CalendarToolbar.tsx';
+export {mountCalendarWorkspace} from '../../ui/src/calendar-workspace';
+export {mountCalendarStats,mountCalendarPanel} from '../../ui/src/CalendarPanel.tsx';
+export {mountMonthGrid} from '../../ui/src/MonthGrid.tsx';
+export {mountDrafts} from '../../ui/src/OrganizerDrafts.tsx';
+export {reviewView} from '../../ui/src/ReviewView.tsx';
+export {mountQuestions} from '../../ui/src/OrganizerQuestions.tsx';
+export {mountExperienceEditor} from '../../ui/src/ExperienceEditor.tsx';
+export {mountSourceArchive, mountRecycleList} from '../../ui/src/ExperienceArchive.tsx';
+export {certificateForm,skillForm} from '../../ui/src/SupportForms.tsx';
+export {personalForm} from '../../ui/src/PersonalForm.tsx';
+export {openSupportDialog} from '../../ui/src/ExperienceSupport.tsx';
+export {mountExperienceDirectory,supportMatch} from '../../ui/src/ExperienceDirectory.tsx';
+export {mountOrganizationArchive} from '../../ui/src/OrganizationRows.tsx';
+export {mountExperienceDetail,openExperienceVersion} from '../../ui/src/ExperienceDetail.tsx';
+export {createMailboxReader} from '../../ui/src/MailboxReader.ts';
+export {mailStartupPreference,openLimitDialog,openDisconnectDialog} from '../../ui/src/MailPreferences.tsx';
+export {mountMailAccounts,mountConnectedAccount} from '../../ui/src/MailAccounts.tsx';
+export {mountMailConnection,providerNames} from '../../ui/src/MailConnection.tsx';
+export {openPasteDialog} from '../../ui/src/PasteMail.tsx';
+export {mountMailSchedule} from '../../ui/src/MailSchedule.tsx';
+export {mountLetter} from '../../ui/src/Letter.tsx';
+export {mountInboxFilters,inboxCount} from '../../ui/src/InboxFilters.tsx';
+export {mountInboxRows} from '../../ui/src/InboxRows.tsx';
+export {mountJobMailList,mountJobMailPanel} from '../../ui/src/JobMailList.tsx';
+export {mountAnnouncementList} from '../../ui/src/AnnouncementRows.tsx';
+export {mountBackup,createBackupReview,renderWebBackup} from '../../ui/src/BackupPanel.tsx';
+export {connectBackupPanel} from '../../ui/src/BackupController.ts';
+export {mountPreferenceOptions} from '../../ui/src/DialogChoices.tsx';
+export {startJobResume} from '../../ui/src/JobResumeStart.tsx';
+export {referenceView} from '../../ui/src/ReferenceView.tsx';
+export {createAssetRows} from '../../ui/src/ResumeAssets.ts';
+export {assembleResumeModule,duplicateResumeEntry,readEditorSections,filledResumeGroup,resumeEntryReveal} from '../../ui/src/ResumeModuleBody.ts';
+export {createResumeFields} from '../../ui/src/ResumeFields.tsx';
+export {createResumeSave} from '../../ui/src/SaveResume.ts';
+export {mountJobResumePicker} from '../../ui/src/JobResumePicker.tsx';
+export {openLibraryDialog} from '../../ui/src/LibraryDialog.tsx';
+export {requestResumeName} from '../../ui/src/ResumeName.tsx';
+export {mountResumeBindings} from '../../ui/src/ResumeBindings.tsx';
+export {mountLinkedResume} from '../../ui/src/LinkedResume.tsx';
+export {mountVersionPreview} from '../../ui/src/VersionPreview.tsx';
+export {mountResumeActivity} from '../../ui/src/ResumeActivity.tsx';
+export {createLogExport} from '../../ui/src/LogExport.ts';
+export {renderOverview} from '../../ui/src/SettingsOverview.tsx';
+export {mountReleaseReader} from '../../ui/src/ReleaseReader.tsx';
+export {mountRecordForm} from '../../ui/src/ApplicationRecordForm.tsx';
+export {journeyFields} from '../../ui/src/JourneyFields.tsx';
+export {journeyWrite} from '../../ui/src/JourneyWrite.ts';
+export {mountStageFlow, renderRecentRows, mountApplicationRecords} from '../../ui/src/JourneyRecords.tsx';
+export {createEntryController, editedExperienceBullets, entryToken, numberEntries} from '../../ui/src/ResumeEntries.tsx';
+export {mountTaskEditor} from '../../ui/src/TaskEditor.tsx';
+export {mountTaskList} from '../../ui/src/TaskRows.tsx';
+export {mountRunHistory} from '../../ui/src/RunHistory.tsx';
+export {mountReportRows} from '../../ui/src/ReportRows.tsx';
+export {factChangePanel,fillFactPanel} from '../../ui/src/FactCorrections.tsx';
+export {mountAnalysisAnswer} from '../../ui/src/AnalysisAnswer.tsx';
+export {renderAnalysisRisk} from '../../ui/src/AnalysisRisk.tsx';
+export {mountJobComparison} from '../../ui/src/JobComparison.tsx';
+export {createPoolDetail,renderJobInformation,renderJobFacts,renderJobSource} from '../../ui/src/PoolDetail.tsx';
+export {createCompanyReads} from '../../ui/src/CompanyReads.ts';
+export {mountCompanyTable,mountCompanyJobs} from '../../ui/src/CompanyTables.tsx';
+export {createBatchPreview} from '../../ui/src/PoolBatchPreview.tsx';
+export {mountJobRows} from '../../ui/src/PoolRows.tsx';
+export {createUpdateCard} from '../../ui/src/PoolUpdateCard.tsx';
+export {createProgressPanel} from '../../ui/src/PoolProgress.tsx';
+export {renderSupportInfo} from '../../ui/src/SupportInfo.tsx';
+
+/** @param {HTMLElement} root */
+export function renderAppearance(root) {
+  mountAppearance(root, {
+    read: currentPresentation,
+    update(patch) {
+      void savePresentation(patch).catch(() => showResultToast('外观未保存，请重试。', {error:true}));
+    },
+    iconPath: settingsIconPath,
+    bindSwitch: settingsSwitchRow,
+    reveal: revealSetting,
+    afterExit: afterSurfaceExit,
+  });
 }
-function hsv(hex){
- const [r,g,b]=hex.match(/\w\w/g).map(s=>parseInt(s,16)/255);
- const v=Math.max(r,g,b),d=v-Math.min(r,g,b);
- const h=!d?0:v===r?(g-b)/d:v===g?(b-r)/d+2:(r-g)/d+4;
- return {h:(h*60+360)%360,s:v?d/v:0,v};
-}
-function hexOf({h,s,v}){
- const k=n=>(n+h/60)%6;
- return '#'+[5,3,1].map(n=>Math.round(255*v*(1-s*Math.max(0,Math.min(k(n),4-k(n),1)))).toString(16).padStart(2,'0')).join('');
-}
-function colorPicker(parent,initial,save,close){
- const form=element(parent,'form','appearance-picker');
- const work=element(form,'div','picker-work');
- const plane=element(work,'div','picker-plane');plane.tabIndex=0;plane.role='group';plane.setAttribute('aria-label','饱和度与亮度');const cursor=element(plane,'span','picker-cursor');
- const hue=element(work,'input','picker-hue');hue.type='range';hue.min=0;hue.max=360;hue.setAttribute('aria-label','色相');
- const controls=element(form,'div','picker-controls');const sample=element(controls,'span','picker-sample');
- const label=element(controls,'label',null,'HEX'),code=element(label,'input');code.required=true;code.spellcheck=false;
- const cancel=settingsButton(controls,'取消',close),apply=settingsButton(controls,'确定',null,true);apply.type='submit';const footer=element(form,'div','picker-footer');footer.append(cancel,apply);controls.append(sample);form.prepend(controls);
- let selected=hsv(initial);
- function paint(setCode=true){
-   const hex=hexOf(selected);if(setCode)code.value=hex.toUpperCase();
-   sample.style.backgroundColor=hex;plane.style.setProperty('--hue',String(selected.h));
-   cursor.style.left=selected.s*100+'%';cursor.style.top=(1-selected.v)*100+'%';hue.value=String(selected.h);
-   apply.disabled=!pickerHex(code.value);code.setAttribute('aria-invalid',String(apply.disabled));
- }
- code.oninput=()=>{const hex=pickerHex(code.value);if(hex)selected=hsv(hex);paint(false);};
- hue.oninput=()=>{selected.h=hue.valueAsNumber;paint();};
- function pick(e){const b=plane.getBoundingClientRect(),unit=n=>Math.max(0,Math.min(1,n));selected.s=unit((e.clientX-b.left)/b.width);selected.v=1-unit((e.clientY-b.top)/b.height);paint();}
- plane.onpointerdown=e=>{if(e.button!==0)return;plane.setPointerCapture(e.pointerId);pick(e);};
- plane.onpointermove=e=>{if(plane.hasPointerCapture(e.pointerId))pick(e);};
- plane.onkeydown=e=>{const d=({ArrowLeft:['s',-.01],ArrowRight:['s',.01],ArrowDown:['v',-.01],ArrowUp:['v',.01]})[e.key];if(d){e.preventDefault();selected[d[0]]=Math.max(0,Math.min(1,selected[d[0]]+d[1]));paint();}};
- form.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}};
- form.onsubmit=e=>{e.preventDefault();const hex=pickerHex(code.value);if(hex){save(hex);close();}};
- paint();code.focus({preventScroll:true});
-}
-export function renderAppearance(root){
- root.classList.add('settings-reference-body');
- const theme=group(root,'显示模式'),modeList=element(theme,'div','appearance-modes');
- const modeControls=new Map();
- const update=patch=>void savePresentation(patch).catch(()=>showResultToast('外观未保存，请重试。',{error:true}));
- for(const [id,label] of [['system','系统'],['light','浅色'],['dark','深色']]){
-   modeControls.set(id,settingsButton(modeList,label,()=>update({colorMode:id})));
- }
- const disclosure=settingsEntry(theme,'主题色','accent',()=>{
-   const open=disclosure.getAttribute('aria-expanded')!=='true';if(!open)hidePicker(false);revealSetting(disclosure,detail,open);
- });
- disclosure.classList.add('appearance-disclosure');disclosure.setAttribute('aria-expanded','true');disclosure.setAttribute('aria-controls','theme-color-options');
- const summary=document.createElement('span');summary.className='appearance-summary';disclosure.lastChild.before(summary);
- const detail=element(theme,'div','appearance-color-options');detail.id='theme-color-options';
- const defaultRow=settingsRow(detail,'使用默认主题色'),def=toggle(defaultRow,'使用默认主题色',()=>{hidePicker(false);update({defaultAccent:!isDefault()});});
- settingsSwitchRow(def);
- const swatches=element(detail,'div','appearance-swatches'),choices=new Map();
- for(const [id,name,hex=id] of colors){
-   const item=element(swatches,'div','settings-paint-item'),b=settingsButton(item,'',()=>{hidePicker(false);update({accent:id,defaultAccent:false});});
-   b.className='appearance-swatch';b.setAttribute('aria-label',name);b.title=name;b.style.setProperty('--swatch',hex);
-   element(b,'span',null,'✓').setAttribute('aria-hidden','true');choices.set(id,b);element(item,'span','settings-paint-name',name);
- }
- const customItem=element(swatches,'div','settings-paint-item');
- let pickerVersion=0;
- const custom=settingsButton(customItem,'自定义',()=>{
-   if(picker.open){hidePicker(true);return;}
-   pickerVersion++;picker.replaceChildren();
-   const active=currentPresentation().accent,entry=colors.find(([id])=>id===active);
-   const hex=entry?(entry[2]??entry[0]):/^#[\da-f]{6}$/i.test(active)?active:colors[0][2];
-   picker.showModal();colorPicker(picker,isDefault()?'#6351a3':hex,h=>update({accent:h,defaultAccent:false}),()=>hidePicker(true));
- });
- custom.setAttribute('aria-haspopup','dialog');custom.setAttribute('aria-controls','custom-theme-picker');
- custom.className='appearance-custom';custom.setAttribute('aria-label','自定义');element(customItem,'span','settings-paint-name','自定义');
- const picker=element(detail,'dialog');picker.id='custom-theme-picker';picker.setAttribute('aria-label','自定义主题色');
- picker.addEventListener('cancel',event=>{event.preventDefault();hidePicker(true);});
- let outside=false;const beyond=e=>{const r=picker.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;};
- picker.onpointerdown=e=>{outside=e.target===picker&&beyond(e);};picker.onclick=e=>{if(outside&&e.target===picker&&beyond(e))hidePicker(true);outside=false;};
- root.closest('.settings-detail')?.addEventListener('settings-leave',()=>hidePicker(false));
- function hidePicker(focus){
-   if(!picker.open)return;
-   const version=++pickerVersion;
-   picker.close();
-   if(focus&&custom.getClientRects().length)custom.focus({preventScroll:true});
-   afterSurfaceExit(picker,()=>{if(!picker.open&&version===pickerVersion)picker.replaceChildren();});
- }
- const interaction=group(root,'鼠标指针');
- const pointerList=element(interaction,'div','appearance-modes pointer-modes');
- pointerList.setAttribute('role','group');
- pointerList.setAttribute('aria-label','鼠标指针');
- const pointerControls=new Map();
- for(const [id,label] of [['theme','主题指针'],['system','系统默认']]){
-   pointerControls.set(id,settingsButton(pointerList,label,()=>update({pointerMode:id})));
- }
- const motion=toggle(settingsRow(interaction,'减少动态效果',null,'motion'),'减少动态效果',()=>update({reduceMotion:!currentPresentation().reduceMotion}));
- settingsSwitchRow(motion);
- function isDefault(){const p=currentPresentation();return p.defaultAccent??(!p.accent||p.accent==='purple');}
- function paint(){
-   const p=currentPresentation(),id=isDefault()?'purple':p.accent||'purple',entry=colors.find(c=>c[0]===id);
-   for(const [key,b] of modeControls)b.setAttribute('aria-pressed',String(key===(p.colorMode||'light')));
-   for(const [key,b] of pointerControls)b.setAttribute('aria-pressed',String(key===(p.pointerMode==='system'?'system':'theme')));
-   checked(def,isDefault());checked(motion,!!p.reduceMotion);
-   summary.textContent=isDefault()?'默认紫色':entry?.[1]||id.toUpperCase();
-   for(const [key,b] of choices)b.setAttribute('aria-pressed',String(key===id));
-   custom.setAttribute('aria-pressed',String(!entry));custom.textContent=entry?'◉':'✓';custom.style.setProperty('--swatch',entry?'var(--subtle)':id);
-   if(!entry&&/^#[0-9a-f]{6}$/i.test(id)){
-     const channel=index=>{const v=parseInt(id.slice(index,index+2),16)/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;};
-     custom.style.setProperty('--paint-ink',.2126*channel(1)+.7152*channel(3)+.0722*channel(5)>.179?'#171717':'white');
-   }
- }
- paint();document.addEventListener('presentation-change',paint);addEventListener('pagehide',()=>document.removeEventListener('presentation-change',paint),{once:true});
-}
+export {beginSync, acceptSync, rejectSync, pending as mailPending, problem as mailProblem, reconcileSyncs} from '../../ui/src/MailSyncState.ts';
+export {createMailOperation} from '../../ui/src/MailOperation.tsx';
+export {mountConfigurationGuide,mountProviderHelp} from '../../ui/src/ConfigurationGuide.tsx';
+export {mountUsageDetails,mountProbe,capabilityLabel} from '../../ui/src/CapabilityReport.tsx';
+export {createUsageController} from '../../ui/src/UsagePanel.tsx';
+export {renderUsageSummary,renderUsagePage} from '../../ui/src/UsageLedger.tsx';
+export {bindPoolSearch} from '../../ui/src/PoolSearch.ts';
+export {mountHomeWorkspace} from '../../ui/src/home-workspace';
+export {createOverview} from '../../ui/src/HomeOverview.tsx';
+export {createHomeDetail} from '../../ui/src/HomeDetail.tsx';
+export {mountServiceDetail,catalogFailure} from '../../ui/src/ServiceDetail.tsx';
+export {connectionIndex,mountServiceRows} from '../../ui/src/ConnectionDirectory.tsx';
+export {mountBalanceTable,mountAccountBalances} from '../../ui/src/AccountBalances.tsx';
+export {createResumeDraft} from '../../ui/src/ResumeDraft.ts';
+export {mountApplicationChoices,mountMailCandidates} from '../../ui/src/MailAssociation.tsx';
+export {createSourceRows} from '../../ui/src/SourceRows.ts';
+export {mountResumeInventory} from '../../ui/src/ResumeInventory.tsx';
+export {createResumeContextReader,mountResumeDetail,mountDirection} from '../../ui/src/ResumeDetail.tsx';
+export {createDocumentReader} from '../../ui/src/DocumentReader.tsx';
+export {mountSessionHistory} from '../../ui/src/SessionHistory.tsx';
+export {createNotificationPanel} from '../../ui/src/NotificationFeed.tsx';
+export {releaseList,mountUpdates} from '../../ui/src/UpdateController.ts';
+export {listenForUpdates} from '../../ui/src/UpdateNotice.tsx';
+export {agentConfiguration,bindComposer,bindSendHints,renderConfigButton} from '../../ui/src/AgentComposer.tsx';
+export {conversationViewport,mountHistoryFrame,bindHistoryLayout} from '../../ui/src/ConversationViewport.tsx';
+export {noteShortcuts,clamp} from '../../ui/src/NoteShortcuts.tsx';
+export {noteIconPalette,noteSymbol} from '../../ui/src/NotePatterns.tsx';
+export {noteWriter,noteDraftSession} from '../../ui/src/NoteWrites.ts';
+export {noteComposer} from '../../ui/src/NoteComposer.tsx';
+export {noteDefaults,notePosition,NOTE_NAME_LIMIT,NOTE_TEXT_LIMIT} from '../note-contract.mjs';
+export {profileArchiveTools} from '../../ui/src/ProfileArchiveTools.tsx';
+export {importedFiles} from '../../ui/src/ImportFiles.tsx';
+export {batchText,captureSourceEdit} from '../../ui/src/import-material.ts';
+export {connectImportQueue} from '../../ui/src/import-queue.ts';
+export {mountConnectionFields,mountCurrentModel} from '../../ui/src/ConnectionFields.tsx';
+export {createResumeScreen} from '../../ui/src/ResumeViewport.ts';
+export {cancelModuleReorder,bindResumeOrder} from '../../ui/src/ResumeReorder.ts';
+export {mountModelConfiguration} from '../../ui/src/ConfigurationPage.ts';
+export {mountConfigurationWorkspace} from '../../ui/src/ConfigurationWorkspace.tsx';
+export {mountConnections} from '../../ui/src/Connections.tsx';
+export {bindCurrentModel} from '../../ui/src/CurrentModel.ts';
+export {openConnectionEditor} from '../../ui/src/ConnectionEditor.ts';
+export {connectionPickers} from '../../ui/src/ModelPicker.ts';
+export {createConnectionTransactions} from '../../ui/src/ConnectionTransactions.ts';
+export {openCapabilityProbe} from '../../ui/src/CapabilityProbe.ts';
+export {sessionEditor} from '../../ui/src/AgentSessionEditor.tsx';
+export {sessionReader} from '../../ui/src/AgentSessionRead.ts';
+export {agentSubmission} from '../../ui/src/AgentSubmission.ts';
+export {composeAgent} from '../../ui/src/AgentTurnComposer.ts';
+export {conversationFeed} from '../../ui/src/ConversationFeed.tsx';
+export {bindAgentWorkspace} from '../../ui/src/AgentWorkspace.tsx';
+export {agentHistoryMotion} from '../../ui/src/AgentHistoryMotion.ts';
+export {createRoadmapMap} from '../../ui/src/RoadmapMap.tsx';
+export {visible,regionBox,surfaceSpace,spotlight,insideViewport,separate,releaseDock,panelBox} from '../../ui/src/RoadmapRegion.ts';
+export {roadmapFrame,playRoadmapClick} from '../../ui/src/RoadmapPointer.tsx';
+export {roadmapWelcome,roadmapLesson,removeRoadmapCard} from '../../ui/src/RoadmapCards.tsx';
+export {lessonTargets,roadmapPreparation} from '../../ui/src/RoadmapDemo.ts';
+export {roadmapLayout} from '../../ui/src/RoadmapLayout.ts';
+export {installRoadmapInput} from '../../ui/src/RoadmapInput.ts';
+export {mountRoadmap} from '../../ui/src/RoadmapTour.ts';
+export {watchTourExample,showResumeExample} from '../../ui/src/TourExamples.tsx';
+export {tourTarget,createResumeTour,stepClickCue,waitForTarget,restoreTourFocus} from '../../ui/src/TourTargets.ts';
+export {createPageTour} from '../../ui/src/PageTour.ts';
+export {mountDrawerHeading} from '../../ui/src/DrawerHeading.tsx';
+export {mountSelectOptions,mountProviderChoices} from '../../ui/src/SelectOptions.tsx';
+export {createWorkbenchActions} from '../../ui/src/WorkbenchActions.ts';
+export {matches as matchesMail, mailQuery, matchesMailQuery, emptyMailCounts, MAIL_PAGE_SIZE, MAIL_QUERY_LIMIT, mailPageCount} from '../../app/mail-list-policy.mjs';
+export {createMailboxPages} from '../../ui/src/MailboxPages.ts';
+export {createWorkbenchRequest} from '../../ui/src/WorkbenchRequest.ts';
+export {createWorkbenchRefresh} from '../../ui/src/WorkbenchRefresh.ts';
+export {installProgressPanelDrag} from '../../ui/src/ProgressPanelDrag.ts';
+export {createPoolTable,installPoolTableLayout} from '../../ui/src/PoolTable.tsx';
+export {centeredPoolOptions,createQuickFilters,createPoolResultControls} from '../../ui/src/PoolFilters.tsx';
+export {createPoolGallery} from '../../ui/src/PoolGallery.ts';
+export {mountCompanyPicker} from '../../ui/src/CompanyPicker.tsx';
+export {createPoolNavigation,samePoolQuery,poolMetricQuery} from '../../ui/src/PoolNavigation.ts';
+export {mountSourceSearchMetrics,mountVerificationFailures,sourceLinkHref,verificationLabel,verificationSummary} from '../../ui/src/SourceVerification.tsx';
+export {mountShellIssue} from '../../ui/src/ShellIssue.tsx';
+export {mountSourceFilters} from '../../ui/src/SourceFilters.tsx';
+export {mountMatchingScope} from '../../ui/src/MatchingScope.tsx';
+export {createImportSections} from '../../ui/src/PoolImportSections.tsx';
+export {mountOptimizationView} from '../../ui/src/OptimizationView.tsx';
+export {bindPoints, writePoints, compareDescriptions} from '../../ui/src/ResumePoints.ts';
+export {createChoiceRows} from '../../ui/src/ChoiceRows.tsx';
+export {mountCompanyFilter} from '../../ui/src/CompanyFilter.tsx';
+export {mountMatchQuota} from '../../ui/src/MatchQuota.tsx';
+export {mountJobTabs} from '../../ui/src/JobNavigation.tsx';
+export {mountManagedRoute} from '../../ui/src/managed-route';
+export {agentContext} from '../../ui/src/AgentContext.ts';
+export {installLiveResume} from '../../ui/src/LiveResumeWorkspace.tsx';
+export {createMonthPicker,createPhotoCropper} from '../../ui/src/ResumeDetailControls.tsx';
+export {createResumePortrait} from '../../ui/src/ResumePortrait.tsx';
+export {mountBookPage,mountRecycleDialog} from '../../ui/src/ExperienceBookPage.tsx';

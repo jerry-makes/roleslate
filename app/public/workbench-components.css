@@ -950,7 +950,6 @@ dialog .drawer-heading, dialog .drawer-footer{padding:10px 12px}
 .pool-job-card{grid-template-columns:18px minmax(0,1fr) 135px}
 .pool-row-facts{grid-column:2}
 .pool-row-actions{grid-column:3;grid-row:1/3}
-.pool-search #pool-query{grid-template-columns:1fr}
 .pool-search #pool-query>.pool-fields{grid-column:1;grid-row:2}
 .pool-search #pool-more-filters, .pool-search #pool-query>.pool-quick-filters{grid-column:1;grid-row:3}
 .pool-search #pool-query>.pool-search-actions{grid-column:1;grid-row:4}
@@ -2109,10 +2108,10 @@ dialog.resume-binding-dialog.resume-binding-compact{width:min(640px,calc(100vw -
 @media(max-width:600px){.resume-screen-tools.resume-continuous-zoom input[type=range]{flex-basis:64px;width:64px}
 .resume-screen-tools.resume-continuous-zoom input[type=number]{width:48px}
 }
-:is(.primary,.ui-primary,.resume-primary,.managed-primary,#preparation-save,#agent-rename-dialog button[form=agent-rename],.journey-answer button:first-child,:where(#job-agent.agent-a-workspace #agent-form button[type=submit])):hover:not(:disabled):not([aria-disabled=true]){background:var(--action-primary-hover);border-color:var(--action-primary-hover-border);color:var(--action-primary-text)}
-:is(.primary,.ui-primary,.resume-primary,.managed-primary,#preparation-save,#agent-rename-dialog button[form=agent-rename],.journey-answer button:first-child,:where(#job-agent.agent-a-workspace #agent-form button[type=submit])):active:not(:disabled):not([aria-disabled=true]){background:var(--action-primary-active);border-color:var(--action-primary-active-border);color:var(--action-primary-text)}
-:is(.primary,.ui-primary,.resume-primary,.managed-primary,#preparation-save,#agent-rename-dialog button[form=agent-rename],.journey-answer button:first-child,:where(#job-agent.agent-a-workspace #agent-form button[type=submit])):is(:disabled,[aria-disabled=true]){background:var(--action-primary-disabled-bg);border-color:var(--action-primary-disabled-border);color:var(--action-primary-disabled-text);opacity:1;cursor:not-allowed;box-shadow:none}
-:is(.primary,.ui-primary,.resume-primary,.managed-primary,#preparation-save,#agent-rename-dialog button[form=agent-rename],.journey-answer button:first-child,:where(#job-agent.agent-a-workspace #agent-form button[type=submit])):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+:is(.primary,.ui-primary,.resume-primary,.managed-primary,#preparation-save,.journey-answer button:first-child,:where(#job-agent.agent-a-workspace #agent-form button[type=submit])):hover:not(:disabled):not([aria-disabled=true]){background:var(--action-primary-hover);border-color:var(--action-primary-hover-border);color:var(--action-primary-text)}
+:is(.primary,.ui-primary,.resume-primary,.managed-primary,#preparation-save,.journey-answer button:first-child,:where(#job-agent.agent-a-workspace #agent-form button[type=submit])):active:not(:disabled):not([aria-disabled=true]){background:var(--action-primary-active);border-color:var(--action-primary-active-border);color:var(--action-primary-text)}
+:is(.primary,.ui-primary,.resume-primary,.managed-primary,#preparation-save,.journey-answer button:first-child,:where(#job-agent.agent-a-workspace #agent-form button[type=submit])):is(:disabled,[aria-disabled=true]){background:var(--action-primary-disabled-bg);border-color:var(--action-primary-disabled-border);color:var(--action-primary-disabled-text);opacity:1;cursor:not-allowed;box-shadow:none}
+:is(.primary,.ui-primary,.resume-primary,.managed-primary,#preparation-save,.journey-answer button:first-child,:where(#job-agent.agent-a-workspace #agent-form button[type=submit])):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #job-agent.agent-a-workspace #agent-form button[type=submit]:hover:not(:disabled),#opportunity-import-dialog.import-a #source-inspect .source-read-actions button:not([data-read-stop]):hover:not(:disabled){background:var(--action-primary-hover);border-color:var(--action-primary-hover-border);color:var(--action-primary-text)}
 #job-agent.agent-a-workspace #agent-form button[type=submit]:active:not(:disabled),#opportunity-import-dialog.import-a #source-inspect .source-read-actions button:not([data-read-stop]):active:not(:disabled){background:var(--action-primary-active);border-color:var(--action-primary-active-border);color:var(--action-primary-text)}
 #job-agent.agent-a-workspace #agent-form button[type=submit]:disabled,#opportunity-import-dialog.import-a #source-inspect .source-read-actions button:not([data-read-stop]):disabled{background:var(--action-primary-disabled-bg);border-color:var(--action-primary-disabled-border);color:var(--action-primary-disabled-text);opacity:1}
@@ -2924,7 +2923,6 @@ history-scroll-rail:is(:hover,.scrolling,.dragging)>span{background:color-mix(in
 /* Temporary indicators leave the native selected control in charge at rest. */
 [data-moving-indicator]{position:relative;isolation:isolate}
 [data-moving-indicator]>.nav-indicator{display:block;position:absolute;pointer-events:none;box-sizing:border-box;z-index:-1}
-[data-moving-indicator=underline]>[aria-selected=true]{border-bottom-color:transparent!important}
 [data-moving-indicator=pill]>.nav-indicator{background:var(--selection-bg);border:1px solid var(--selection-border)}
 #workspace-topbar .local-nav[data-moving-indicator=pill]>.local-item[aria-current=page]{background:transparent!important;border-color:transparent!important;box-shadow:none!important;transition:none}
 @media(forced-colors:active){[data-moving-indicator]>.nav-indicator{forced-color-adjust:none;background:Highlight}}
@@ -3083,7 +3081,7 @@ dialog.resume-rename-dialog>header{display:flex;align-items:center;justify-conte
 .resume-rename-dialog .resume-rename-options button{min-height:31px;padding:4px 9px;background:var(--surface);border:1px solid var(--line);color:var(--ink);font-size:12px}
 .resume-rename-dialog .resume-rename-options button[aria-pressed=true]{background:var(--selection-bg);border-color:var(--selection-border);color:var(--selection-text)}
 dialog.resume-rename-dialog>form>footer{display:flex;justify-content:flex-end;gap:8px;margin:0;padding:12px 18px;border-top:1px solid var(--line)}
-.resume-rename-dialog footer button{min-height:36px}
+
 
 
 /* Resume editor: portrait preview and sortable module headers. */

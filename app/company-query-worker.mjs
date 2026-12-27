@@ -77,6 +77,7 @@ export function createCompanyQueryReader(){
       try{active.postMessage({...data,abandoned});}catch{failed();}
     });
   }
+  /** @param {boolean|"matching"} [companyMode] */
   function read(path,params,options,signal,companyMode=true){
     const data={path,params:String(params),options,companyMode};
     // A read runs to transaction close before handing the worker to another request.

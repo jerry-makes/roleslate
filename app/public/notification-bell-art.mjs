@@ -1,3 +1,6 @@
+// @ts-check
+/** @typedef {import('../../ui/src/notification-contract').Clip} Clip */
+/** @typedef {import('../../ui/src/notification-contract').ClipData} ClipData */
 const clips={
   cycle:()=>import('./notification-clip-cycle.mjs'),
   basketball:()=>import('./notification-clip-basketball.mjs'),
@@ -10,12 +13,15 @@ const handoffMs=140;
 // Preserve the approved entry edge and trim the unused right margin inside narrow buttons.
 const narrowBasketballView='-123.05316455696203 -20 223.05316455696203 122.4';
 
+/** @param {string} base64 @returns {Promise<ClipData>} */
 async function decode(base64){
-  const bytes=Uint8Array.fromBase64(base64);
+  const bytes=(/** @type {typeof Uint8Array & {fromBase64(data:string):Uint8Array<ArrayBuffer>}} */(Uint8Array)).fromBase64(base64);
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(stream).json();
 }
 
+/** @param {HTMLElement} target @param {HTMLElement} stage @param {Clip} kind
+ * @param {AbortSignal} signal @param {()=>void} done @param {()=>void} [onStarted] */
 export async function playNotificationBell(target,stage,kind,signal,done,onStarted){
   const clip=await clips[kind]();
   if(signal.aborted)return;
@@ -31,7 +37,12 @@ export async function playNotificationBell(target,stage,kind,signal,done,onStart
   svg.setAttribute('aria-hidden','true');
   svg.setAttribute('focusable','false');
 
-  let frame=-1,planIndex=-1,elements,raf;
+  let frame=-1,planIndex=-1;
+  /** @type {(SVGElement|null)[]} */
+  let elements;
+  /** @type {number} */
+  let raf;
+  /** @param {number} index */
   function draw(index){
     if(index===frame)return;
     const row=art.frames[index],nextPlan=row[0];
@@ -43,14 +54,14 @@ export async function playNotificationBell(target,stage,kind,signal,done,onStart
       nodes.forEach(([parent,tag,attributes],node)=>{
         const element=document.createElementNS(svgNS,tag);
         for(const [name,value] of Object.entries(attributes))element.setAttribute(name,value);
-        (parent===-1?svg:elements[parent]).append(element);
+        (parent===-1?svg:/** @type {SVGElement} */(elements[parent])).append(element);
         elements[node]=element;
       });
       planIndex=nextPlan;
     }
     fields.forEach(([node,attr],i)=>{
-      const value=row[i+1];
-      if(!previous||previous[i+1]!==value)elements[node].setAttribute(attr,value);
+      const value=/** @type {string} */(row[i+1]);
+      if(!previous||previous[i+1]!==value)(/** @type {SVGElement} */(elements[node])).setAttribute(attr,value);
     });
     svg.dataset.frame=String(index);
     frame=index;
@@ -71,6 +82,7 @@ export async function playNotificationBell(target,stage,kind,signal,done,onStart
   onStarted?.();
   const startedAt=performance.now(),duration=art.frames.length*1000/fps;
   let recovering=false;
+  /** @param {number} now */
   function animate(now){
     if(signal.aborted)return;
     const elapsed=Math.max(0,now-startedAt);

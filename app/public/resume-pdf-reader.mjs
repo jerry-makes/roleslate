@@ -1,10 +1,15 @@
+// @ts-check
+/** @typedef {import('../document-read-contract').ReadPage} ReadPage */
+/** @typedef {{signal?:AbortSignal;recognize?:(data:string,options:{signal?:AbortSignal})=>Promise<string>}} ReadOptions */
 import {extractPdfText} from '/pdf.mjs';
 
+/** @param {import('../document-read-contract').DocumentInput} bytes @param {ReadOptions} options */
 export async function readResumePdf(bytes,{recognize,signal}={}) {
  const pdfjs=await import('/pdfjs/pdf.mjs');
  pdfjs.GlobalWorkerOptions.workerSrc='/pdfjs/pdf.worker.mjs';
  const {origin,hostname}=globalThis.location;
  const sameDevice=['127.0.0.1','localhost','[::1]'].includes(hostname);
+ /** @type {ReadPage | false | undefined} */
  const ocrPage=sameDevice&&recognize?async(page,{signal:pageSignal})=>{
   pageSignal?.throwIfAborted();
   const original=page.getViewport({scale:1});
@@ -27,7 +32,10 @@ export async function readResumePdf(bytes,{recognize,signal}={}) {
    canvas.width=canvas.height=1;
   }
  }:undefined;
- let unreadablePages=[],ocrPages=[];
+ /** @type {number[]} */
+ let unreadablePages=[];
+ /** @type {number[]} */
+ let ocrPages=[];
  const text=await extractPdfText(bytes,pdfjs,{
   cleanResume:true,signal,ocrPage,onUnreadablePages:pages=>{unreadablePages=pages;},onOcrPages:pages=>{ocrPages=pages;},
   pdfOptions:{cMapUrl:origin+'/pdfjs/cmaps/',cMapPacked:true,standardFontDataUrl:origin+'/pdfjs/standard_fonts/',wasmUrl:origin+'/pdfjs/wasm/'},

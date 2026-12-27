@@ -237,7 +237,13 @@ body[data-route='/my-jobs'] .managed-record-editor[data-record-kind=closure] but
 
 body[data-route='/my-jobs'] .my-jobs-a button:hover:not(:disabled){background:var(--accent-bg);border-color:var(--selection-border);color:var(--ink)}body[data-route='/my-jobs'] .my-jobs-a button:active:not(:disabled){background:var(--selection-bg);color:var(--ink)}body[data-route='/my-jobs'] .my-jobs-a button.primary:hover:not(:disabled){background:var(--action-primary-hover);color:var(--action-primary-text)}body[data-route='/my-jobs'] .my-jobs-a button.primary:active:not(:disabled){background:var(--action-primary-active);color:var(--action-primary-text)}body[data-route='/my-jobs'] .my-jobs-a :is(button,a,[role=button]):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 body[data-route='/my-jobs'] .my-jobs-a .mj-panel button.journey-fail:not(:disabled){color:var(--danger);background:var(--danger-bg);border-color:color-mix(in srgb,var(--danger) 45%,var(--line))}body[data-route='/my-jobs'] .my-jobs-a .mj-panel button.journey-fail:hover:not(:disabled){background:var(--danger-bg);border-color:var(--danger)}body[data-route='/my-jobs'] .my-jobs-a .mj-panel button.journey-fail:active:not(:disabled){background:color-mix(in srgb,var(--danger) 16%,var(--surface))}
-@media(max-width:1100px){body[data-route='/my-jobs'] .my-jobs-a .managed-job-records{grid-template-columns:270px minmax(0,1fr);gap:17px}.my-jobs-a .mj-heading{flex-wrap:wrap}.my-jobs-a .mj-heading-actions{margin-left:auto}body[data-route='/my-jobs'] .my-jobs-a .mj-panel .job-stage-node{flex-direction:column;gap:5px;min-width:63px}.my-jobs-a .journey-stage-copy{text-align:center}}
+@media (1100px < width <= 1170px) {
+ body[data-route='/my-jobs'] .my-jobs-a .mj-panel .job-stage-node{min-width:100px}
+}
+@media (760px < width <= 1100px) {
+ body[data-route='/my-jobs'] .my-jobs-a .mj-heading>.mj-identity{flex-basis:min(10em,100%)}
+}
+@media(max-width:1100px){body[data-route='/my-jobs'] .my-jobs-a .managed-job-records{grid-template-columns:270px minmax(0,1fr);gap:17px}.my-jobs-a .mj-heading{flex-wrap:wrap}.my-jobs-a .mj-heading-actions{margin-left:auto}body[data-route='/my-jobs'] .my-jobs-a .mj-panel .job-stage-node{flex-direction:column;gap:5px;min-width:72px}.my-jobs-a .journey-stage-copy{text-align:center}}
 @media(max-width:760px){
  body[data-route='/my-jobs'] #main-scroll{padding:12px 15px 20px}
  body[data-route='/my-jobs'] .my-jobs-a .managed-job-filters{gap:12px}

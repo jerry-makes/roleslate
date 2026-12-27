@@ -12,7 +12,7 @@ body.v3-native #main-scroll:has(>main[data-page-read=loading][inert]){overflow:h
   43%,57%{--tour-reminder:100%}
 }
 @media screen{
-body.v3-native{color:var(--ink);background:var(--canvas);line-height:1.6}
+body.v3-native{--workbench-action-height:36px;color:var(--ink);background:var(--canvas);line-height:1.6}
 body.v3-native :is(dialog,[role=dialog],.v3-select-panel,[popover]:not(.floating-notes),.anchored-popover){background:var(--surface)!important;border-color:var(--line)!important;box-shadow:var(--surface-shadow)!important;color:var(--ink)}
 body.v3-native :is(dialog,[role=dialog],[popover]:not(.floating-notes),.anchored-popover):not(:where(.v3-select-panel,[role=listbox])){border-radius:var(--workbench-popover-radius,15px)!important}
 body.v3-native dialog::backdrop{background:#29253545;backdrop-filter:blur(3px)}
@@ -23,17 +23,67 @@ body.v3-native :is(.drawer-heading,.resume-versions-dialog>header){padding:10px 
 body.v3-native :is(.drawer-footer,.resume-versions-dialog>footer){padding:9px 16px!important;gap:9px;flex-wrap:wrap;border-top:1px solid var(--line)!important;flex:none;min-height:max-content}
 body.v3-native :is(dialog,[role=dialog]) :is(h2,h3){color:var(--ink)}
 body.v3-native :is(.panel,.career-item,.mail-account,.mail-reader-relation,.resume-selector-row,.resume-job-choice,.calendar-a-event){border-color:var(--line)}
+/* Only compact, mutually exclusive filters and view choices get a marker.
+   Cards, switches, destructive actions and standalone toggles retain their own states. */
+@media (forced-colors:none) {
+  button:where(
+    [data-home-filter]:not(.stage-tile), .mixed-classification,
+    .automation-view-tab, .analysis-workspace-tab,
+    :is(.mail-filter-tabs,.roles-record-filters,.pool-collections,.pool-view-tools,.round2-job-stages,
+        .mj-tabs,.calendar-a-view-tools,.calendar-a-types,.automation-filters,.document-tabs,
+        #rm-filters,.rm-detail-tabs,.book-choices,.book-tabs,.ai-config-tabs,.appearance-modes,.resume-tuning-options,
+        .match-mode-tabs,.mail-sync-filters,.notification-tabs,.resume-binding-filters,.resume-fixed-tabs,
+        .managed-report-tabs,.wb-cal-tabs,.settings-section-nav,.round2-config-tabs:not(.pool-entry-tabs))>button
+  ):is([aria-pressed],[aria-selected]):not(:disabled,[aria-disabled=true]){
+    position:relative;
+    &::after{
+      content:"";position:absolute;pointer-events:none;bottom:2px;left:50%;transform:translateX(-50%);
+      width:0;height:2px;background:var(--accent);
+    }
+    &:is([aria-pressed=true],[aria-selected=true])::after{width:16px}
+    @media (prefers-reduced-motion:no-preference){
+      :root:not([data-reduce-motion=true]) &::after{transition:width 160ms ease-out}
+    }
+    &:is([aria-pressed=true],[aria-selected=true]):not(.automation-view-tab,.analysis-workspace-tab){
+      --choice-tone:color-mix(in srgb,var(--theme-seed,var(--accent)) 45%,var(--accent));
+      --choice-tint:8%;
+      --choice-fill:color-mix(in srgb,var(--choice-tone) var(--choice-tint),var(--surface));
+      --selection-border:color-mix(in srgb,var(--choice-tone) 45%,var(--surface));
+      --control-hover-line:var(--selection-border);
+      &:hover {--choice-tint:13%}
+      &:is(:active,[data-action-key-down]) {--choice-tint:19%}
+    }
+  }
+  body.v3-native .automation-tabs .automation-view-tab[aria-selected],
+  body.v3-native .analysis-d-tabs > button.analysis-workspace-tab[aria-selected]{border-bottom-color:transparent}
+  /* A prominent link opens another view. It does not select the current one. */
+  a.ui-action-link.primary[href]:not([aria-disabled=true]){
+    --action-primary-bg:var(--surface);
+    --action-primary-text:var(--accent);
+    --action-primary-border:var(--line);
+  }
+}
 /* Standard actions retain semantic states. Do not turn navigation or switch tracks into cards. */
 body.v3-native :is(.main-scroll,dialog,[role=dialog],[popover],.context-rail) :is(button,.ui-action-link):not(:is(.calendar-a-day,.calendar-day,.switch,.switch-track,[role=switch],.local-item,.area-button)):not(:where(.book-document-row,.book-support-card,.mail-list-row,.resume-selector-row,.resume-job-choice,.calendar-a-event,.automation-title,.automation-result-link,.automation-view-tab,.analysis-workspace-tab,.ai-config-connection)){border-radius:var(--workbench-control-radius,8px);transition:background-color .16s,border-color .16s,box-shadow .16s;color:var(--ink)}
 body.v3-native :is(button.secondary,.ui-action-link.secondary,.v3-select-trigger):not(:where(.danger,.ui-confirm-danger,.resume-danger,.suite-delete,.resume-selector-delete)):not(:disabled):not([aria-disabled=true]){background:var(--surface)!important;border-color:var(--line)!important;color:var(--ink)!important;box-shadow:none}
 body.v3-native :is(button.primary,button.ui-primary,button.suite-primary,button.resume-primary,button[data-form-primary],button[data-primary],.ui-action-link.primary):not(:where(.danger,.ui-confirm-danger,.resume-danger,.suite-delete,.resume-selector-delete)):not(:disabled):not([aria-disabled=true]){background:var(--action-primary-bg)!important;border-color:var(--action-primary-border)!important;color:var(--action-primary-text)!important;box-shadow:none!important}
-body.v3-native :is(button,.ui-action-link):not(:disabled):not([aria-disabled=true]):not(:is(.area-button,.local-item,.switch,.switch-track,[role=switch])):hover:not(:where(.agent-session-select,.book-document-row,.book-support-card,.mail-list-row,.resume-selector-row,.resume-selector-open,.resume-reference-row>button,.resume-job-choice,.calendar-a-event,.automation-title,.automation-result-link,.automation-view-tab,.analysis-workspace-tab,.ai-config-connection,.pool-table-title)){background:var(--workbench-over,var(--control-hover-surface,#f4f1f9))!important;border-color:var(--control-hover-line,#b9abce)!important;color:var(--ink);box-shadow:var(--workbench-state-shadow,0 2px 7px #5e3c7a0b)}
+body.v3-native :is(button,.ui-action-link):not(:disabled):not([aria-disabled=true]):not(:is(.area-button,.local-item,.switch,.switch-track,[role=switch])):hover:not(:where(.agent-session-select,.book-document-row,.book-support-card,.mail-list-row,.resume-selector-row,.resume-selector-open,.resume-reference-row>button,.resume-job-choice,.calendar-a-event,.automation-title,.automation-result-link,.automation-view-tab,.analysis-workspace-tab,.ai-config-connection,.pool-table-title)){background:var(--choice-fill,var(--workbench-over,var(--control-hover-surface,#f4f1f9)))!important;border-color:var(--control-hover-line,#b9abce)!important;color:var(--ink);box-shadow:var(--workbench-state-shadow,0 2px 7px #5e3c7a0b)}
 body.v3-native :is(button.primary,button.ui-primary,button.suite-primary,button.resume-primary,button[data-form-primary]):not(:disabled):hover:not(:where(.danger,.ui-confirm-danger,.resume-danger,.suite-delete,.resume-selector-delete)):not(:disabled):not([aria-disabled=true]){background:var(--action-primary-hover)!important;color:var(--action-primary-text)!important}
 body.v3-native :is(button,.ui-action-link):not(:disabled):not([aria-disabled=true]):not(:is(.area-button,.local-item,.switch,.switch-track,[role=switch])):is(:active:hover,[data-action-key-down]):not(:where([aria-busy=true],[aria-pressed=true],[aria-current=true],[aria-selected=true],.danger,.ui-confirm-danger,.resume-danger,.suite-delete,.resume-selector-delete,.workbench-text-link)):not(:where(.agent-session-select,.book-document-row,.book-support-card,.mail-list-row,.resume-selector-row,.resume-selector-open,.resume-job-choice,.calendar-a-event,.automation-title,.automation-result-link,.automation-view-tab,.analysis-workspace-tab,.ai-config-connection,.pool-table-title)){background-color:color-mix(in srgb,var(--accent) 15%,var(--surface))!important;box-shadow:var(--workbench-state-shadow,none)}
-body.v3-native :is(button[aria-pressed=true],button[aria-selected=true],button:where(#v3-rail-toggle)[aria-expanded=true],.v3-select-panel [aria-selected=true]):not(:where(.automation-view-tab,.analysis-workspace-tab)):not(:disabled):not([aria-disabled=true]){background:var(--selection-bg)!important;border-color:var(--selection-border)!important;color:var(--selection-text)!important;box-shadow:none}
+body.v3-native :is(button[aria-pressed=true],button[aria-selected=true],button:where(#v3-rail-toggle)[aria-expanded=true],.v3-select-panel [aria-selected=true]):not(:where(.automation-view-tab,.analysis-workspace-tab)):not(:disabled):not([aria-disabled=true]){background:var(--choice-fill,var(--selection-bg))!important;border-color:var(--selection-border)!important;color:var(--selection-text)!important;box-shadow:none}
 body.v3-native :is(button.danger,.ui-confirm-danger,.resume-danger,.suite-delete,.resume-selector-delete):not(:disabled):not([aria-disabled=true]){background:var(--danger-bg)!important;border-color:color-mix(in srgb,var(--danger) 45%,var(--surface))!important;color:var(--danger)!important}
 body.v3-native :is(button.danger,.ui-confirm-danger,.resume-danger,.suite-delete,.resume-selector-delete):not(:disabled):hover:not(:disabled):not([aria-disabled=true]){background:color-mix(in srgb,var(--danger) 12%,var(--danger-bg))!important;border-color:var(--danger)!important;color:var(--danger-hover-ink,var(--danger))!important}
-body.v3-native :is(button:disabled,button[aria-disabled=true],.ui-action-link[aria-disabled=true]):not(.analysis-workspace-tab){opacity:1!important;background:var(--subtle)!important;border-color:var(--line)!important;color:var(--muted)!important;box-shadow:none!important;cursor:not-allowed}
+/* A pending note write locks its controls without changing the paper's palette. */
+body.v3-native .floating-notes [aria-busy=true] :is(button,textarea):disabled{
+  opacity:1;color:var(--ink);cursor:var(--wb-arrow,default)
+}
+body.v3-native .floating-notes [aria-busy=true] button.secondary:disabled{
+  background:var(--surface)!important;border-color:var(--line)!important
+}
+body.v3-native .floating-notes [aria-busy=true] .note-quick-action:disabled{
+  color:var(--muted);background:transparent
+}
+body.v3-native :is(button:disabled,button[aria-disabled=true],.ui-action-link[aria-disabled=true]):not(.analysis-workspace-tab):not(:where(.floating-notes [aria-busy=true] *)){opacity:1!important;background:var(--subtle)!important;border-color:var(--line)!important;color:var(--muted)!important;box-shadow:none!important;cursor:not-allowed}
 body.v3-native :is(button,.ui-action-link,a,summary,[tabindex],input[type=checkbox],input[type=radio]):focus-visible{outline:var(--control-focus-outline,2px solid var(--focus-line))!important;outline-offset:2px}
 :where(:root:is([data-color-mode=dark],[data-accent=blue],[data-accent=teal])) body.v3-native :is(button,.ui-action-link,a,summary,[tabindex],input[type=checkbox],input[type=radio]):not(:where(.automation-view-tab,.analysis-workspace-tab)):focus-visible{box-shadow:0 0 0 3px #b49acb1c}
 body.v3-native :is(button.primary,button.secondary,button.small,button.ui-primary,button[data-form-primary],.ui-action-link,.v3-select-trigger):not(.danger,.ui-confirm-danger,.resume-danger):not(.suite-delete,.resume-selector-delete){font-size:var(--action-font-size);font-weight:500;line-height:1.5}
@@ -41,7 +91,7 @@ body.v3-native :is(button.small,.ui-action-link){min-height:var(--control-compac
 /* Text fields: a single fine theme-colored line and soft glow, never a second outline. */
 body.v3-native :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]),textarea,select,[contenteditable=true],.v3-select-trigger){border-radius:var(--workbench-control-radius,8px)!important;border-color:var(--line-strong)!important;background:var(--surface);color:var(--ink);font-size:14px;line-height:1.5;transition:border-color .16s,box-shadow .16s}
 body.v3-native :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]),textarea,select,[contenteditable=true],.v3-select-trigger):is(:focus,:focus-visible){outline:0!important;border-color:var(--focus-line)!important;box-shadow:var(--focus-glow)!important;background:var(--surface)!important}
-body.v3-native :is(input,textarea,select,[contenteditable=true]):disabled{background:var(--subtle)!important;color:var(--muted)!important;cursor:not-allowed}
+body.v3-native :is(input,textarea,select,[contenteditable=true]):disabled:not(:where(.floating-notes [aria-busy=true] *)){background:var(--subtle)!important;color:var(--muted)!important;cursor:not-allowed}
 body.v3-native :is(input,textarea,select,.v3-select-trigger)[aria-invalid=true]{border-color:#ce796d!important}
 body.v3-native :is(.agent-composer form,.pool-agent-composer,.companion-compose):focus-within{outline:0!important;border-color:var(--focus-line)!important;box-shadow:var(--focus-glow)!important}
 body.v3-native :is(.agent-composer form,.pool-agent-composer,.companion-compose):focus-within :is(input,textarea):focus{outline:0!important;box-shadow:none!important;border-color:transparent!important}
@@ -119,7 +169,7 @@ body.v3-native .book-support-summary{color:var(--muted)!important}
 body.v3-native :is(.book-caption,.book-document-row time,.book-document-identity>span:last-child,.book-targets legend,.book-support-heading>span){color:var(--muted)!important}
 body.v3-native .v3-company-mark{color:var(--selection-text)!important}
 body.v3-native :is(input,textarea)::placeholder{color:#736b7d;opacity:1}
-body.v3-native button:disabled:not(.analysis-workspace-tab){color:#716879!important}
+body.v3-native button:disabled:not(.analysis-workspace-tab):not(:where(.floating-notes [aria-busy=true] *)){color:#716879!important}
 body.v3-native :is(.ui-primary,a.primary,.managed-primary){background:var(--action-primary-bg)!important;color:var(--action-primary-text)!important;border-color:var(--action-primary-border)!important}
 body.v3-native :is(.ui-primary,a.primary,.managed-primary):hover{background:var(--action-primary-hover)!important;color:#503469!important}
 body.v3-native .mail-suggested-binding{margin-top:8px;white-space:normal;text-align:left}
@@ -263,6 +313,15 @@ html[data-rail-workspace] .page-read-indicator,.pool-view-skeleton[data-retained
 body.v3-native :is(#pool-q,#source-search,#roles-search,#book-search,#rm-search,.pool-company-picker-search input,.agent-center-filters input[type=search],.mail-search input[type=search],.time-search input[type=search],.automation-toolbar input[type=search]){
   box-sizing:border-box;height:38px;min-height:38px;padding-inline:10px;font-size:14px;border:1px solid var(--line-strong);background:var(--surface)
 }
+/* A single empty-result action is a normal action, independent of list density. */
+body.v3-native #main-scroll :is(
+  :is(.pool-empty,#source-empty>td,.roles-research-document,.time-job-lists,.mail-reading-list,.automation-view-body)>.ui-empty:not(.ui-empty-compact)>.ui-empty-actions,
+  .book-document-list>.book-empty,
+  .rm-grid.is-empty>.rm-empty,
+  .agent-history-empty
+)>button.secondary:only-of-type:not(.small,dialog *,[role=dialog] *){
+  box-sizing:border-box;min-height:var(--workbench-action-height);padding-inline:10px;font-size:var(--action-font-size)
+}
 body.v3-native :is(#opportunity-app .pool-page-navigation,#opportunity-dialog .pool-company-picker-pagination,.mail-workspace-a .mail-pagination)>button{
   box-sizing:border-box;height:var(--control-compact-height);min-height:var(--control-compact-height);padding:4px 8px;font-size:var(--text-caption-size,12px);white-space:nowrap
 }
@@ -290,11 +349,18 @@ body.v3-native:is([data-route="/automations"],[data-route="/api-config"],[data-r
 body.v3-native dialog:is(#source-add-dialog,.book-organizer,.resume-name-dialog,.ai-config-dialog:has(button[type=submit]),#automation-edit-dialog) :is(header,footer,.drawer-heading){
   background:var(--surface)!important;border-color:var(--line)!important
 }
-body.v3-native dialog:is(#source-add-dialog,.book-organizer,.resume-name-dialog,.ai-config-dialog:has(button[type=submit]),#automation-edit-dialog) footer>button{
-  box-sizing:border-box;min-height:36px;font-size:var(--action-font-size);line-height:1.5
+body.v3-native dialog:is(#source-add-dialog,.book-organizer,.resume-name-dialog,.ai-config-dialog:has(button[type=submit]),#automation-edit-dialog,#schedule-edit-dialog,#opportunity-import-dialog,.resume-rename-dialog,.agent-rename-dialog) footer>button,
+body.v3-native dialog#opportunity-import-dialog .import-a-footer-actions>button,
+body.v3-native dialog.ai-config-dialog form>.ui-dialog-footer:has(>button[type=submit])>button{
+  box-sizing:border-box;min-height:var(--workbench-action-height);font-size:var(--action-font-size);line-height:1.5;border-radius:var(--workbench-control-radius,10px)
 }
-body.v3-native dialog:is(#source-add-dialog,.book-organizer,.resume-name-dialog,.ai-config-dialog:has(button[type=submit]),#automation-edit-dialog) :is(header,.drawer-heading)>button:is(.drawer-close,.ui-icon-close){
-  box-sizing:border-box;width:36px;min-width:36px;height:36px;min-height:36px;flex:none
+body.v3-native dialog:is(.resume-rename-dialog,.agent-rename-dialog) footer>button:is(.primary,.secondary){
+  padding-inline:10px
+}
+body.v3-native dialog:is(#source-add-dialog,.book-organizer,.resume-name-dialog,.ai-config-dialog:has(button[type=submit]),#automation-edit-dialog,#schedule-edit-dialog,#opportunity-import-dialog,.resume-rename-dialog,.agent-rename-dialog) :is(header,.drawer-heading)>button:is(.drawer-close,.ui-icon-close,.ui-surface-close){
+  box-sizing:border-box;flex:none;border-radius:var(--workbench-control-radius,10px);
+  width:var(--workbench-action-height);min-width:var(--workbench-action-height);
+  height:var(--workbench-action-height);min-height:var(--workbench-action-height)
 }
 }
 

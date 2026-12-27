@@ -1,10 +1,18 @@
+// @ts-check
+/** @typedef {import('./resume-editor-contract').EditorProfile & {resumeText:string}} Profile */
+/** @typedef {import('./analysis-contract').CandidateAssessment} Assessment */
+/** @typedef {{stale?:boolean; evidenceSnapshotId?:string; candidateAnalysis?:{assessments?: Assessment[]}}} Analysis */
+/** @typedef {{job?:{session:{committedAnalysis?: Analysis|null}}|null; variant?:import('./resume-editor-contract').EditableVariant|null}} Workspace */
+/** @typedef {{profile:Profile; workspaces:Workspace[]; career?:{generalResume?:Workspace}}} WorkspaceFacts */
+/** @typedef {{id:string; raw_text:string}} Fact */
 import { activeEvidenceSources, evidenceSnapshotId } from "./profile.mjs";
 import { resumeVariantSnapshotId } from "./resume-variant.mjs";
 
 // Known references only; no semantic dependency inference.
+/** @param {WorkspaceFacts} document @param {Profile} profile */
 export function reconcileWorkspaceFacts(document, profile) {
-  const previous = new Map(activeEvidenceSources(document.profile).map((item) => [item.id, item.raw_text]));
-  const next = new Map(activeEvidenceSources(profile).map((item) => [item.id, item.raw_text]));
+  const previous = new Map(activeEvidenceSources(document.profile).map(/** @param {Fact} item */ (item) => [item.id, item.raw_text]));
+  const next = new Map(activeEvidenceSources(profile).map(/** @param {Fact} item */ (item) => [item.id, item.raw_text]));
   const changed = new Set([...previous.keys(), ...next.keys()].filter((id) => previous.get(id) !== next.get(id)));
   const previousOwners = new Map(document.profile.evidence.map((item) => [item.id, item.experienceId]));
   for (const fact of profile.evidence) {

@@ -1,3 +1,8 @@
+// @ts-check
+/**
+ * @import {ConsentHost, ConsentInput, Proposal, Pending, EstimateSnapshot} from "../ui/consent-contract.ts"
+ * @import {Risk} from "../app/ai-governance/billing-contract.ts"
+ */
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { assertGovernanceRoot,inputDigest } from '../app/ai-governance/context.mjs';
@@ -5,10 +10,12 @@ import { describeWireRequest } from '../app/ai-governance/controller.mjs';
 import { openGovernanceLedger } from '../app/ai-governance/ledger.mjs';
 import { DEEPSEEK_ENDPOINT,DEEPSEEK_MODEL } from '../app/ai-governance/live-transport.mjs';
 
+/** @param {Record<string, unknown>} value @param {string} key */
 const inputId=(value,key)=>{
   if(!value||Object.keys(value).length!==1||typeof value[key]!=='string'||!value[key]||value[key].length>200)throw Error('consent_input_denied');
   return value[key];
 };
+/** @param {ConsentInput} value */
 const planInput=value=>{
   if(!value||typeof value.runId!=='string'||!value.runId||value.runId.length>200||
     Object.keys(value).some(key=>!['runId','mode','tokenBudget'].includes(key))||
@@ -20,13 +27,19 @@ const planInput=value=>{
 
 // Main-process-only: the resolver constructs plans from product references;
 // renderer cannot supply grants, quotes, approval flags or verifier functions.
-export function createLocalConsentRuntime({root,rootPolicy,instanceId,catalog,resolvePlan,confirmNative,verifyConfiguration,now=Date.now}={}) {
+/** @param {ConsentHost} options */
+export function createLocalConsentRuntime({root,rootPolicy,instanceId,catalog,resolvePlan,confirmNative,verifyConfiguration,now=Date.now}=/** @type {ConsentHost} */ ({})) {
   assertGovernanceRoot(root,rootPolicy);
   if(!rootPolicy||!instanceId||typeof resolvePlan!=='function'||typeof confirmNative!=='function')throw Error('consent_bootstrap_denied');
-  const ledger=openGovernanceLedger({root,rootPolicy,now}),pending=new Map(),approved=new Map();
+  const ledger=openGovernanceLedger({root,rootPolicy,now});
+  /** @type {Map<string, Pending>} */
+  const pending=new Map();
+  /** @type {Map<string, Proposal>} */
+  const approved=new Map();
   const principalId=inputDigest(['local-installation',instanceId,root]);
   let closed=false,busy=false;
   const check=()=>{if(closed)throw Error('consent_closed');assertGovernanceRoot(root,rootPolicy);};
+  /** @param {Proposal} plan @returns {EstimateSnapshot} */
   const validate=plan=>{
     check();const spec=structuredClone(plan?.spec);
     if(!spec||spec.executionKind!=='LOCAL_LIVE'||spec.liveApproved!==false||spec.phase!=='Phase4B'||
@@ -43,7 +56,7 @@ export function createLocalConsentRuntime({root,rootPolicy,instanceId,catalog,re
       const proposed=spec.mode==='BOUNDED_RISK'&&typeof plan.riskProposalForRequest==='function';
       const args={request:inspection,priceId:plan.priceId,ruleId:plan.ruleId,modelRevision:plan.modelRevision,
         meter:plan.meterForRequest?.(inspection),mode:spec.mode==='BOUNDED_RISK'?'LIMITED_RISK':'STRICT',riskAcceptance:plan.riskForRequest?.(inspection)};
-      const quote=proposed?catalog.propose({...args,riskProposal:plan.riskProposalForRequest(inspection)}):catalog.quote(args);
+      const quote=proposed?catalog.propose({...args,riskProposal:/** @type {Required<Pick<Proposal,"riskProposalForRequest">>} */ (plan).riskProposalForRequest(inspection)}):catalog.quote(args);
       if(quote.status!==(proposed?'PROPOSED':'QUOTED')||quote.currency!==spec.currency||quote.versions.versionHash!==spec.accountingVersionHash)throw Error('consent_budget_blocked');
       return quote;
     });
@@ -57,6 +70,7 @@ export function createLocalConsentRuntime({root,rootPolicy,instanceId,catalog,re
     return {spec,quotes,retention:structuredClone(plan.retention),accounts,wireHashes:plan.wires.map(w=>inputDigest(w)),
       snapshotHash:inputDigest([spec,quotes,plan.configurationHash??null,plan.retention,plan.wires,accounts,plan.stopConditions??null])};
   };
+  /** @param {string} id */
   const publicGrant=id=>{
     check();const record=ledger.inspectAuthorization(id);
     if(!record||record.spec.principalId!==principalId||record.spec.executionKind!=='LOCAL_LIVE')throw Error('consent_grant_denied');
@@ -65,6 +79,7 @@ export function createLocalConsentRuntime({root,rootPolicy,instanceId,catalog,re
       endpoint:record.spec.endpoint,mode:record.spec.mode,budgets:record.spec.budgets};
   };
   return Object.freeze({
+    /** @param {ConsentInput} input */
     async prepare(input){
       check();planInput(input);for(const [id,record]of pending)if(record.expiresAt<=now())pending.delete(id);
       if(busy||pending.size)throw Error('consent_busy');
@@ -77,11 +92,12 @@ export function createLocalConsentRuntime({root,rootPolicy,instanceId,catalog,re
         return {challengeId,expiresAt,provider:snapshot.spec.provider,model:snapshot.spec.model,endpoint:snapshot.spec.endpoint,
           maxRequests:snapshot.spec.maxRequests,concurrency:1,retries:0,mode:snapshot.spec.mode,quotes:snapshot.quotes,
           retention:snapshot.retention,budgets:snapshot.spec.budgets,accounts:snapshot.accounts,
-          estimatedCostNano:snapshot.quotes.reduce((n,q)=>n+BigInt(q.estimateNano??q.boundNano),0n).toString(),
+          estimatedCostNano:snapshot.quotes.reduce((n,q)=>n+BigInt(/** @type {string} */ (q.estimateNano??q.boundNano)),0n).toString(),
           riskAcceptance:false,stopConditions:plan.stopConditions??[],
           requests:plan.wires.map(w=>JSON.parse(w.serializedBody)),bindings:snapshot.spec.bindings};
       }finally{busy=false;}
     },
+    /** @param {Record<string,unknown>} input */
     async confirm(input){
       check();const id=inputId(input,'challengeId'),record=pending.get(id);
       if(busy||!record||record.expiresAt<=now())throw Error('consent_challenge_denied');
@@ -101,13 +117,14 @@ export function createLocalConsentRuntime({root,rootPolicy,instanceId,catalog,re
         const after=validate(await resolvePlan(record.input));
         if(record.expiresAt<=now()||after.snapshotHash!==snapshot.snapshotHash)throw Error('consent_input_changed');
         if(ledger.inspectAuthorization(snapshot.spec.id))throw Error('consent_grant_already_registered');
+        /** @type {Map<string, Risk>} */
         const witnesses=new Map();
         if(snapshot.quotes.some(q=>q.status==='PROPOSED')){
           for(const [i,wire]of fresh.wires.entries()){
-            const {inspection}=describeWireRequest(wire),proposal=fresh.riskProposalForRequest(inspection);
+            const {inspection}=describeWireRequest(wire),proposal=/** @type {Required<Pick<Proposal,"riskProposalForRequest">>} */ (fresh).riskProposalForRequest(inspection);
             const witness={...proposal,accepted:true,reference:id};
             const quote=catalog.quote({request:inspection,priceId:fresh.priceId,ruleId:fresh.ruleId,modelRevision:fresh.modelRevision,
-              meter:fresh.meterForRequest(inspection),mode:'LIMITED_RISK',riskAcceptance:witness});
+              meter:/** @type {Required<Pick<Proposal,"meterForRequest">>} */ (fresh).meterForRequest(inspection),mode:'LIMITED_RISK',riskAcceptance:witness});
             if(inputDigest({...quote,status:'PROPOSED'})!==inputDigest(snapshot.quotes[i]))throw Error('consent_budget_blocked');
             witnesses.set(inspection.requestHash,Object.freeze(witness));
           }
@@ -119,10 +136,13 @@ export function createLocalConsentRuntime({root,rootPolicy,instanceId,catalog,re
         approved.set(spec.id,{...fresh,spec,...(witnesses.size?{riskForRequest:inspection=>witnesses.get(inspection.requestHash)}:{})});return publicGrant(spec.id);
       }finally{busy=false;}
     },
+    /** @param {Record<string,unknown>} input */
     inspect(input){return publicGrant(inputId(input,'grantId'));},
+    /** @param {Record<string,unknown>} input */
     revoke(input){const id=inputId(input,'grantId');publicGrant(id);ledger.revokeAuthorization(id);approved.delete(id);return publicGrant(id);},
     plans(){check();return [...approved.values()].filter(plan=>{const row=ledger.inspectAuthorization(plan.spec.id);return row?.status==='ACTIVE'&&!row.expired;})
       .map(plan=>({...plan,spec:structuredClone(plan.spec),wires:structuredClone(plan.wires),retention:structuredClone(plan.retention)}));},
+    /** @param {import("../app/ai-governance/execution-contract.ts").Plan} spec */
     verifyPlan(spec){check();const plan=approved.get(spec.id),row=ledger.inspectAuthorization(spec.id);
       const valid=!!plan&&row?.status==='ACTIVE'&&!row.expired&&inputDigest(plan.spec)===inputDigest(spec);
       return verifyConfiguration?Promise.resolve().then(()=>verifyConfiguration(plan?.configurationHash)).then(current=>valid&&current===true,()=>false):valid;},

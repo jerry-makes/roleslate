@@ -1,4 +1,7 @@
+// @ts-check
 // Shared tutorial presentation. Use the original lesson identity even if the spotlight moves to a whole region.
+/** @typedef {[title:string,description:string,emptyDescription?:string]} Copy */
+/** @type {Record<string,Record<string,Copy>>} */
 const copy = {
   home: {
     ".overview-intro h2": ["首页总览","在一页看岗位进展、近期日程和招聘邮件。"],
@@ -128,6 +131,11 @@ const copy = {
   }
 };
 
+/**
+ * @param {string} topic
+ * @param {Pick<import('./product-tour-sections.mjs').Step,'target'> & {demo?:string}} lesson
+ * @param {{empty?:boolean,monthToolbar?:boolean}} [options]
+ */
 export function productTourCopy(topic, lesson, {empty = false, monthToolbar = false} = {}) {
   if (topic === "calendar" && monthToolbar && lesson.target.includes(".calendar-a-month-tools")) {
     return {title:"月份导航", description:"切换月份查看安排，或回到今天。选中日期后，可查看当天的日程。"};

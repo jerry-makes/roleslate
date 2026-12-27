@@ -1,27 +1,66 @@
+// @ts-check
+/**
+ * @typedef {import('../ui/source-search.ts').Counts} Counts
+ * @typedef {import('../ui/source-search.ts').Verification} Verification
+ * @typedef {import('../ui/source-search.ts').Verified} Verified
+ * @typedef {import('../ui/source-search.ts').Background} Background
+ * @typedef {import('../ui/source-search.ts').SearchJob} SearchJob
+ */
 import {randomUUID} from 'node:crypto';
 import {SOURCE_SEARCH_BUDGET_REACHED} from './source-search-budget.mjs';
 
+/** @param {SearchJob} job */
 const canResume=job=>job.result?.interrupted===SOURCE_SEARCH_BUDGET_REACHED&&job.status!=='cancelled';
+/** @param {Counts} [previous] @param {Counts} [current] */
 const addCounts=(previous={},current={})=>Object.fromEntries([...new Set([...Object.keys(previous),...Object.keys(current)])].map(key=>[key,(previous[key]??0)+(current[key]??0)]));
+/**
+ * @overload
+ * @param {Verified|undefined} previous
+ * @param {Verified|undefined} current
+ * @returns {Verified|undefined}
+ */
+/**
+ * @overload
+ * @param {Verified|undefined} previous
+ * @param {Verification} current
+ * @returns {Verification}
+ */
+/**
+ * @param {Verified|undefined} previous
+ * @param {Verification|undefined} current
+ * @returns {Verification|undefined}
+ */
 function mergeVerification(previous,current){
  if(!previous||!current)return current??previous;
- return {...current,candidates:previous.candidates+current.candidates,checked:previous.checked+current.checked,passed:previous.passed+current.passed,
-  knownDuplicates:previous.knownDuplicates+current.knownDuplicates,byOutcome:addCounts(previous.byOutcome,current.byOutcome),skipped:addCounts(previous.skipped,current.skipped),
-  jobWrites:{...addCounts(previous.jobWrites,current.jobWrites),limit:previous.jobWrites.limit??current.jobWrites.limit}};
+ // Progress starts with a phase-only frame. Preserve the original addition
+ // (missing operands yield NaN) and fallback evaluation until totals arrive.
+ return {...current,
+  candidates:previous.candidates+/** @type {number} */(current.candidates),
+  checked:previous.checked+/** @type {number} */(current.checked),
+  passed:previous.passed+/** @type {number} */(current.passed),
+  knownDuplicates:previous.knownDuplicates+/** @type {number} */(current.knownDuplicates),byOutcome:addCounts(previous.byOutcome,current.byOutcome),skipped:addCounts(previous.skipped,current.skipped),
+  jobWrites:{...addCounts(previous.jobWrites,current.jobWrites),limit:previous.jobWrites.limit??/** @type {Counts} */(current.jobWrites).limit}};
 }
 
+/** @param {SearchJob} job */
 const running=job=>job.status==='running'||job.status==='stopping';
 const recentLimit=8;
 
+/** @param {Background} options */
 export function createSourceSearchJobs({search,now=Date.now}){
+ /** @type {Map<string,SearchJob[]>} */
  const jobs=new Map();
  let suspended=false;
  const stamp=()=>new Date(now()).toISOString();
+ /** @param {string} key */
  const recent=key=>jobs.get(key)??[];
+ /** @param {SearchJob} job */
  const summary=({id,status,startedAt,finishedAt,checked,found,added,failed})=>(
   {id,status,startedAt,finishedAt,checked,found,added,failed,background:true}
  );
+ /** @param {SearchJob} job */
  const view=job=>({...summary(job),verifying:job.verifying===true,progress:job.progress,failures:job.failures,rows:[...job.rows.values()],query:job.query,recentDays:job.recentDays,result:job.result,error:job.error,resumable:canResume(job)});
+ /** @param {string} key @param {SearchJob} job @param {SearchJob["input"]} input */
  async function execute(key,job,input){
   try{
    const signal=job.controller.signal,previous=job.previous;
@@ -48,15 +87,17 @@ export function createSourceSearchJobs({search,now=Date.now}){
    job.status=signal.aborted?'cancelled':result.interrupted?(job.found||result.interrupted===SOURCE_SEARCH_BUDGET_REACHED?'partial':'failed'):'completed';
   }catch(error){
    job.status=job.controller.signal.aborted?'cancelled':'failed';
-   job.error=/^(?:discovery_(?:ai_search|source)|ai_)[a-z0-9_]*$/.test(error.message)?error.message:'discovery_ai_search_failed';
+   job.error=/^(?:discovery_(?:ai_search|source)|ai_)[a-z0-9_]*$/.test(/** @type {Error} */(error).message)?/** @type {Error} */(error).message:'discovery_ai_search_failed';
   }finally{job.finishedAt=stamp();}
  }
+ /** @param {SearchJob} job */
  function stop(job){
   if(job.status!=='running')return;
   job.status='stopping';
   job.controller.abort();
  }
  return {
+  /** @param {string} key @param {SearchJob["input"]} input */
   start(key,input){
    if(suspended||!input)throw Error('invalid_discovery_source');
    const rows=recent(key),active=rows.find(running);
@@ -70,6 +111,7 @@ export function createSourceSearchJobs({search,now=Date.now}){
    }else if(active)return view(active);
    if(typeof input.query!=='string'||input.query.length>500)throw Error('invalid_discovery_source');
    const previous=continuation?.result;
+   /** @type {SearchJob} */
    const job={id:randomUUID(),query:input.query,recentDays:input.recentDays??0,status:'running',startedAt:stamp(),input,previous,
     continuedFrom:continuation?.id,controller:new AbortController(),processedUrls:new Set(continuation?.processedUrls),
     rows:new Map(previous?.results.map(row=>[row.url,row])),failures:[...(previous?.failures??[])],
@@ -78,15 +120,18 @@ export function createSourceSearchJobs({search,now=Date.now}){
    job.work=execute(key,job,input);
    return view(job);
   },
+  /** @param {string} key @param {string} [id] */
   read(key,id){
    const rows=recent(key),job=id?rows.find(item=>item.id===id):rows.find(running)??(rows[0]&&canResume(rows[0])?rows[0]:null);
    return job?view(job):null;
   },
+  /** @param {string} key @param {string} id */
   stop(key,id){
    const job=recent(key).find(item=>item.id===id);
    if(!job)throw Error('invalid_discovery_source');
    stop(job);return view(job);
   },
+  /** @param {string} key */
   notifications:key=>recent(key).map(summary),
   hasActiveWork:()=>[...jobs.values()].some(rows=>rows.some(running)),
   async suspend(){

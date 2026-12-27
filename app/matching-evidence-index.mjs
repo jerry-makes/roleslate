@@ -1,7 +1,18 @@
+// @ts-check
+/**
+ * @import {EvidenceProfile, Feature, EvidenceJob, SelectionCriteria, Scorer, LocalIndex} from './matching-contract.ts'
+ * @typedef {Pick<Feature,'key'>[]} PatternKeys
+ * @typedef {{i:number,length:number,left:boolean,right:boolean}} Ending
+ * @typedef {{children:Map<string,Branch>,fail:Branch|null,suffix:Branch|null,end:Ending|null}} Branch
+ * @typedef {{id:string,denied:boolean,clause:string}} Mention
+ * @typedef {{key:string,records:Set<Mention>}} Topic
+ * @typedef {Map<string,Set<string>>} Postings
+ */
 import {GEOGRAPHY_CITIES} from './geography-catalog.mjs';
 const cityNames=GEOGRAPHY_CITIES.map(city=>city.replace(/市$/u,''));
 // Shared by the local ranking worker and by the per-job prompt builder.
 // Method families describe observable work. A family match never supplies a new claim or quotation.
+/** @type {[string, RegExp][]} */
 const methods = [
  ['query', /\bsql\b|结构化查询语言|数据库查询|查询语句|编写查询/iu],
  ['join', /\b(?:left |inner |outer |right )?join\b|(?:多表|跨表|数据表|两张表|两表)(?:数据)?(?:连接|关联|联接)|(?:连接|关联|联接)(?:多张|两张|多个|不同的?|两份)表|\bsql\s*(?:表)?关联/iu],
@@ -19,15 +30,20 @@ const generic = new Set(('工作 项目 经历 负责 完成 相关 进行 参�
  '沟通 协作 能够 日常 了解 熟练 管理 业务 数据 经验 根据 其他 以上 有关 处理 负责 通过 知识 基础 方案 服务 方法 内容 记录 核对 重复 核心 结果 职责 职位 进行 包括 '+
  '需要 运用 开展 提供 具有 事务 组织 个人 执行 完成 strong related team work skills experience required requirements communication teamwork responsible tasks duties and the with for using').split(/\s+/u));
 const segmenter = new Intl.Segmenter('zh',{granularity:'word'});
+/** @param {unknown} value */
 const norm = value=>String(value??'').normalize('NFKC').toLowerCase().trim();
+/** @param {string} value */
 const lexical = value=>'word:'+value;
+/** @param {string | undefined} ch */
 const ascii = ch=>!!ch&&/[a-z0-9_]/.test(ch);
 const canonicalWords=new Set('sql join 去重 查重 透视表 仪表盘 仪表板 dashboard dashboards'.split(' '));
 const shortTech=/(?<![\w])(?:c\+\+|c#|f#|\.net)(?![\w+])/gi;
 const negative=/(?:没有|没(?:做过|用过|接触过|参与过|掌握)|从未|并未|尚未|未曾|未能|未(?:亲自|实际|独立|直接)(?:做|用|参与|负责|操作)|未接触|未实践|未开展|未参加|未负责|未掌握|未参与|未做|未使用|不(?:曾|会|具备|涉及|熟悉|掌握|负责|要求|需要|考虑|擅长|使用)|无(?:须|需)|无[^，。；;]{1,16}(?:经验|经历|基础)|(?:计划|打算|希望)学习|想学|而非|而不是|并非|仅(?:听说|了解)|\b(?:no experience|never|not required|unfamiliar)\b)/iu;
 
 const restriction=/(?:从来没|没(?:写|尝试|开发|参与|带|独立|负责)|拒绝|不懂|零基础|未曾|不能|无法|不接受|不愿|不支持|不去|不了解|不希望|未用|未学|未操作|没学|没操作|尚无|缺乏|经验不足|经验不够|不会|不具备|\b(?:cannot|unable to|no prior|have not)\b)/iu;
+/** @param {unknown} value */
 const clauses=value=>norm(value).split(/[\n。；;！!？?，,]+|但是|但|然而|不过|同时也|而是|(?=而非|而不是|并非)|(?:并且|且|并)(?=不|未|无法|从未|需|要求|必须|可以|能|愿意|可接受|只接受|拒绝)/u);
+/** @param {unknown} value */
 function positiveClauses(value,profile=false){
  const result=[];
  for(const raw of clauses(value)){
@@ -40,7 +56,9 @@ function positiveClauses(value,profile=false){
  }
  return result;
 }
+/** @param {string} clause @returns {Set<string>} */
 function wordFeatures(clause){
+ /** @type {Set<string>} */
  const keys=new Set();
  for(const token of clause.match(shortTech)??[])keys.add(lexical(token));
  if(/^(?:r|c)$/.test(clause))keys.add(lexical(clause));
@@ -55,26 +73,48 @@ function wordFeatures(clause){
  return keys;
 }
 
+// All entries are local objects. Allocate once per new key and retain insertion order.
+/** @template {object} T @param {Map<string,T>} index @param {string} key @param {()=>T} create @returns {T} */
+function lookup(index,key,create){
+ const found=index.get(key);
+ if(found!==undefined)return found;
+ const value=create();
+ index.set(key,value);
+ return value;
+}
+
 // The serialized part contains only feature names, weights and preference groups; postings stay local.
+/** @param {EvidenceProfile} profile @param {Partial<Pick<SelectionCriteria,'preferredRoles'>>} criteria @returns {LocalIndex} */
 export function buildEvidenceIndex(profile,criteria){
- const postings=new Map(),skillNames=new Map(),features=new Map(),vocabulary=new Map();
- const feature=key=>{if(!features.has(key))features.set(key,{key,skill:false,roles:[],target:false});return features.get(key)};
+ /** @type {Postings} */
+ const postings=new Map();
+ /** @type {Postings} */
+ const skillNames=new Map();
+ /** @type {Map<string,Omit<Feature,'weight'|'support'> & Partial<Pick<Feature,'weight'|'support'>>>} */
+ const features=new Map();
+ /** @type {Postings} */
+ const vocabulary=new Map();
+ /** @param {string} key */
+ const feature=key=>lookup(features,key,()=>({key,skill:false,roles:[],target:false}));
+ /** @param {string} value */
  const collect=value=>{
   const text=norm(value);
-  if(!vocabulary.has(text)){
+  return lookup(vocabulary,text,()=>{
+   /** @type {Set<string>} */
    const keys=new Set();
    for(const clause of positiveClauses(text,true))for(const key of wordFeatures(clause))keys.add(key);
-   vocabulary.set(text,keys);
-  }
-  return vocabulary.get(text);
+   return keys;
+  });
  };
- const add=(map,key,value)=>{if(!map.has(key))map.set(key,new Set());map.get(key).add(value);};
+ /** @param {Postings} map @param {string} key @param {string} value */
+ const add=(map,key,value)=>lookup(map,key,()=>new Set()).add(value);
  for(const f of profile.facts){for(const key of collect(f.text)){feature(key);add(postings,key,f.id);}}
  for(const skill of profile.skills){
   const keys=new Set(collect(skill)),name=norm(skill);
   if(name&&!generic.has(name)&&!negative.test(name)&&!restriction.test(name)&&!canonicalWords.has(name))keys.add(lexical(name));
   for(const key of keys){feature(key).skill=true;add(skillNames,key,skill);}
  }
+ /** @param {string|null|undefined} name @param {number|null} i */
  const addRole=(name,i)=>{
   const full=norm(name);if(!full)return;
   for(const key of new Set([lexical(full),...collect(full)])){
@@ -85,7 +125,9 @@ export function buildEvidenceIndex(profile,criteria){
  (criteria.preferredRoles??[]).forEach(addRole);addRole(profile.targetRole,null);
  const lexicon=[...features.values()].sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
  // Count distinct material, not how many copies of a line the profile contains.
- const distinct=new Set(profile.facts.map(f=>norm(f.text))), frequency=new Map();
+ const distinct=new Set(profile.facts.map(f=>norm(f.text)));
+ /** @type {Map<string,number>} */
+ const frequency=new Map();
  for(const text of distinct)for(const key of collect(text))frequency.set(key,(frequency.get(key)??0)+1);
  for(const entry of lexicon){
   const count=frequency.get(entry.key)||0;
@@ -94,23 +136,25 @@ export function buildEvidenceIndex(profile,criteria){
   entry.weight=!entry.support?0:!word?12:entry.skill?10:specific?8:5;
   if(word&&count>=4&&count*2>distinct.size)entry.weight=Math.max(3,entry.weight-2);
  }
+ /** @type {LocalIndex['contextFor'] | undefined} */
  let contextLookup;
- return {lexicon,postings,skillNames,contextFor(job,positive){
+ return {lexicon:/** @type {Feature[]} */ (lexicon),postings,skillNames,contextFor(job,positive){
   contextLookup??=buildContextLookup(profile.facts);
   return contextLookup(job,positive);
  }};
 }
 
 // Failure links make a multi-pattern scan linear in the job text plus the matches, even for long common prefixes.
+/** @param {PatternKeys} lexicon @returns {(text:string,hits:Set<number>)=>void} */
 function wordMatcher(lexicon){
+ /** @returns {Branch} */
  const state=()=>({children:new Map(),fail:null,suffix:null,end:null});
  const root=state();root.fail=root;
  for(const [i,{key}] of lexicon.entries()){
   if(!key.startsWith('word:'))continue;
   const word=key.slice(5);let node=root;
   for(let j=0;j<word.length;j++){
-   const ch=word[j];if(!node.children.has(ch))node.children.set(ch,state());
-   node=node.children.get(ch);
+   node=lookup(node.children,word[j],state);
   }
   node.end={i,length:word.length,left:ascii(word[0]),right:ascii(word.at(-1))};
  }
@@ -119,8 +163,8 @@ function wordMatcher(lexicon){
  for(let head=0;head<queue.length;head++){
   const node=queue[head];
   for(const [ch,child] of node.children){
-   let fallback=node.fail;
-   while(fallback!==root&&!fallback.children.has(ch))fallback=fallback.fail;
+   let fallback=/** @type {Branch} */ (node.fail);
+   while(fallback!==root&&!fallback.children.has(ch))fallback=/** @type {Branch} */ (fallback.fail);
    child.fail=fallback.children.get(ch)??root;
    child.suffix=child.fail.end?child.fail:child.fail.suffix;
    queue.push(child);
@@ -130,15 +174,16 @@ function wordMatcher(lexicon){
   let node=root;
   for(let j=0;j<text.length;j++){
    const ch=text[j];
-   while(node!==root&&!node.children.has(ch))node=node.fail;
+   while(node!==root&&!node.children.has(ch))node=/** @type {Branch} */ (node.fail);
    node=node.children.get(ch)??root;
    for(let out=node.end?node:node.suffix;out;out=out.suffix){
-    const end=out.end;
+    const end=/** @type {Ending} */ (out.end);
     if(!(end.left&&ascii(text[j-end.length])||end.right&&ascii(text[j+1])))hits.add(end.i);
    }
   }
  };
 }
+/** @param {string} value */
 function workText(value){
   // Remove clearly labelled benefits/company boilerplate while keeping unlabelled work descriptions.
   let ignore=false;
@@ -148,24 +193,46 @@ function workText(value){
    return !ignore;
   }).join('\n');
 }
-export function createJobMatcher(lexicon){
+// Context terms have no weights or role metadata. Give that path only the
+// lookup it needs, keeping its memo separate from the scored lexicon.
+/** @param {PatternKeys} lexicon @param {number[]} emptyKeys */
+function createHitLookup(lexicon,emptyKeys){
  const words=wordMatcher(lexicon),byKey=new Map(lexicon.map((e,i)=>[e.key,i]));
  const activeMethods=methods.filter(([key])=>byKey.has(key));
- const cache=new Map(),empty={priority:0,lane:0,keys:[]};
+ /** @type {Map<string,number[]>} */
+ const cache=new Map();
+ /** @param {string | null | undefined} value */
  function hits(value){
-  if(!value)return empty.keys;
+  if(!value)return emptyKeys;
   const cached=cache.get(value);if(cached)return cached;
+  /** @type {Set<number>} */
   const result=new Set();
   const work=workText(value);
-  for(const clause of positiveClauses(work)){words(clause,result);for(const [key,re] of activeMethods)if(re.test(clause))result.add(byKey.get(key));}
+  for(const clause of positiveClauses(work)){
+   words(clause,result);
+   for(const [key,re] of activeMethods){
+    if(re.test(clause))result.add(/** @type {number} */ (byKey.get(key)));
+   }
+  }
   const list=[...result];
-  if(value.length<=4096){if(cache.size===2048)cache.delete(cache.keys().next().value);cache.set(value,list);}
+  if(value.length<=4096){
+   if(cache.size===2048)cache.delete(/** @type {string} */ (cache.keys().next().value));
+   cache.set(value,list);
+  }
   return list;
  }
+ return hits;
+}
+/** @param {Feature[]} lexicon @returns {Scorer} */
+export function createJobMatcher(lexicon){
+ const empty={priority:0,lane:0,keys:[]};
+ const hits=createHitLookup(lexicon,empty.keys);
+ /** @param {EvidenceJob} job */
  function evaluate(job){
   const title=hits(job.title),requirements=hits(job.requirements),description=hits(job.description||(!job.requirements?job.normalizedContent:''));
   const education=hits(job.education),experience=hits(job.experience);
   if(!title.length&&!requirements.length&&!description.length&&!education.length&&!experience.length)return empty;
+  /** @type {Map<number,number>} */
   const strength=new Map();
   for(const i of education)strength.set(i,1);
   for(const i of experience)strength.set(i,1);
@@ -173,7 +240,10 @@ export function createJobMatcher(lexicon){
   for(const i of requirements)strength.set(i,3);
   for(const i of title)strength.set(i,3);
   let preferred=0,role=0,target=0;
-  const supported=[],exactRoles=[];
+  /** @type {[index:number,score:number][]} */
+  const supported=[];
+  /** @type {string[]} */
+  const exactRoles=[];
   for(const [i,level] of strength){
    const e=lexicon[i];
    if(e.support)supported.push([i,e.weight*level]);
@@ -197,8 +267,15 @@ export function createJobMatcher(lexicon){
  }
  return {evaluate,hits};
 }
+/** @param {EvidenceJob} job @param {LocalIndex} index @param {Scorer} matcher */
 export function materialsForJob(job,index,matcher){
- const {keys}=matcher.evaluate(job),ids=new Set(),skills=new Set(),weak=new Set();
+ const {keys}=matcher.evaluate(job);
+ /** @type {Set<string>} */
+ const ids=new Set();
+ /** @type {Set<string>} */
+ const skills=new Set();
+ /** @type {Set<string>} */
+ const weak=new Set();
  for(const i of keys){
   const entry=index.lexicon[i];
   for(const id of index.postings.get(entry.key)||[]){
@@ -226,6 +303,7 @@ const facets=[
  /(?:本科|专科|大专|硕士|博士|高中|中专|学历)/u,
  /驾驶证|驾照|驾[驶车].{0,4}(?:手动挡|自动挡)/u,
 ];
+/** @param {string} clause */
 function contextTerms(clause){
  const keys=wordFeatures(clause);
  // Recover the named occupation when the tokenizer separates a role suffix
@@ -248,11 +326,20 @@ function contextTerms(clause){
  }
  return keys;
 }
+/** @param {EvidenceProfile['facts']} facts @returns {LocalIndex['contextFor']} */
 function buildContextLookup(facts){
- const terms=new Map(),entries=[],topics=facets.map(()=>new Set()),places=[];
+ /** @type {Map<string,number>} */
+ const terms=new Map();
+ /** @type {Topic[]} */
+ const entries=[];
+ /** @type {Set<string>[]} */
+ const topics=facets.map(()=>new Set());
+ /** @type {{id:string,cities:string[],only:boolean}[]} */
+ const places=[];
+ /** @param {string} key @param {Mention} record */
  const add=(key,record)=>{
   if(!terms.has(key)){terms.set(key,entries.length);entries.push({key,records:new Set()});}
-  entries[terms.get(key)].records.add(record);
+  entries[/** @type {number} */ (terms.get(key))].records.add(record);
  };
  const texts=new Map(facts.map(f=>[f.id,norm(f.text)]));
  for(const [id,text] of texts){
@@ -272,22 +359,29 @@ function buildContextLookup(facts){
    }
   }
  }
- const matcher=createJobMatcher(entries);
+ const hits=createHitLookup(entries,[]);
  return (job,positive)=>{
-  const candidates=new Map(),weak=new Map();
+  /** @type {Map<string,{weight:number,topic:string}>} */
+  const candidates=new Map();
+  /** @type {Map<string,string>} */
+  const weak=new Map();
+  /** @param {string} id @param {number} weight @param {string} topic */
   const offer=(id,weight,topic)=>{
-   if(!candidates.has(id)||candidates.get(id).weight<weight)candidates.set(id,{weight,topic});
+   const previous=candidates.get(id);
+   if(!previous||previous.weight<weight)candidates.set(id,{weight,topic});
   };
-  const fields=(...values)=>values.filter(Boolean).flatMap(v=>positiveClauses(workText(v))).join('\n');
+  /** @param {...(string|null|undefined)} values */
+  const fields=(...values)=>values.filter(Boolean)
+   .flatMap(v=>positiveClauses(workText(/** @type {string} */ (v)))).join('\n');
   const title=fields(job.title),duties=fields(job.requirements,job.description);
   const work=[title,duties,fields(job.education,job.experience,job.type)].join('\n');
   for(const {cities,id,only} of places){
    if(!job.location)continue;
-   const listed=cities.some(c=>job.location.includes(c));
+   const listed=cities.some(c=>/** @type {string} */ (job.location).includes(c));
    if(only!==listed)offer(id,5,'location');
   }
   facets.forEach((re,i)=>{if(re.test(work))for(const id of topics[i])offer(id,5,'facet:'+i);});
-  for(const i of matcher.hits(work)){
+  for(const i of hits(work)){
    const {key,records}=entries[i];
    const word=key.slice(5),strong=!key.startsWith('word:')||ascii(word[0])||word.length>=3;
    for(const {id,denied,clause} of records){
@@ -302,13 +396,20 @@ function buildContextLookup(facts){
     else weak.set(id,key);
    }
   }
-  const seen=new Set([...positive].map(id=>texts.get(id))),context=new Set();
+  const seen=new Set([...positive].map(id=>texts.get(id)));
+  /** @type {Set<string>} */
+  const context=new Set();
   // Stable across input order. Bound additional material only, never truncate
   // the original facts, and leave the per-request packing limits in force.
   const sorted=[...candidates].sort(([a,x],[b,y])=>
-   y.weight-x.weight||texts.get(a).localeCompare(texts.get(b),'zh')||a.localeCompare(b));
+   y.weight-x.weight||/** @type {string} */ (texts.get(a)).localeCompare(/** @type {string} */ (texts.get(b)),'zh')||a.localeCompare(b));
   // Repeated statements about one tool must not crowd out a work constraint.
-  const topicsSeen=new Set(),first=[],rest=[];
+  /** @type {Set<string>} */
+  const topicsSeen=new Set();
+  /** @type {string[]} */
+  const first=[];
+  /** @type {string[]} */
+  const rest=[];
   for(const [id,{topic}] of sorted){
    if(seen.has(texts.get(id)))continue;
    (topicsSeen.has(topic)?rest:first).push(id);

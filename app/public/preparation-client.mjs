@@ -1,11 +1,12 @@
+import {certificateForm,createResumeDraft} from './appearance-page.mjs';
 import {showReadPlaceholder,settlePageRead} from './read-state.mjs';
 import {removeSurface} from './surface-motion.mjs';
 import {appendTextElement as el,showResultToast} from './ui-surfaces.mjs';
 import {referenceBrowser} from './resume-reference-browser.mjs';
 import {PREVIEW_BASE_SCALE,previewPercent} from './resume-preview-scale.mjs';
-import {certificateForm,resumePersonalInformation,personalInformationGroups,personalLocationLabel} from './profile-fields.mjs';
+import {resumePersonalInformation,personalInformationGroups,personalLocationLabel} from './profile-fields.mjs';
 import {installLiveResume} from './resume-live-workspace.mjs';
-import {RESUME_SECTION_LIMITS,resumeExperienceSource,resumeReferenceDifference,resumeReferenceRecord} from './resume-experience-source.mjs';
+import {RESUME_EXPERIENCE_KINDS as sectionKinds,RESUME_SECTION_LIMITS,resumeExperienceSource,resumeReferenceDifference,resumeReferenceRecord} from './resume-experience-source.mjs';
 import {pageState} from './session-navigation.mjs';
 import {hasJobResumeContent,resumeSignature} from './resume-document-state.mjs';
 import {confirmAction,unsavedChanges,emptyState,protectNavigation,dropdownChevron,closeIcon} from './ui-surfaces.mjs';
@@ -23,9 +24,9 @@ localStorage.setItem('career-profile-local-key',key);
 const general=['/resume','/personal-profile'].includes(location.pathname)||new URLSearchParams(location.search).get('scope')==='general';
 const workspaceId=general?null:new URLSearchParams(location.search).get('job');
 let storageKey='career-resume-draft:'+key+':'+(general?'general':workspaceId);
-let baseline='',draftSyncError=null,referenceStart=false;
+let baseline='',referenceStart=false;
 let initialDraft=false,guidance=[],guidanceProfileRevision=0,referenceBase=null;
-let state,doc,personal,education,dirty=false,sharedDirty=false,busy=false,historyId='',draftRevision=0,timer,paintTimer,persisting=Promise.resolve(),changeCount=0;
+let state,doc,personal,education,dirty=false,sharedDirty=false,busy=false,historyId='',draftRevision=0,timer,paintTimer,changeCount=0;
 let previewSignature='',customScale=PREVIEW_BASE_SCALE,currentScale=PREVIEW_BASE_SCALE,composing=false;
 document.addEventListener('compositionstart',e=>{if(e.target.closest('#resume-controls'))composing=true;});document.addEventListener('compositionend',e=>{if(e.target.closest('#resume-controls')){composing=false;if(doc)preview();}});
 function exportAvailability(){const item=library.current(),blocked=busy||!(item?.pendingJobKey?hasJobResumeContent(doc):hasResumeContent(doc));if($('resume-save-as'))$('resume-save-as').disabled=blocked||!!item?.pendingJobKey;if($('resume-new-entry'))$('resume-new-entry').disabled=busy;$('preparation-save').disabled=blocked||!!historyId||!!state?.savedAt&&!dirty;$('preparation-print').disabled=blocked;$('resume-delete-entry').disabled=busy||!!historyId||!item;}
@@ -56,20 +57,19 @@ function changed(change){
 }
 // A version can differ from a durable draft. Only the latter determines
 // whether closing the window would lose this edit.
-let draftWriting=false;
-function matchesStoredDraft(){
-  const item=library.current();
-  return !!item?.draft&&item.revision===state.expectedRevision&&item.draft.revision===draftRevision&&
-    resumeSignature(item.draft.document)===resumeSignature(doc);
-}
-function persistDraft(){
-  if(!doc)return persisting;
-  persisting=persisting.then(async()=>{if(library.writingVersion)return;if(initialDraft||pendingGuidance(doc,guidance).length){remember();return;}if(!dirty){if(draftRevision&&!historyId&&!busy)try{await library.discardDraft();draftSyncError=null;remember();}catch(e){draftSyncError=e;error(e);}return;}if(sharedDirty||historyId||busy)return;if(matchesStoredDraft()){draftSyncError=null;setVariantState('草稿已保留');return;}const count=changeCount,value=structuredClone(doc);
-    draftWriting=true;
-    try{const item=await library.draft(value,draftRevision);draftSyncError=null;draftRevision=item.draft.revision;if(count===changeCount)remember();if(count===changeCount)message('恢复草稿已保留，尚未保存。');}catch(e){draftSyncError=e;error(e);}finally{draftWriting=false;}
-  });return persisting;
-}
-async function settleDraft(){let count;do{clearTimeout(timer);count=changeCount;await persistDraft();}while(count!==changeCount);return !draftSyncError;}
+const draftQueue=createResumeDraft({
+  document:()=>doc,current:()=>library.current(),signature:resumeSignature,
+  expectedRevision:()=>state.expectedRevision,draftRevision:()=>draftRevision,
+  updateRevision:value=>{draftRevision=value;},generation:()=>changeCount,
+  cancelTimer:()=>clearTimeout(timer),writingVersion:()=>library.writingVersion,
+  guided:()=>initialDraft||!!pendingGuidance(doc,guidance).length,
+  dirty:()=>dirty,sharedDirty:()=>sharedDirty,readOnly:()=>!!historyId||busy,
+  remember,discard:()=>library.discardDraft(),
+  write:(value,revision)=>library.draft(value,revision),
+  alreadyStored:()=>setVariantState('草稿已保留'),
+  recovered:()=>message('恢复草稿已保留，尚未保存。'),failure:error
+});
+const {matchesStoredDraft,persistDraft,settleDraft}=draftQueue;
 let orderPreview;
 function preview(){if(!doc||composing)return;const root=$('resume-preview'),scroll=$('resume-preview-scroll');
   // A newly opened editor has no paper to scroll. Reading offsets here would
@@ -166,7 +166,7 @@ arrangeWorkspace();
 function keepEditsAfterSave(item){
   baseline=resumeSignature(item.document);
   dirty=resumeSignature(doc)!==baseline;
-  draftSyncError=null;
+  draftQueue.clearError();
   setVariantState(dirty?'未保存':'已保存');
   remember();
   clearTimeout(timer);
@@ -186,13 +186,13 @@ async function goToPage(url){if(leavingPage)return;leavingPage=true;try{if(await
 document.addEventListener('click',event=>{const link=event.target.closest?.('a[href]');if(!link||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||link.hasAttribute('download')||link.target&&link.target!=='_self')return;const url=new URL(link.href,location.href);if(url.origin!==location.origin||url.pathname===location.pathname&&url.search===location.search)return;event.preventDefault();event.stopImmediatePropagation();void goToPage(url.href);},true);
 function syncBasics(){guidance=guidance.filter(i=>i.path?.[0]!=='basics');doc.basics={...resumePersonalInformation(personal),name:personal.name??'',contact:[personal.phone,personal.email].filter(Boolean).join(' · '),education:education.filter(e=>e.title.trim()||e.details.institution).map(e=>({title:e.title||e.details.institution,...e.details}))};}
 function field(root,label,value,oninput,type='text'){const l=el(root,'label',label),input=el(l,type==='textarea'?'textarea':'input');if(type!=='textarea')input.type=type;input.value=value??'';input.oninput=()=>oninput(input.value);return input;}
-function sourceDialog(title,reading=false){
+function sourceDialog(title,reading=false,dispose){
  const opener=document.activeElement,d=el(document.body,'dialog');d.className='round2-shared-dialog resume-versions-dialog resume-source-dialog';
  const head=el(d,'header'),h=el(head,'h2',title);h.id='resume-source-'+crypto.randomUUID();d.setAttribute('aria-labelledby',h.id);
  button(head,'关闭',()=>d.close()).setAttribute('aria-label','关闭'+title);
  const body=el(d,'section');body.className='resume-versions-body';const status=el(body,'p','');status.role='status';showReadPlaceholder(status,'正在读取…');
  const footer=el(d,'footer');button(footer,'取消',()=>d.close());
- d.addEventListener('close',()=>{removeSurface(d);opener?.focus({preventScroll:true});},{once:true});const surface={d,body,status,footer};
+ d.addEventListener('close',()=>{void removeSurface(d).then(removed=>{if(removed)dispose?.();});opener?.focus({preventScroll:true});},{once:true});const surface={d,body,status,footer};
  if(!reading){d.showModal();return surface;}
  // Commit fast reads before opening. A slower read gets one cancellable dialog.
  const pending=new AbortController(),original=doc;
@@ -276,16 +276,16 @@ async function updatePersonal(){
  }catch{if(view.current()){status.textContent='个人资料读取失败，当前简历未改动。';button(footer,'重试',()=>{d.close();void updatePersonal();});}}finally{view.ready();}
 }
 
-const sectionKinds={education:['education'],work:['work','internship'],project:['project'],campus:['campus','organization'],other:['competition','other']};
 function referenceSection(section){if(!busy&&!historyId)return importExperiences(section);}
 function addSourceCertificate(revision,onSaved){
- const {d,body,status,footer}=sourceDialog('新增证书或荣誉'),form=certificateForm();body.prepend(form);status.textContent='';let saving=false;
+ const {form,read,dispose}=certificateForm();
+ const {d,body,status,footer}=sourceDialog('新增证书或荣誉',false,dispose);body.prepend(form);status.textContent='';let saving=false;
  const hasInput=()=>[...form.elements].some(input=>input.value.trim());
  const release=protectNavigation(()=>d.open&&(saving||hasInput()));d.addEventListener('close',release,{once:true});
  const close=async()=>{if(saving)return;if(!hasInput()||await unsavedChanges({parent:d,save:submit,copyId:'P142'}))d.close();};
  d.querySelector('header button').onclick=footer.firstElementChild.onclick=close;d.oncancel=e=>{e.preventDefault();void close();};
  const save=button(footer,'保存',submit);save.className='resume-primary';
- async function submit(){if(saving||!form.reportValidity())return;const data=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));if(!data.name){status.textContent='请填写证书或荣誉名称。';form.elements.name.focus();return;}saving=true;save.disabled=true;
+ async function submit(){if(saving||!form.reportValidity())return;const data=read();if(!data.name){status.textContent='请填写证书或荣誉名称。';form.elements.name.focus();return;}saving=true;save.disabled=true;
   try{await api('/api/profile/edit',{operation:'save_certificate',expected_revision:revision,data});document.dispatchEvent(new Event('career-data-changed'));try{localStorage.setItem('career-profile-evidence-change',crypto.randomUUID());}catch{}d.close();await onSaved();}
   catch(e){if(e.message==='profile_revision_conflict'){const latest=await library.sources().catch(()=>null);if(latest){revision=latest.profile.revision;if(latest.profile.certificates?.some(c=>Object.entries(data).every(([k,v])=>(c[k]??'')===v))){d.close();await onSaved();return;}}status.textContent='资料已更新，请再次保存。';}else status.textContent='证书未保存，请重试。';}finally{saving=false;save.disabled=false;}
  }
@@ -486,7 +486,7 @@ function render({opening=false}={}){
   if(!opening)preview();
 }
 async function saveShared(){
-  if(historyId||busy)return false;clearTimeout(timer);await persisting;lock(true);
+  if(historyId||busy)return false;clearTimeout(timer);await draftQueue.pending;lock(true);
   try{$('resume-basics-status').textContent='正在保存…';const rows=education.filter(e=>e.title.trim()||e.details.institution).map(e=>({...e,title:e.title||e.details.institution}));
     const legacy=await api('/api/profile/preparation/editor');const result=await api('/api/profile/preparation/editor',{operation:'shared',expectedRevision:legacy.expectedRevision,profileRevision:legacy.profile.revision,personal,education:rows});state.profile=result.profile;
     education=result.profile.experiences.filter(e=>e.kind==='education').map(e=>({id:e.id,title:e.title,details:{...e.resumeDetails}}));sharedDirty=false;remember();$('resume-basics-status').textContent='共享资料已保存；当前稿与历史版本保持不变';return true;
@@ -527,7 +527,7 @@ function openIndependent(item,data,recover=true){document.getElementById('resume
   const fields=$('resume-modules');
   if(fields.dataset.documentId&&fields.dataset.documentId!==item.id)fields.replaceChildren();
   fields.dataset.documentId=item.id;
-  storageKey='career-resume-independent:'+key+':'+item.id;draftSyncError=null;
+  storageKey='career-resume-independent:'+key+':'+item.id;draftQueue.clearError();
   state={profile:data.profile,availableExperiences:data.availableExperiences,expectedRevision:item.revision,savedAt:item.savedAt,history:data.history,otherResumes:[],analysisReady:false,workspace:null};
   draftRevision=item.draft?.revision??0;doc=structuredClone(item.draft?.document??item.document);historyId='';dirty=!!item.draft;sharedDirty=false;initialDraft=false;guidance=[];referenceBase=null;
   let recovered=false;const baseDocument=normalizeEditorDocument(structuredClone(item.document));
@@ -613,9 +613,9 @@ const layoutObserver=new ResizeObserver(()=>{
   resizeFrame=requestAnimationFrame(()=>{if(doc)fitColumns();});
 });layoutObserver.observe(document.querySelector('.resume-editor-page'));layoutObserver.observe($('resume-preview-scroll'));layoutObserver.observe($('resume-editor'));layoutObserver.observe(document.querySelector('.resume-editor-header'));
 window.addEventListener('beforeunload',event=>{
-  if(approvedNavigation||(!dirty&&!sharedDirty&&!draftWriting&&!draftRevision))return;
+  if(approvedNavigation||(!dirty&&!sharedDirty&&!draftQueue.writing&&!draftRevision))return;
   remember();
-  if(!sharedDirty&&!composing&&!draftWriting&&!draftSyncError&&!library.writingVersion&&
+  if(!sharedDirty&&!composing&&!draftQueue.writing&&!draftQueue.failed&&!library.writingVersion&&
     !initialDraft&&!pendingGuidance(doc,guidance).length&&matchesStoredDraft())return;
   event.preventDefault();event.returnValue='';
 });

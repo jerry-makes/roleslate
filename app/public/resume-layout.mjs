@@ -1,3 +1,13 @@
+// @ts-check
+/** @typedef {import('../../ui/src/resume-paper-contract').PaperDocument} PaperDocument */
+/** @typedef {import('../../ui/src/resume-paper-contract').PaperBasics} PaperBasics */
+/** @typedef {import('../../ui/src/resume-paper-contract').PaperOptions} PaperOptions */
+/** @typedef {import('../../ui/src/resume-paper-contract').PaperDetail} PaperDetail */
+/** @typedef {import('../../ui/src/resume-paper-contract').PaperColumn} PaperColumn */
+/** @typedef {import('../../ui/src/resume-paper-contract').ContactPair} ContactPair */
+/** @typedef {import('../../ui/src/resume-paper-contract').SkillCell} SkillCell */
+/** @typedef {import('../../ui/src/resume-paper-contract').PaperEntry} PaperEntry */
+import {RESUME_EXPERIENCE_KINDS as experienceKinds} from './resume-experience-source.mjs';
 import {personalLocationLabel} from './profile-fields.mjs';
 import {isResumePlaceholder} from './resume-avatar.mjs';
 export const TEMPLATES=[['standard','标准'],['outline','轮廓'],['arc','弧线'],['badge','徽章']];
@@ -11,6 +21,7 @@ export const EDITOR_COLORS={black:'#20344e',red:'#963b4b',green:'#27614f',gray:'
 export const SECTIONS=['education','work','project','campus','other','skills','certificates','summary'];
 export const SECTION_LABELS={education:'教育经历',work:'实习与工作',project:'项目经历',campus:'校园与组织',other:'其他经历',skills:'技能与工具',certificates:'证书与荣誉',summary:'个人优势'};
 export const DATE_FORMATS=[['dot','YYYY.MM'],['hyphen','YYYY-MM'],['zh','YYYY年MM月']];
+/** @param {unknown} value */
 export function resumeDate(value,format='original'){
   const text=String(value??'');if(format==='original')return text;
   const match=text.trim().match(/^(\d{4})[-/.年](\d{1,2})月?$/);
@@ -18,20 +29,30 @@ export function resumeDate(value,format='original'){
   const year=match[1],month=match[2].padStart(2,'0');
   return format==='dot'?year+'.'+month:format==='slash'?year+'/'+month:format==='hyphen'?year+'-'+month:format==='zh'?year+'年'+month+'月':text;
 }
+/** @param {string[]} order */
+export function completeModuleOrder(order) {
+  return [...new Set([...order, 'basics', ...SECTIONS])];
+}
+/** @param {PaperOptions} [p] */
 export function presentation(p={}){
-  const overrides={},entryOrder={};
+  /** @type {PaperOptions} */
+  const overrides={};
+  /** @type {Record<string,string[]>} */
+  const entryOrder={};
   for(const key of SECTIONS){
     const order=p.entryOrder?.[key];
     if(Array.isArray(order)&&order.length<=200&&order.every(id=>typeof id==='string'&&/^[mr]:.{1,100}$/.test(id)))
       entryOrder[key]=[...new Set(order)];
   }
   if(Object.keys(entryOrder).length)overrides.entryOrder=entryOrder;
-  for(const [key,options] of Object.entries(OPTIONAL_STYLE_CHOICES)){
+  for(const [key,options] of /** @type {['layout'|'font'|'density'|'pageMargin',string[][]][]} */ (Object.entries(OPTIONAL_STYLE_CHOICES))){
     if(p[key]!==options[0][0]&&options.some(([id])=>id===p[key]))overrides[key]=p[key];
   }
-  return {...overrides,...(['dot','hyphen','zh','slash'].includes(p.dateFormat)?{dateFormat:p.dateFormat}:{}),template:TEMPLATES.some(t=>t[0]===p.template)?p.template:'standard',color:Object.hasOwn(COLORS,p.color)?p.color:'black',sectionOrder:[...new Set([...(p.sectionOrder??[]).filter(s=>SECTIONS.includes(s)),...SECTIONS])],hiddenSections:p.hiddenSections??[],hiddenExperienceIds:p.hiddenExperienceIds??[],hiddenSkillIds:p.hiddenSkillIds??[],...(p.moduleOrder?{moduleOrder:[...new Set([...p.moduleOrder,'basics',...SECTIONS])]}:{}),...(p.sectionTitles?{sectionTitles:{...p.sectionTitles}}:{}),...(p.deletedSections?{deletedSections:[...p.deletedSections]}:{})};}
+  return {...overrides,...(['dot','hyphen','zh','slash'].includes(/** @type {string} */ (p.dateFormat))?{dateFormat:p.dateFormat}:{}),template:TEMPLATES.some(t=>t[0]===p.template)?/** @type {string} */ (p.template):'standard',color:Object.hasOwn(COLORS,/** @type {string} */ (p.color))?/** @type {keyof COLORS} */ (p.color):'black',sectionOrder:[...new Set([...(p.sectionOrder??[]).filter(s=>SECTIONS.includes(s)),...SECTIONS])],hiddenSections:p.hiddenSections??[],hiddenExperienceIds:p.hiddenExperienceIds??[],hiddenSkillIds:p.hiddenSkillIds??[],...(p.moduleOrder?{moduleOrder:completeModuleOrder(p.moduleOrder)}:{}),...(p.sectionTitles?{sectionTitles:{...p.sectionTitles}}:{}),...(p.deletedSections?{deletedSections:[...p.deletedSections]}:{})};}
+/** @param {unknown} value */
 export const escape=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 // A job title or a template choice alone is not a personal resume.
+/** @param {PaperDocument | undefined | null} v */
 export function hasResumeContent(v){const b=v?.basics??{};return !!([...Object.values(b),v?.summary].some(x=>typeof x==='string'&&x.trim())||(b.education??[]).some(e=>e.title||e.institution)||(v?.manualEntries??[]).some(e=>e.title?.trim()||e.body?.trim())||(v?.experiences??[]).length||(v?.skills??[]).length||(v?.certificates??[]).length);}
 export const resumeCSS=`*{box-sizing:border-box}.resume-paper{width:210mm;height:297mm;padding:16mm;background:white;color:#222;font:14px/1.55 "Microsoft YaHei",Arial,sans-serif;overflow:hidden;position:relative;--accent:#20252b}.resume-paper h1{font-size:27px;margin:0 0 7px;line-height:1.25}.resume-paper p{margin:0}.resume-block{margin:0 0 7px;overflow-wrap:anywhere;white-space:pre-wrap;break-inside:avoid}.resume-identity{display:flow-root;min-height:20mm;border-bottom:2px solid var(--accent);padding-bottom:10px;margin-bottom:12px}.resume-identity p{margin:4px 0}.resume-photo{float:right;width:25mm;height:33mm;object-fit:cover;margin-left:12px}.resume-photo-placeholder{display:flex;align-items:center;justify-content:center;color:#8c779f;background:#faf8fc;border:1px solid #e1d8e9}.resume-photo-placeholder svg{width:72%;height:80%;fill:none;stroke:currentColor}.resume-section{color:var(--accent);font-size:16px;margin:13px 0 7px;padding-bottom:3px;border-bottom:1px solid var(--accent);break-after:avoid}.resume-entry{font-weight:600;margin:9px 0 4px;break-after:avoid}.resume-meta{font-weight:400;color:#444;font-size:13px}.resume-bullet{padding-left:14px;position:relative}.resume-bullet:before{content:'•';position:absolute;left:1px;color:var(--accent)}.resume-outline .resume-section{border:1px solid var(--accent);padding:4px 9px}.resume-outline .resume-identity{text-align:center;border-bottom:0}.resume-arc .resume-identity{border:0;border-radius:0 0 35px 0;background:color-mix(in srgb,var(--accent) 9%,white);padding:14px 18px}.resume-arc .resume-section{border:0;border-left:4px solid var(--accent);padding-left:9px}.resume-badge .resume-section{display:flex;align-items:center;gap:8px;border-bottom:0}.resume-badge .resume-section:before{content:'';width:7px;height:7px;background:var(--accent);transform:rotate(45deg)}.resume-badge .resume-section:after{content:'';flex:1;height:1px;background:var(--accent)}.resume-badge .resume-identity{border-bottom:1px solid var(--accent)}@page{size:A4;margin:0}@media print{.resume-photo-placeholder{display:none!important}html,body{margin:0!important;padding:0!important;background:white!important}.resume-paper{margin:0!important;box-shadow:none!important;break-after:page;print-color-adjust:exact;-webkit-print-color-adjust:exact}.resume-paper:last-child{break-after:auto}.resume-output-actions{display:none!important}}`;
 export const templateCSS=`
@@ -92,9 +113,13 @@ export const templateCSS=`
 .resume-current .resume-paper-side .resume-entry{column-gap:7px}
 .resume-paper.resume-current:after{content:attr(data-page);position:absolute;bottom:18px;right:var(--resume-paper-inset);color:#8b96a5;font-size:9px}
 `;
+/** @param {PaperDocument} v @param {PaperBasics} b @param {string} photo */
 function currentIdentity(v,b,photo){
+  /** @param {ContactPair} pair @param {number} index */
   const field=([label,value],index)=>{const divider=index?'<span class="resume-info-divider" aria-hidden="true">|</span>':'';return `<span class="resume-info-item${String(value).length<=24&&!String(value).includes('\n')?' resume-info-short':''}">${label?`<span class="resume-info-label">${divider}${escape(label)}：</span>`:divider}<span class="resume-info-value">${escape(value)}</span></span>`;};
+  /** @param {string} kind @param {ContactPair[]} fields */
   const row=(kind,fields)=>{const items=fields.filter(([,value])=>value).map(field);return items.length?`<p class="resume-info-row resume-info-${kind}">${items.join('')}</p>`:'';};
+  /** @param {string | undefined} value @param {string} suffix */
   const unit=(value,suffix)=>value&&(/^\d+(?:\.\d+)?$/.test(value)?value+' '+suffix:value);
   const contact=row('contact',b.phone||b.email?[['电话',b.phone],['邮箱',b.email],['现居',personalLocationLabel(b.location)]]:[['联系',b.contact],['现居',personalLocationLabel(b.location)]]);
   const personal=row('personal',[['性别',b.gender],['出生',b.birthDate||b.birthMonth||b.birthYear],['籍贯',b.hometown],['身高',unit(b.height,'cm')],['体重',unit(b.weight,'kg')],['民族',b.ethnicity],['政治面貌',b.politicalStatus],['婚姻',b.maritalStatus],['语言',b.languages]]);
@@ -105,14 +130,16 @@ function currentIdentity(v,b,photo){
 const legacySectionLabels={...SECTION_LABELS,work:'实习与工作经历',campus:'校园与组织经历',summary:'个人优势 / 自我评价'};
 // Both editor and paper use the same stable merge of references and authored entries.
 // Older documents keep their existing printed order (references, then manual entries).
+/** @template T @param {PaperOptions} p @param {string} key @param {T[]} rows @param {(item:T)=>string} token */
 export function orderedResumeEntries(p,key,rows,token){
   const rank=new Map(p.entryOrder?.[key]?.map((id,index)=>[id,index]));
   return rows.sort((a,b)=>(rank.get(token(a))??rank.size)-(rank.get(token(b))??rank.size));
 }
 
-const experienceKinds={education:['education'],work:['work','internship'],project:['project'],campus:['campus','organization'],other:['other','competition']};
+/** @param {string | undefined} text */
 const linesOf=text=>(text??'').split('\n').filter(line=>line.trim());
 
+/** @param {string} section @param {string} [title] @param {PaperDetail} [details] @param {string} [format] */
 function entryHeader(section,title='',details={},format){
   const d=details??{};
   const primary=(section==='education'||section==='work')?(d.institution||title):(title||d.institution);
@@ -125,12 +152,17 @@ function entryHeader(section,title='',details={},format){
   return `<div class="resume-block resume-entry${section==='skills'?' resume-skill-heading':''}">${primary?`<strong>${escape(primary)}</strong>`:''}${dates?`<span class="resume-entry-date">${escape(dates)}</span>`:''}${meta}</div>`;
 }
 
+/** @param {SkillCell[]} items */
 function skillBlocks(items){
-  const blocks=[],cells=[];
+  /** @type {string[]} */
+  const blocks=[];
+  /** @type {string[]} */
+  const cells=[];
   function flush(){
     if(cells.length)blocks.push(`<div class="resume-block resume-skill-row" data-skill-list>${cells.join('\n')}</div>`);
     cells.length=0;
   }
+  /** @param {string} name @param {string} body */
   function add(name,body){
     cells.push(`<div class="resume-skill">${name?`<strong>${escape(name)}</strong>`:''}${body?`<span>${escape(body)}</span>`:''}</div>`);
   }
@@ -150,6 +182,7 @@ function skillBlocks(items){
 
 // Flex layout uses the actual paper width and glyphs. Keep each visual row together
 // during pagination, while leaving a long single entry free to span pages.
+/** @param {DocumentFragment} fragment @param {HTMLElement} page */
 function paginateSkillRows(fragment,page){
   const doc=page.ownerDocument;
   const groups=[...fragment.querySelectorAll('[data-skill-list]')].map(group=>{
@@ -158,28 +191,36 @@ function paginateSkillRows(fragment,page){
     page.append(group);
     return {group,anchor};
   });
-  const measured=groups.map(({group})=>[...group.children].map(cell=>({cell,top:cell.offsetTop})));
+  const measured=groups.map(({group})=>[.../** @type {HTMLCollectionOf<HTMLElement>} */ (group.children)].map(cell=>({cell,top:cell.offsetTop})));
   for(const [index,{group,anchor}] of groups.entries()){
     const rows=doc.createDocumentFragment();
-    let row,previousTop;
+    /** @type {HTMLDivElement | undefined} */
+    let row;
+    /** @type {number | undefined} */
+    let previousTop;
     for(const {cell,top} of measured[index]){
       if(top!==previousTop){
         row=doc.createElement('div');row.className='resume-block resume-skill-row';
         rows.append(row);previousTop=top;
       }
-      row.append(cell);
+      // The first measured cell always starts a row (offsetTop is numeric).
+      /** @type {HTMLDivElement} */ (row).append(cell);
     }
     group.remove();
     anchor.replaceWith(rows);
   }
 }
 
+/** @param {PaperDocument} v @param {{editableIds?:string[]}} [options] */
 export function resumeBlocks(v,{editableIds=[]}={}){
   const p=presentation(v.presentation),b=v.basics??{},blocks=[],editable=new Set(editableIds);
+  /** @type {Record<string,string>} */
   const labels=v.editorVersion===2?SECTION_LABELS:legacySectionLabels;
-  const photo=!isResumePlaceholder(b.photo)&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(b.photo)?`<img class="resume-photo" src="${b.photo}" alt="个人照片">`:'';
+  const photo=!isResumePlaceholder(b.photo)&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(/** @type {string} */ (b.photo))?`<img class="resume-photo" src="${b.photo}" alt="个人照片">`:'';
   const identity=currentIdentity(v,b,photo);
+  /** @param {string} text */
   const bullet=text=>`<div class="resume-block resume-bullet">${escape(text)}</div>`;
+  /** @param {string[]} rows @param {string | undefined} text @param {string} [id] */
   function addBody(rows,text,id){
     const points=linesOf(text);
     if(id&&editable.has(id)){
@@ -192,18 +233,23 @@ export function resumeBlocks(v,{editableIds=[]}={}){
   for(const key of [...new Set([...first,...order])]){
     if(p.hiddenSections.includes(key)||p.deletedSections?.includes(key))continue;
     if(key==='basics'){if(identity)blocks.push(identity);continue;}
-    const rows=[],manual=(v.manualEntries??[]).filter(item=>item.section===key);
+    /** @type {string[]} */
+    const rows=[];
+    const manual=(v.manualEntries??[]).filter(item=>item.section===key);
+    /** @param {string | undefined} title @param {PaperDetail | undefined} d */
     const header=(title,d)=>{const html=entryHeader(key,title,d,p.dateFormat);if(html)rows.push(html);};
-    const education=key==='education'?(b.education??[]).filter(row=>!p.hiddenExperienceIds.includes(row.id)&&Object.entries(row).some(([k,x])=>k!=='id'&&x?.trim())):[];
+    const education=key==='education'?(b.education??[]).filter(row=>!p.hiddenExperienceIds.includes(/** @type {string} */ (row.id))&&Object.entries(row).some(([k,x])=>k!=='id'&&x?.trim())):[];
     for(const row of education){header(row.title,row);addBody(rows,row.courses);}
     if(key==='summary'&&v.summary?.trim())rows.push(`<p class="resume-block">${escape(v.summary)}</p>`);
-    const references=key==='skills'?(v.skills??[]).filter(s=>!p.hiddenSkillIds.includes(s.id))
+    const references=key==='skills'?(v.skills??[]).filter(s=>!p.hiddenSkillIds.includes(/** @type {string} */ (s.id)))
       :key==='certificates'?(v.certificates??[])
-      :(v.experiences??[]).filter(e=>experienceKinds[key]?.includes(e.kind)&&!p.hiddenExperienceIds.includes(e.experienceId)&&!education.length);
+      :(v.experiences??[]).filter(e=>/** @type {Readonly<Record<string,readonly string[]>>} */ (experienceKinds)[key]?.includes(/** @type {string} */ (e.kind))&&!p.hiddenExperienceIds.includes(/** @type {string} */ (e.experienceId))&&!education.length);
+    /** @type {{item:PaperEntry,token:string,authored?:boolean}[]} */
     const entries=orderedResumeEntries(p,key,[
       ...references.map(item=>({item,token:'r:'+(item.experienceId??item.id)})),
       ...manual.map(item=>({item,token:'m:'+item.id,authored:true}))
     ],row=>row.token);
+    /** @type {SkillCell[]} */
     let skills=[];
     for(const {item,authored} of entries){
       if(!authored){
@@ -230,9 +276,13 @@ export function resumeBlocks(v,{editableIds=[]}={}){
 
 // Each column has its own page cursor. Columns on the same sheet share its
 // measured bottom edge, including the space taken by the full-width identity.
+/** @param {DocumentFragment} fragment @param {HTMLElement} first @param {()=>HTMLElement} next @param {(value:HTMLElement)=>number} bottom @param {HTMLElement|null} [unmeasuredRoot] */
 function placeBlocks(fragment,first,next,bottom,unmeasuredRoot){
-  let container=first,limit;
+  let container=first;
+  /** @type {number} */
+  let limit;
   function advance(){container=next();limit=bottom(container);return container;}
+  /** @param {Element} el */
   const fits=el=>el.getBoundingClientRect().bottom<=limit+.5;
   paginateSkillRows(fragment,container);
   const blocks=[...fragment.children];
@@ -245,7 +295,9 @@ function placeBlocks(fragment,first,next,bottom,unmeasuredRoot){
   // Keep the consecutive prefix that already fits in the measured sheet.
   // Recheck headings next to an overflow with the original look-ahead probe,
   // including its 160-character rule. Never estimate heights from text length.
+  /** @type {HTMLElement | undefined} */
   let measured;
+  /** @param {number} start */
   function keepPrefix(start){
     for(;;){
       measured=container;
@@ -278,7 +330,7 @@ function placeBlocks(fragment,first,next,bottom,unmeasuredRoot){
     let block=blocks[index];
     container.append(block);
     if(block.matches('.resume-section,.resume-entry')&&blocks[index+1]){
-      const probe=blocks[index+1].cloneNode(true);
+      const probe=/** @type {Element} */ (blocks[index+1].cloneNode(true));
       if(probe.textContent.length>160)probe.textContent=probe.textContent.slice(0,160);
       container.append(probe);
       const room=fits(probe);
@@ -306,11 +358,12 @@ function placeBlocks(fragment,first,next,bottom,unmeasuredRoot){
       }
       if(!best){block.remove();advance().append(block);continue;}
       block.textContent=rest.slice(0,best);rest=rest.slice(best);
-      if(rest){block=block.cloneNode(false);advance().append(block);}
+      if(rest){block=/** @type {Element} */ (block.cloneNode(false));advance().append(block);}
     }
   }
 }
 
+/** @param {Document} doc @param {PaperDocument} v @param {HTMLElement} root @param {string} [markup] */
 export function paginateResume(doc,v,root,markup){
   const p=presentation(v.presentation);
   const firstPreview=markup!==undefined&&!root.firstChild&&p.layout!=='columns';
@@ -329,24 +382,27 @@ export function paginateResume(doc,v,root,markup){
       page.style.setProperty('--accent',(v.editorVersion===2?EDITOR_COLORS:COLORS)[p.color]);
       root.append(page);return page;
     };
+    /** @param {HTMLElement} container */
     const bottom=container=>{
-      const paper=container.closest('.resume-paper');
-      return paper.getBoundingClientRect().bottom-parseFloat(doc.defaultView.getComputedStyle(paper).paddingBottom);
+      const paper=/** @type {HTMLElement} */ (container.closest('.resume-paper'));
+      return paper.getBoundingClientRect().bottom-parseFloat(/** @type {Window} */ (doc.defaultView).getComputedStyle(paper).paddingBottom);
     };
     const first=makePage();
     if(p.layout==='columns'){
       const identity=doc.createDocumentFragment(),main=doc.createDocumentFragment(),side=doc.createDocumentFragment();
       let target=main;
-      for(const block of [...template.content.children]){
+      for(const block of [.../** @type {HTMLCollectionOf<HTMLElement>} */ (template.content.children)]){
         if(block.matches('.resume-identity')){identity.append(block);continue;}
         if(block.dataset.resumeSection)target=['education','skills'].includes(block.dataset.resumeSection)?side:main;
         target.append(block);
       }
       placeBlocks(identity,first,makePage,bottom);
+      /** @type {Record<PaperColumn,HTMLElement>[]} */
       const sheets=[];
+      /** @param {number} index */
       function columns(index){
         if(!sheets[index]){
-          const paper=index===0?root.lastElementChild:makePage();
+          const paper=index===0?/** @type {Element} */ (root.lastElementChild):makePage();
           const grid=doc.createElement('div');grid.className='resume-paper-columns';
           const mainCol=doc.createElement('div'),sideCol=doc.createElement('div');
           mainCol.className='resume-paper-main';sideCol.className='resume-paper-side';
@@ -354,7 +410,7 @@ export function paginateResume(doc,v,root,markup){
         }
         return sheets[index];
       }
-      for(const [name,fragment] of [['main',main],['side',side]]){
+      for(const [name,fragment] of /** @type {[PaperColumn,DocumentFragment][]} */ ([['main',main],['side',side]])){
         if(!fragment.children.length)continue;
         let index=0;
         placeBlocks(fragment,columns(index)[name],()=>columns(++index)[name],bottom);
@@ -363,7 +419,7 @@ export function paginateResume(doc,v,root,markup){
       first.remove();return null;
     }
     const count=root.children.length;
-    for(const [i,page] of [...root.children].entries())page.dataset.page=(i+1)+' / '+count;
+    for(const [i,page] of [.../** @type {HTMLCollectionOf<HTMLElement>} */ (root.children)].entries())page.dataset.page=(i+1)+' / '+count;
     root.dataset.pages=String(count);root.dataset.ready='true';return count;
   }finally{root.style.transform=previousTransform;root.style.zoom=previousZoom;}
 }

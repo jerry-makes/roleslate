@@ -1,5 +1,7 @@
+// @ts-check
 // SVG cursors are separate images, so they cannot inherit CSS theme variables.
 // Use only the validated seed, never an arbitrary style or URL from a renderer.
+/** @param {string|null|undefined} accent @param {unknown} custom @param {string|null|undefined} mode */
 export function pointerSeed(accent, custom, mode) {
   if (mode === 'system') return 'system';
   if (accent === 'custom' && typeof custom === 'string' && /^#[\da-f]{6}$/i.test(custom)) return custom.toLowerCase();
@@ -8,6 +10,7 @@ export function pointerSeed(accent, custom, mode) {
   return '#6351a3';
 }
 
+/** @param {string} seed */
 export function arrowPalette(seed) {
   // Keep the same hit targets and interaction states with native artwork.
   if (seed === 'system') return {
@@ -16,19 +19,22 @@ export function arrowPalette(seed) {
     '--wb-width': 'col-resize', '--wb-height': 'row-resize'
   };
   // A contrasting keyline keeps the chosen hue recognizable even on a matching surface.
-  const [r,g,b] = seed.slice(1).match(/../g).map(hex => {
+  const [r,g,b] = (/** @type {RegExpMatchArray} */(seed.slice(1).match(/../g))).map(hex => {
     const v = parseInt(hex, 16) / 255;
     return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
   });
   const edge = .2126*r + .7152*g + .0722*b > .18 ? '%23171822' : 'white';
   const ink = seed.replace('#', '%23');
+  /** @param {number} w @param {number} h @param {number} x @param {number} y @param {string} fallback @param {string} drawing */
   const symbol = (w, h, x, y, fallback, drawing) =>
     `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'>${drawing}</svg>") ${x} ${y},${fallback}`;
+  /** @param {number} width @param {string} path */
   const strokes = (width, path) =>
     `<g fill='none' stroke-linejoin='round' stroke-linecap='round'><path stroke='${edge}' stroke-width='${width+1.5}' d='${path}'/><path stroke='${ink}' stroke-width='${width}' d='${path}'/></g>`;
   // Fill to the stroke centerline, sharing the tip, outer corner and notch.
   const upper = 'M3 3L15 10.5 9 11.5';
   const shape = upper + ' 6 17Z';
+  /** @param {number} width @param {boolean} down @param {string} fallback */
   const cursor = (width, down, fallback) => {
     const fill = down ? `<path fill='${ink}' d='${upper}Z'/>` : '';
     return symbol(19, 21, 3, 3, fallback, `<g fill='none' stroke-linejoin='round'><path stroke='${edge}' stroke-width='${width+1.5}' d='${shape}'/><path stroke='${ink}' stroke-width='${width}' d='${shape}'/></g>${fill}`);

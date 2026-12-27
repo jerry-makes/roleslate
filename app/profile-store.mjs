@@ -1,30 +1,33 @@
+import {createMailPreferences} from './mail-preferences.mjs';
+import {createLocalPreferences} from './local-preferences.mjs';
 import {discoverySourceFailed} from './pool-progress.mjs';
-import {validSearchFilters} from './verified-search-filters.mjs';
-import {notificationKinds,calendarNotifications,poolNotification,poolOutcome} from './notification-events.mjs';
+import {createNotificationStore} from './notification-store.mjs';
+import {calendarNotifications,poolNotification,poolOutcome} from './notification-events.mjs';
 import {poolSelection,poolMatchSettings,poolAssessment,scopeSummary} from './pool-match-results.mjs';
 import {resolveJobFacts} from './profile-analysis.mjs';
 import {currentAnalysisOrganizationOrigin,isReusableDirectAnswer,alreadyArchivedAnswer} from './public/analysis-organization-origin.mjs';
 import {mutationReceipt,rememberMutation} from './client-mutation.mjs';
-import {validateOrganization,organizationProposal,organizationView,applyOrganization,attachOrganizationDraft,importCheckpointAction} from './profile-organization.mjs';
+import {organizationProposal, organizationView, applyOrganization, attachOrganizationDraft, importCheckpointAction} from './profile-organization.mjs';
 import { createHash, randomUUID } from "node:crypto";
-import {setTimeout as delay} from 'node:timers/promises';
-import { mkdir, rename, rm, open, readFile } from "node:fs/promises";
+import {createProfileWrites} from './profile-writes.mjs';
+import { rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { emptyProfile, validateProfile,applyProfileEdit,evidenceSnapshotId,activeEvidenceSources } from "./profile.mjs";
 import {editorVariant,sharedResumeBasics,validateEditorDocument,copyHistoricalResume} from './resume-editor.mjs';
 import { reconcileWorkspaceFacts } from "./profile-impact.mjs";
-import { editRoleState, explorationSnapshot, reconcileRoleDirections, validateRoleState } from "./role-exploration.mjs";
-import { emptyDiscovery, validateDiscovery } from "./job-discovery.mjs";
-import { validateApplications, startApplication, editApplication, applicationURL, poolApplicationState, editPoolApplication } from './applications.mjs';
+import {createDiscoveryStore} from './discovery-store.mjs';
+import {reconcileRoleDirections} from "./role-exploration.mjs";
+import {emptyDiscovery} from "./job-discovery.mjs";
+import {startApplication, editApplication, applicationURL, poolApplicationState, editPoolApplication} from './applications.mjs';
 import { DATA_SCHEMA_VERSION, migrateData } from './data-migrations.mjs';
-import { JOB_LOCATION_LIMIT,validateJobOpportunities, transitionJobOpportunity,opportunityView } from './job-opportunities.mjs';
-import { jobUserState,validateJobContexts,compareJobOpportunities,editJobContext } from './job-context.mjs';
-import { validateJobActionPlans } from './job-action-plan.mjs';
+import { validateJobOpportunities, transitionJobOpportunity,opportunityView } from './job-opportunities.mjs';
+import {jobUserState, compareJobOpportunities, editJobContext} from './job-context.mjs';
+import './job-action-plan.mjs';
 import { createHybridJobStorage } from './hybrid-job-storage.mjs';
 import { validateDiscoverySources } from './discovery-source.mjs';
 import { emptyDiscoveryPreferences, validateDiscoveryPreferences } from './discovery-preferences.mjs';
-import {validatePoolUpdateHistory,appendPoolUpdateSnapshot,poolSnapshotObserved} from './pool-update-statistics.mjs';
+import {appendPoolUpdateSnapshot, poolSnapshotObserved} from './pool-update-statistics.mjs';
 import {officialArticleUrl} from './public-notice.mjs';
 import {poolAnnouncements,preserveLegacyAnnouncementSources} from './pool-announcements.mjs';
 import {JOB_RISK_VERSION} from './job-risk-policy.mjs';
@@ -38,202 +41,34 @@ import {availableResumeFacts} from './resume-variant.mjs';
 import {sidebarSummary} from './sidebar-summary.mjs';
 import {validateResumeLibrary,editIndependentResume,jobsWithResumeStatus,resumeJobOptions,readResumeJobEntry} from './independent-resumes.mjs';
 import {optimizationContext,jobMaterialsContext} from './resume-optimization.mjs';
-import {emptyAI,validateAI,validateLedger} from './ai-models.mjs';
-import {catalogFingerprint,validateCatalogCache} from './ai-model-directory.mjs';
-import {matchLimit} from './bounded-matching.mjs';
+import {emptyAI, validateAI} from './ai-models.mjs';
 import {validateGlobalMatches} from './global-matching.mjs';
-import {workspaceHistory,workspaceResultId,appendHistory,historyRows,validHistory,resumeHistory,historicalProfileSession} from './analysis-history.mjs';
-import {validateStoredAIRisk,jdHash} from './job-ai-risk.mjs';
+import {workspaceResultId, historyRows, resumeHistory, historicalProfileSession} from './analysis-history.mjs';
+import {createWorkspaceRevisions} from './workspace-revisions.mjs';
 import {currentMailText} from './mail-events.mjs';
 import {mailJobEvidence} from './mail-job-matching.mjs';
 import {isRecruitmentMail} from './mail-relevance.mjs';
 
-import {validateOtherTasks,selectTask,replaceTask} from './profile-task-scope.mjs';
+import {selectTask, replaceTask} from './profile-task-scope.mjs';
+import {workspaceRecord, migrateEnvelope} from './profile-workspaces.mjs';
+import {createWorkspaceStore} from './workspace-store.mjs';
+
+import {validateStoredData} from './stored-profile.mjs';
+export {validateStoredData};
 
 const defaultDir = fileURLToPath(new URL("../.local/phase-2a/", import.meta.url));
+
 const keyPattern = /^[A-Za-z0-9_-]{43}$/;
-function workspaceRecord({ jdText, title = "", company = "", location = "", source_url = null, roleDirectionContext = null, origin = {} }) {
-  if (typeof jdText !== "string" || !jdText.trim() || jdText.length > 100000 || typeof title !== "string" ||
-      typeof company !== "string" || title.length > 200 || company.length > 200 || typeof location !== "string" || location.length > JOB_LOCATION_LIMIT) throw new Error("invalid_job_workspace");
-  const stamp = new Date().toISOString();
-  return { id: randomUUID(), jdText, confirmed_job_text: jdText, title: title.trim() || "未命名岗位", company: company.trim(), location, source_url,
-    job: null, variant: null, task: null, ...(roleDirectionContext ? { roleDirectionContext } : {}),
-    ...origin, created_at: stamp, updated_at: stamp };
-}
 
-export function validateStoredData(input) {
-      const stored = structuredClone(input);
-      if (stored.data_schema_version != null && stored.data_schema_version !== DATA_SCHEMA_VERSION) throw new Error('upgrade_required');
-      const profile = validateProfile(stored.profile ?? stored);
-      const variant = stored.profile ? stored.variant ?? null : null;
-      const job = stored.profile ? stored.job ?? null : null;
-      if (variant && (variant.schemaVersion !== 1 || !Number.isSafeInteger(variant.revision) || variant.revision < 1 || !Array.isArray(variant.experiences))) throw new Error('invalid_variant');
-      const checkJob = value => { if (value && (value.session?.committedAnalysis?.stageBContractVersion !== 'v2' || typeof value.session.committedAnalysis.jdText !== 'string' || !Array.isArray(value.sources))) throw new Error('invalid_job'); };
-      checkJob(job);
-      const checkTask = value => { if (value && (typeof value.task_id !== 'string' || typeof value.task_type !== 'string' || !['pending','running','completed','failed','interrupted'].includes(value.status) || !value.input || typeof value.input !== 'object' || Array.isArray(value.input))) throw new Error('invalid_task'); };
-      const task = stored.profile ? stored.task ?? null : null; checkTask(task);
-      validateOtherTasks(stored,checkTask);
-      const workspaces = stored.workspaces ?? [];
-      if (!Array.isArray(workspaces) || new Set(workspaces.map(item => item.id)).size !== workspaces.length) throw new Error('invalid_workspaces');
-      for (const item of workspaces) {
-        if (typeof item.id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(item.id) || typeof item.jdText !== 'string') throw new Error('invalid_workspace');
-        item.confirmed_job_text ??= item.jdText;
-        if (typeof item.confirmed_job_text !== 'string' || item.confirmed_job_text.length > 100000) throw new Error('invalid_workspace');
-        item.jdText = item.confirmed_job_text;
-        checkJob(item.job); checkTask(item.task);
-        validateStoredAIRisk(item.aiRiskReview);
-        if (item.variant && (item.variant.schemaVersion !== 1 || !Array.isArray(item.variant.experiences))) throw new Error('invalid_variant');
-        if (item.job?.session?.committedAnalysis?.jdText !== undefined && item.job.session.committedAnalysis.jdText !== item.jdText) item.job.session.committedAnalysis.stale = true;
-      }
-      const roles = validateRoleState(stored.roles ?? { latest: null, saved: [] });
-      const discovery = validateDiscovery(stored.discovery ?? emptyDiscovery());
-      const applications = validateApplications(stored.applications ?? [], workspaces);
-      const jobOpportunities = validateJobOpportunities(stored.jobOpportunities ?? []);
-      const jobOpportunityContexts = validateJobContexts(stored.jobOpportunityContexts ?? [], jobOpportunities);
-      const jobActionPlans = validateJobActionPlans(stored.jobActionPlans ?? [], jobOpportunities);
-      if (jobOpportunities.some(item => item.metadata.workspaceId && !workspaces.some(row => row.id === item.metadata.workspaceId))) throw new Error('invalid_job_opportunity');
-      const discoverySources = validateDiscoverySources(stored.discoverySources ?? []);
-      if(stored.opportunityDiscovery){
-        const state=stored.opportunityDiscovery;
-        validateDiscoveryPreferences(state.preferences);
-        if(state.failureRuns!==undefined&&(!Array.isArray(state.failureRuns)||state.failureRuns.length>12||
-          state.failureRuns.some(run=>!run?.runId||!Array.isArray(run.failures)||run.failures.length>2000||run.failures.some(x=>typeof x?.id!=='string'))))throw Error('invalid_discovery_preferences');
-        if(state.poolUpdateHistory!==undefined)validatePoolUpdateHistory(state.poolUpdateHistory);
-        // Built-in entries and the separate user-registered directory can both have saved checkpoints.
-        for(const field of ['sourceEnabled','sourceStates','sourceRemoved'])if(state[field]!==undefined&&(!state[field]||typeof state[field]!=='object'||Array.isArray(state[field])||Object.keys(state[field]).length>2000))throw Error('invalid_discovery_preferences');
-        if(Object.entries(state.sourceRemoved??{}).some(([id,removed])=>!/^[-_a-z0-9:]{1,100}$/.test(id)||typeof removed!=='boolean'))throw Error('invalid_discovery_preferences');
-        if(Object.entries(state.sourceEnabled??{}).some(([id,enabled])=>!/^[-_a-z0-9:]{1,100}$/.test(id)||typeof enabled!=='boolean'))throw Error('invalid_discovery_preferences');
-        if(!Number.isSafeInteger(state.revision)||state.revision<1||
-          state.lastRefresh!==null&&!Number.isFinite(Date.parse(state.lastRefresh)))throw Error('invalid_discovery_preferences');
-      }
-      if(stored.career!==undefined)validateCareer(stored.career);
-      if(stored.agent!==undefined)validateAgent(stored.agent);
-      if(stored.assistantData!==undefined)validateAssistantData(stored.assistantData);
-      if(stored.resumeLibrary!==undefined)validateResumeLibrary(stored.resumeLibrary);
-      if(stored.organization!==undefined)validateOrganization(stored.organization);
-      if(stored.aiSettings!==undefined)validateAI(stored.aiSettings);
-      if(stored.aiLedger!==undefined)validateLedger(stored.aiLedger);
-      if(stored.analysisHistory!==undefined)validHistory(stored.analysisHistory);
-      if(stored.globalMatches!==undefined)validateGlobalMatches(stored.globalMatches);
-      return { profile, variant, job, task, ...(stored.otherTasks?{otherTasks:stored.otherTasks}:{}), workspaces, roles, discovery, discoverySources, applications, jobOpportunities, jobOpportunityContexts, jobActionPlans, workspaceMigration: stored.workspaceMigration === true,
-        ...(stored.career?{career:stored.career}:{}),
-        ...(stored.agent?{agent:stored.agent}:{}),
-        ...(stored.assistantData?{assistantData:stored.assistantData}:{}),
-        ...(stored.resumeLibrary?{resumeLibrary:stored.resumeLibrary}:{}),
-        ...(stored.organization?{organization:stored.organization}:{}),
-        ...(Array.isArray(stored.importCheckpoints)?{importCheckpoints:stored.importCheckpoints}:{}),
-        ...(stored.organizationGeneration?{organizationGeneration:stored.organizationGeneration}:{}),
-        ...(Array.isArray(stored.retiredOrganizationDrafts)?{retiredOrganizationDrafts:stored.retiredOrganizationDrafts}:{}),
-        ...(stored.aiSettings?{aiSettings:stored.aiSettings}:{}),
-        ...(stored.aiLedger?{aiLedger:stored.aiLedger}:{}),
-        ...(stored.analysisHistory?{analysisHistory:stored.analysisHistory}:{}),
-        ...(stored.globalMatches?{globalMatches:stored.globalMatches}:{}),
-        ...(stored.opportunityDiscovery?{opportunityDiscovery:stored.opportunityDiscovery}:{}),
-        ...(stored.data_schema_version != null ? { data_schema_version: stored.data_schema_version } : {}) };
-}
-
-// Windows may briefly hold the destination open during a concurrent profile read.
-export async function publishProfileFile(temp,path,{move=rename,windows=process.platform==='win32'}={}){
-  const waits=[15,35,70,120];
-  for(let attempt=0;;attempt++){
-    try{return await move(temp,path);}
-    catch(error){
-      if(!windows||!['EPERM','EBUSY'].includes(error.code)||attempt>=waits.length)throw error;
-      await delay(waits[attempt]);
-    }
-  }
-}
-export function createProfileStore(directory = process.env.PROFILE_STORE_DIR || defaultDir,{onIntegrityCheck,storageFactory=createHybridJobStorage}={}) {
-  let writes = Promise.resolve();
+export {publishProfileFile} from './profile-writes.mjs';
+export function createProfileStore(directory = process.env.PROFILE_STORE_DIR || defaultDir,{onIntegrityCheck,storageFactory=/** @type {typeof createHybridJobStorage|import('../ui/hybrid-storage').SeedStorageFactory} */(createHybridJobStorage)}={}) {
+  const {serializeWrite,writeJsonFile}=createProfileWrites(directory);
   const pathFor = (key) => {
     if (typeof key !== "string" || !keyPattern.test(key)) throw new Error("profile_key_required");
     return join(directory, `${createHash("sha256").update(key).digest("hex")}.json`);
   };
   const read = key => hybrid.readBase(key,[],state=>state.profile);
-  const migrateEnvelope = (current) => {
-    if (current.workspaceMigration) return current;
-    const workspaces = [...current.workspaces];
-    if (!workspaces.some((item) => item.id === "legacy") && (current.job || current.variant)) workspaces.unshift({ id: "legacy",
-      title: "迁移的岗位", company: "", jdText: current.job?.session.committedAnalysis.jdText ?? current.variant?.jobJdText ?? "",
-      confirmed_job_text: current.job?.session.committedAnalysis.jdText ?? current.variant?.jobJdText ?? "",
-      job: current.job, variant: current.variant, task: null, migrated: true,
-      created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
-    return { ...current, workspaces, workspaceMigration: true };
-  };
-  const writeJsonFile = async (path, value) => {
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    const temp = `${path}.${randomUUID()}.tmp`;
-    try {
-      const file = await open(temp, 'wx', 0o600);
-      try { await file.writeFile(JSON.stringify(value)); await file.sync(); }
-      finally { await file.close(); }
-      await publishProfileFile(temp,path);
-    } finally { await rm(temp, { force: true }); }
-  };
   const writeJson=(key,value)=>writeJsonFile(pathFor(key),{...value,data_schema_version:DATA_SCHEMA_VERSION});
-  // Local preferences are deliberately outside the transferable profile envelope.
-  const mailOnOpenPath=key=>pathFor(key)+'.mail-on-open';
-  // Keep opt-ins local. A profile-wide v1 flag never authorizes any individual inbox.
-  const mailBinding=a=>createHash('sha256').update(JSON.stringify([
-    a.id,a.createdAt,a.provider,a.email.toLowerCase(),a.host,a.port
-  ])).digest('hex');
-  async function readMailBindings(key){
-    try{
-      const value=JSON.parse(await readFile(mailOnOpenPath(key),'utf8'));
-      return new Set(value?.version===2&&Array.isArray(value.bindings)?value.bindings:[]);
-    }catch(error){if(error.code==='ENOENT'||error instanceof SyntaxError)return new Set();throw error;}
-  }
-  const writeMailBindings=(key,bindings)=>writeJsonFile(mailOnOpenPath(key),{version:2,bindings:[...bindings]});
-  async function readMailOnOpen(key,accounts){
-    const bindings=await readMailBindings(key);
-    return accounts.filter(a=>bindings.has(mailBinding(a))).map(a=>a.id);
-  }
-  const gearPath=key=>pathFor(key)+'.gear-preferences';
-  async function readGearPreferences(key){
-    try{return JSON.parse(await readFile(gearPath(key),'utf8'))??{};}
-    catch(error){if(error.code==='ENOENT'||error instanceof SyntaxError)return {};throw error;}
-  }
-
-  const notificationPath=key=>pathFor(key)+'.notifications';
-  async function readNotificationSettings(key){
-    try{
-      const saved=JSON.parse(await readFile(notificationPath(key),'utf8'));
-      return Object.fromEntries(notificationKinds.filter(k=>saved?.[k]===false).map(k=>[k,false]));
-    }catch(error){if(error.code==='ENOENT'||error instanceof SyntaxError)return {};throw error;}
-  }
-  const notificationInViewPath=key=>pathFor(key)+'.notifications-in-view';
-  const validNotificationId=id=>typeof id==='string'&&id.length<=240&&/^(?:reply|pool|calendar|run|mail|search|local-sync):[^\u0000-\u001f]+$/.test(id);
-  async function readNotificationInView(key){
-    try{
-      const ids=JSON.parse(await readFile(notificationInViewPath(key),'utf8'));
-      return Array.isArray(ids)?ids.filter(validNotificationId):[];
-    }catch(error){if(error.code==='ENOENT'||error instanceof SyntaxError)return [];throw error;}
-  }
-  // Notice receipts belong to the local profile, independently of the renderer origin.
-  const notificationDispositionPath=key=>pathFor(key)+'.notification-disposition';
-  const pendingNotificationWrites=new Set();
-  async function readNotificationDisposition(key){
-    let state;
-    try{state=JSON.parse(await readFile(notificationDispositionPath(key),'utf8'));}
-    catch(error){if(error.code==='ENOENT')return {readIds:[],clearedIds:[]};throw error;}
-    if(!state||![state.readIds,state.clearedIds].every(ids=>Array.isArray(ids)&&ids.every(validNotificationId)))throw Error('invalid_notification_disposition');
-    return {readIds:state.readIds,clearedIds:state.clearedIds};
-  }
-  const catalogPath=key=>pathFor(key)+'.model-catalog';
-  async function readAIModelCatalog(key){
-    let raw;
-    try{
-      const file=await open(catalogPath(key),'r');
-      try{if((await file.stat()).size>12*1024*1024)return [];raw=JSON.parse(await file.readFile('utf8'));}
-      finally{await file.close();}
-    }catch(error){if(error.code==='ENOENT'||error instanceof SyntaxError)return [];throw error;}
-    if(raw?.version!==1||!Array.isArray(raw.entries))return [];
-    return raw.entries.slice(0,16).flatMap(row=>{
-      const value=validateCatalogCache(row);
-      return value&&typeof row.id==='string'&&row.id.length<=200?[{id:row.id,...value}]:[];
-    });
-  }
-  const currentCatalogRows=(rows,connections)=>rows.filter(row=>connections.some(c=>c.id===row.id&&catalogFingerprint(c)===row.fingerprint));
   const empty=()=>({profile:emptyProfile(),variant:null,job:null,task:null,workspaces:[],roles:{latest:null,saved:[]},discovery:emptyDiscovery(),applications:[],jobOpportunities:[],jobOpportunityContexts:[],jobActionPlans:[],workspaceMigration:false});
  const hybrid=storageFactory(directory,{pathFor,writeJson,empty,validate:validateStoredData,onIntegrityCheck});
   // Keep receipts out of the profile. A restart or another write must fail closed.
@@ -353,34 +188,12 @@ export function createProfileStore(directory = process.env.PROFILE_STORE_DIR || 
   const readStateEnvelope=key=>hybrid.readBase(key,['assistantData','agent']);
   const atomicStateWrite=(key,value)=>hybrid.commitBase(key,value);
   const atomicWrite=(key,value,before)=>{const baseline=value[workflowToken]??before;if(baseline){const {[workflowToken]:_token,...plain}=value;return hybrid.commitWorkflow(key,plain,baseline);}throw Error('workflow_baseline_required');};
-  const serializeWrite = (action) => {
-    const next = writes.then(action);
-    writes = next.catch(() => {});
-    return next;
-  };
+  const preferenceHost={pathFor,serializeWrite,writeJsonFile,readCoreEnvelope};
+  const preferences=createLocalPreferences(preferenceHost);
+  const mailPreferences=createMailPreferences(preferenceHost);
   return {
     sourceCacheDirectory: join(directory, 'source-cache'),
-    readGearPreferences,
-    saveGearPreferences(key,input){return serializeWrite(async()=>{
-      // Merge a single choice inside the existing serialized settings write.
-      // Explicit false overrides a catalog default across subsequent launches.
-      if(input&&Object.keys(input).length===1&&Object.hasOwn(input,'sourcePin')){
-        const pin=input.sourcePin;
-        if(!pin||Object.keys(pin).sort().join()!=='id,pinned'||typeof pin.pinned!=='boolean'||
-          typeof pin.id!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_:.-]{0,199}$/.test(pin.id))throw Error('invalid_gear_preferences');
-        const current=await readGearPreferences(key);
-        const sourcePins={...current.sourcePins,[pin.id]:pin.pinned};
-        const next={...current,sourcePins};
-        await writeJsonFile(gearPath(key),next);
-        return next;
-      }
-      const positive=value=>typeof value==='string'&&/^0*[1-9][0-9]*$/.test(value);
-      const rules={searchFilters:validSearchFilters,searchFiltersEnabled:value=>typeof value==='boolean',
-        searchDeadlineEnabled:value=>typeof value==='boolean',searchRegionEnabled:value=>typeof value==='boolean',sourceSearchTokenBudget:value=>value===''||positive(value)&&Number.isSafeInteger(Number(value)),searchLimit:value=>value===''||positive(value),searchDays:value=>value===''||positive(value)&&Number.isSafeInteger(Number(value)),searchDaysEnabled:value=>typeof value==='boolean',resumeMatchLimit:positive,reassess:value=>typeof value==='boolean'};
-      if(!input||Array.isArray(input)||typeof input!=='object'||!Object.keys(input).length||Object.entries(input).some(([name,value])=>!Object.hasOwn(rules,name)||!rules[name](value)))throw Error('invalid_gear_preferences');
-      const next={...await readGearPreferences(key),...input};
-      await writeJsonFile(gearPath(key),next);return next;
-    });},
+    ...preferences.gear,
     // The list decorates only the current jobs. It never needs the full
     // collection history or diagnostics from unrelated sources.
     readListingPreferences(key,sourceIds){
@@ -521,23 +334,7 @@ export function createProfileStore(directory = process.env.PROFILE_STORE_DIR || 
     read,
 
     readAISettings(key){return hybrid.readBase(key,[],state=>state.aiSettings??emptyAI());},
-    readAIModelCatalog,
-    writeAIModelCatalog(key,id,value){return serializeWrite(async()=>{
-      const connections=(await readCoreEnvelope(key)).aiSettings?.connections??[];
-      const connection=connections.find(c=>c.id===id),entry=validateCatalogCache(value);
-      if(!connection||!entry||catalogFingerprint(connection)!==entry.fingerprint)return false;
-      const kept=currentCatalogRows(await readAIModelCatalog(key),connections).filter(row=>row.id!==id).slice(0,15);
-      const updated={version:1,entries:[{id,...entry},...kept]};
-      if(Buffer.byteLength(JSON.stringify(updated),'utf8')>12*1024*1024)throw Error('ai_catalog_storage_capacity');
-      await writeJsonFile(catalogPath(key),updated);return true;
-    });},
-    pruneAIModelCatalog(key){return serializeWrite(async()=>{
-      const connections=(await readCoreEnvelope(key)).aiSettings?.connections??[];
-      const rows=await readAIModelCatalog(key),entries=currentCatalogRows(rows,connections);
-      if(entries.length===rows.length)return;
-      if(!entries.length)await rm(catalogPath(key),{force:true});
-      else await writeJsonFile(catalogPath(key),{version:1,entries});
-    });},
+    ...preferences.catalog,
     async readAIJobSources(key){
       try{return JSON.parse(await readFile(pathFor(key)+'.ai-job-sources','utf8'));}
       catch(error){if(error.code==='ENOENT')return {sources:[],summary:null};throw error;}
@@ -563,13 +360,7 @@ export function createProfileStore(directory = process.env.PROFILE_STORE_DIR || 
         return {...result,kind,availability:explicit,opportunityId:old?.id??item.id};
       }));
     });},
-    async readMatchingLimit(key){
-      try{return matchLimit(JSON.parse(await readFile(pathFor(key)+'.matching-limit','utf8')));}
-      catch(error){if(error.code==='ENOENT')return matchLimit();throw error;}
-    },
-    saveMatchingLimit(key,value){
-      const limit=matchLimit(value);return serializeWrite(async()=>{await writeJsonFile(pathFor(key)+'.matching-limit',limit);return limit;});
-    },
+    ...preferences.matching,
     readGlobalMatches(key,{runningOnly=false}={}){
       return hybrid.readBase(key,[],({globalMatches=[]})=>runningOnly?globalMatches.filter(row=>row.status==='running'):globalMatches);
     },
@@ -631,12 +422,11 @@ export function createProfileStore(directory = process.env.PROFILE_STORE_DIR || 
       const previous=state.assistantData??emptyAssistantData();
       const value=edit(structuredClone(previous),state);validateAssistantData(value);
       // Revoke the old binding before a disconnect or identity change can reuse its ID.
-      const current=new Set(value.accounts.map(mailBinding));
-      const retired=previous.accounts.map(mailBinding).filter(token=>!current.has(token));
+      const retired=mailPreferences.retiredBindings(previous.accounts,value.accounts);
       if(retired.length){
-        const bindings=await readMailBindings(key),size=bindings.size;
+        const bindings=await mailPreferences.readMailBindings(key),size=bindings.size;
         for(const token of retired)bindings.delete(token);
-        if(bindings.size!==size)await writeMailBindings(key,bindings);
+        if(bindings.size!==size)await mailPreferences.writeMailBindings(key,bindings);
       }
       await atomicWrite(key,{...state,assistantData:value});return value;
     });},
@@ -782,63 +572,11 @@ export function createProfileStore(directory = process.env.PROFILE_STORE_DIR || 
       w.updated_at=new Date().toISOString();if(general){state.career??=emptyCareer();state.career.generalResume={variant:w.variant??null,...(w.resumeEditorDraft?{resumeEditorDraft:w.resumeEditorDraft}:{}),updatedAt:w.updated_at};}await atomicWrite(key,state);
       return {variant,expectedRevision:w.variant?.revision??0,draft:input.operation==='save'?null:draft,resume};
     });},
-    readMailOnOpen,
-    setMailOnOpen(key,input){return serializeWrite(async()=>{
-      if(input?.confirmed!==true||typeof input.enabled!=='boolean'||typeof input.accountId!=='string'||!input.accountId)throw Error('assistant_invalid_input');
-      const accounts=(await readCoreEnvelope(key,['assistantData'])).assistantData?.accounts??[];
-      const account=accounts.find(a=>a.id===input.accountId&&a.active);
-      if(!account)throw Error('mail_account_required');
-      const bindings=await readMailBindings(key),binding=mailBinding(account);
-      if(input.enabled)bindings.add(binding);else bindings.delete(binding);
-      await writeMailBindings(key,bindings);
-      return {accountId:account.id,enabled:input.enabled};
-    });},
+    ...mailPreferences.api,
     readPoolNotification(key){
       return hybrid.readBase(key,[],({opportunityDiscovery:s})=>poolNotification(s?.lastResult)??poolNotification(s?.previousPoolNotification));
     },
-    readNotificationSettings,
-    readNotificationInView,
-    readNotificationDisposition,
-    editNotificationDisposition(key,input){
-      const {action,ids}=input??{};
-      if(!input||Object.keys(input).some(name=>!['action','ids'].includes(name))||!['read','clear'].includes(action)
-        ||!Array.isArray(ids)||!ids.length||ids.length>256||!ids.every(validNotificationId))throw Error('assistant_invalid_input');
-      const write=serializeWrite(async()=>{
-        const before=await readNotificationDisposition(key);
-        const read=new Set(before.readIds),cleared=new Set(before.clearedIds);
-        for(const id of ids){
-          if(action==='clear'){cleared.add(id);read.delete(id);}
-          else if(!cleared.has(id))read.add(id);
-        }
-        const disposition={readIds:[...read],clearedIds:[...cleared]};
-        if(read.size!==before.readIds.length||cleared.size!==before.clearedIds.length){
-          await writeJsonFile(notificationDispositionPath(key),disposition);
-        }
-        return {ok:true,disposition};
-      });
-      pendingNotificationWrites.add(write);
-      const release=()=>pendingNotificationWrites.delete(write);
-      void write.then(release,release);
-      return write;
-    },
-    waitForNotificationWrites:()=>Promise.allSettled([...pendingNotificationWrites]),
-    rememberNotificationInView(key,input){
-      const {ids}=input??{};
-      if(!Array.isArray(ids)||ids.length>128||!ids.every(validNotificationId))throw Error('assistant_invalid_input');
-      return serializeWrite(async()=>{
-        const before=await readNotificationInView(key),merged=new Set([...before,...ids]);
-        if(merged.size!==before.length)await writeJsonFile(notificationInViewPath(key),[...merged]);
-        return {ok:true};
-      });
-    },
-    setNotificationSetting(key,input){return serializeWrite(async()=>{
-      const {kind,enabled}=input??{};
-      if(!notificationKinds.includes(kind)||typeof enabled!=='boolean')throw Error('assistant_invalid_input');
-      const settings=await readNotificationSettings(key);
-      if(enabled)delete settings[kind];else settings[kind]=false;
-      await writeJsonFile(notificationPath(key),settings);
-      return {settings};
-    });},
+    ...createNotificationStore({pathFor,serializeWrite,writeJsonFile}),
     async readCalendarNotifications(key,now){return calendarNotifications(calendarEntries(migrateEnvelope(await readCompactView(key))),now);},
     readAgent(key){return hybrid.readBase(key,['agent'],state=>state.agent??emptyAgent());},
     editAgent(key,edit,{allowUnchanged=false}={}){
@@ -1073,150 +811,9 @@ export function createProfileStore(directory = process.env.PROFILE_STORE_DIR || 
       const eventId=input.operation==='add_event'?next.events.at(-1).id:input.operation==='edit_event'?input.data.event_id:null;
       rememberMutation(updated,input,eventId?{eventId}:null);await atomicWrite(key,updated); return input.mutationId&&eventId?{...next,saved_event_id:eventId}:next;
     }); },
-    async readDiscovery(key) { return (await readCoreEnvelope(key)).discovery; },
-    commitSearch(key, latest) { return serializeWrite(async () => {
-      const current = await readEnvelope(key);
-      const previous = [...current.discovery.saved, ...(current.discovery.latest?.results ?? [])];
-      const results = latest.results.map((item) => {
-        const old = previous.find((row) => row.id === item.id || row.canonical_url === item.canonical_url);
-        const converted = current.workspaces.find((row) => row.origin_opportunity_id === (old?.id ?? item.id));
-        return { ...item, ...(old ? { id: old.id, saved: old.saved, created_at: old.created_at } : {}),
-          converted_workspace_id: converted?.id ?? null };
-      });
-      const discovery = validateDiscovery({ ...current.discovery, latest: { ...latest, results } });
-      await atomicWrite(key, { ...current, discovery }); return discovery;
-    }); },
-    editOpportunity(key, id, operation, value) { return serializeWrite(async () => {
-      const current = await readEnvelope(key), discovery = current.discovery;
-      const existing = [...discovery.saved, ...(discovery.latest?.results ?? [])].find((row) => row.id === id);
-      if (!existing) throw new Error("opportunity_not_found");
-      let item;
-      if (operation === "save") item = { ...existing, saved: true };
-      else if (operation === "delete") item = { ...existing, saved: false };
-      else if (operation === "preview") {
-        const known = Object.fromEntries(Object.entries(value).filter(([field, data]) =>
-          data != null || !["title", "company", "location", "employment_type", "published_at", "published_at_source"].includes(field)));
-        item = { ...existing, ...known, fetched_url: value.source_url, source_url: existing.source_url,
-          canonical_url: existing.canonical_url, saved: existing.saved };
-      }
-      else if (operation === "unavailable") item = { ...existing, job_text_status: "unavailable" };
-      else throw new Error("invalid_opportunity_operation");
-      item.updated_at = new Date().toISOString();
-      const next = validateDiscovery({ ...discovery,
-        saved: discovery.saved.filter((row) => row.id !== id).concat(item.saved ? [item] : []),
-        latest: discovery.latest ? { ...discovery.latest, results: discovery.latest.results.map((row) => row.id === id ? item : row) } : null });
-      await atomicWrite(key, { ...current, discovery: next }); return { discovery: next, opportunity: item };
-    }); },
-    convertOpportunity(key, id, confirmedText, metadata = {}) { return serializeWrite(async () => {
-      const current = migrateEnvelope(await readEnvelope(key));
-      const opportunity = [...current.discovery.saved, ...(current.discovery.latest?.results ?? [])].find((row) => row.id === id);
-      if (!opportunity) throw new Error("opportunity_not_found");
-      const existing = current.workspaces.find((row) => row.id === opportunity.converted_workspace_id || row.origin_opportunity_id === id);
-      if (existing) return existing;
-      const workspace = workspaceRecord({ jdText: confirmedText, title: metadata.title ?? opportunity.title ?? "", company: metadata.company ?? opportunity.company ?? "",
-        location: opportunity.location || "",
-        roleDirectionContext: opportunity.role_direction_id ? { id: opportunity.role_direction_id, name: opportunity.role_direction_name } : null,
-        origin: { origin_opportunity_id: id, source_url: opportunity.source_url, confirmed_job_text: confirmedText,
-          ...(metadata.title !== undefined || metadata.company !== undefined ? { metadata_source: "user_edit" } : {}) } });
-      const nextOpportunity = { ...opportunity, converted_workspace_id: workspace.id, job_text_status: "confirmed", updated_at: new Date().toISOString() };
-      const discovery = { ...current.discovery, saved: current.discovery.saved.map((row) => row.id === id ? nextOpportunity : row),
-        latest: current.discovery.latest ? { ...current.discovery.latest, results: current.discovery.latest.results.map((row) => row.id === id ? nextOpportunity : row) } : null };
-      // Both sides of conversion are committed in the existing one-file atomic transaction.
-      await atomicWrite(key, { ...current, discovery, workspaces: [...current.workspaces, workspace] }); return workspace;
-    }); },
-    async readRoles(key) { return (await readCoreEnvelope(key)).roles; },
-    commitExploration(key, latest, expectedSnapshot) { return serializeWrite(async () => {
-      const current = await readEnvelope(key);
-      if (explorationSnapshot(current.profile) !== expectedSnapshot) throw new Error("profile_revision_conflict");
-      const roles = validateRoleState({ ...current.roles, latest });
-      await atomicWrite(key, { ...current, roles }); return roles;
-    }); },
-    editRoles(key, operation, data) { return serializeWrite(async () => {
-      const current = await readEnvelope(key);
-      const roles = editRoleState(current.roles, operation, data);
-      await atomicWrite(key, { ...current, roles }); return roles;
-    }); },
-    // Persist migration under the same atomic write lock before exposing multi-job operations.
-    migrate(key) { return serializeWrite(async () => {
-      const ready=await readCoreEnvelope(key);if(ready.workspaceMigration)return ready.workspaces;
-      const current = migrateEnvelope(await readEnvelope(key)); await atomicWrite(key, current); return current.workspaces;
-    }); },
-    async readWorkspaces(key) { return (await readCoreEnvelope(key)).workspaces; },
-    async readWorkspace(key, id) {
-      const item = (await readCoreEnvelope(key)).workspaces.find((item) => item.id === id);
-      if (!item) throw new Error("job_workspace_not_found"); return item;
-    },
-    createWorkspace(key, input) { return serializeWrite(async () => {
-      const current = migrateEnvelope(await readEnvelope(key));
-      const item = workspaceRecord(input);
-      await atomicWrite(key, { ...current, workspaces: [...current.workspaces, item] }); return item;
-    }); },
-    editWorkspace(key, id, input) { return serializeWrite(async () => {
-      const current = await readEnvelope(key), existing = current.workspaces.find((item) => item.id === id);
-      if (!existing) throw new Error("job_workspace_not_found");
-      const fields = ["title", "company", "location"];
-      for (const field of fields) if (input[field] !== undefined && (typeof input[field] !== "string" || input[field].length > 200)) throw new Error("invalid_job_workspace");
-      if (input.jdText !== undefined && (input.confirmed !== true || typeof input.jdText !== "string" || !input.jdText.trim() || input.jdText.length > 100000)) throw new Error("jd_confirmation_required");
-      const next = { ...existing, updated_at: new Date().toISOString(), metadata_source: "user_edit" };
-      for (const field of fields) if (input[field] !== undefined) next[field] = input[field].trim();
-      if (input.jdText !== undefined && input.jdText !== existing.confirmed_job_text) {
-        next.jdText = input.jdText; next.confirmed_job_text = input.jdText;
-        if (next.job) next.job.session.committedAnalysis.stale = true;
-        if (next.variant) next.variant.needsCheck = true;
-      }
-      await atomicWrite(key, { ...current, workspaces: current.workspaces.map((row) => row.id === id ? next : row) }); return next;
-    }); },
-    deleteWorkspace(key, id) { return serializeWrite(async () => {
-      const current = await readEnvelope(key);
-      if (!current.workspaces.some((item) => item.id === id)) throw new Error("job_workspace_not_found");
-      if(current.applications.some(a=>a.job_workspace_id===id)) throw new Error('workspace_has_application');
-      const unlink = (item) => item.converted_workspace_id === id ? { ...item, converted_workspace_id: null } : item;
-      await atomicWrite(key, { ...current, workspaces: current.workspaces.filter((item) => item.id !== id),
-        jobOpportunities: current.jobOpportunities.map(item => item.metadata.workspaceId === id ? { ...item, status: 'saved', metadata: {}, updatedAt: new Date().toISOString() } : item),
-        discovery: { saved: current.discovery.saved.map(unlink), latest: current.discovery.latest ?
-          { ...current.discovery.latest, results: current.discovery.latest.results.map(unlink) } : null },
-        ...(id === "legacy" ? { job: null, variant: null } : {}) });
-    }); },
-    saveWorkspaceRiskReview(key,id,value,{expectedJdHash,expectedOperationId,isCurrent=()=>true}={}){
-      return serializeWrite(async()=>{validateStoredAIRisk(value);const current=await readEnvelope(key),item=current.workspaces.find(w=>w.id===id);if(!item)throw Error('job_workspace_not_found');
-        if(jdHash(item.confirmed_job_text)!==expectedJdHash)throw Error('workspace_jd_conflict');
-        if(!isCurrent()||expectedOperationId!==undefined&&item.aiRiskReview?.operationId!==expectedOperationId)throw Error('superseded_request');
-        const next={...item,aiRiskReview:structuredClone(value)};await atomicWrite(key,{...current,workspaces:current.workspaces.map(w=>w.id===id?next:w)});return value;
-      });
-    },
-    saveWorkspaceResource(key, id, field, value, expectedProfileRevision, expectedRevision) {
-      return serializeWrite(async () => {
-        if (!["job", "variant", "task"].includes(field)) throw new Error("invalid_workspace_resource");
-        const current = await readEnvelope(key), item = current.workspaces.find((item) => item.id === id);
-        if (!item) throw new Error("job_workspace_not_found");
-        if (expectedProfileRevision !== undefined && current.profile.revision !== expectedProfileRevision)
-          throw new Error("profile_revision_conflict");
-        if (field === "job" && (value?.session?.committedAnalysis?.stageBContractVersion !== "v2" ||
-            !Array.isArray(value.sources))) throw new Error("invalid_job");
-        if (field === "job" && value.session.committedAnalysis.jdText !== item.confirmed_job_text) throw new Error("workspace_jd_conflict");
-        if (field === "variant" && (value?.schemaVersion !== 1 || !Array.isArray(value.experiences))) throw new Error("invalid_variant");
-        if (field === "variant" && ((item.variant?.revision ?? 0) !== expectedRevision ||
-            value.revision !== expectedRevision + 1)) throw new Error("variant_revision_conflict");
-        if(field==='variant'&&item.variant?.status==='reviewed'){
-          current.career??=emptyCareer();const saved=archiveResume(current,item);
-          if(!current.career.resumes.some(r=>r.id===saved.id))current.career.resumes.push(saved);
-        }
-        if (field === "task" && (item.task?.task_id ?? null) !== expectedRevision) throw new Error("superseded_task");
-        if (field === "task" && (value.job_workspace_id !== id || typeof value.task_id !== "string" ||
-            !["pending", "running", "completed", "failed", "interrupted"].includes(value.status))) throw new Error("invalid_task");
-        if(field==='job'&&value.session.committedAnalysis.decision&&!value.session.pendingEvidence?.length&&!value.session.error){
-          appendHistory(current,workspaceHistory(item,item.job));
-          const kind=item.job?.session?.committedAnalysis?.analysisId===value.session.committedAnalysis.analysisId?'update':'analysis';
-          appendHistory(current,workspaceHistory(item,value,kind));
-        }
-        const next = { ...item, [field]: value, updated_at: new Date().toISOString(),
-          ...(field==='job'&&item.origin_opportunity_id?{analysisOpportunityBinding:{id:item.origin_opportunity_id,
-            version:item.origin_opportunity_version??null,contentHash:item.origin_opportunity_hash??null,
-            confirmedJdHash:createHash('sha256').update(item.confirmed_job_text).digest('hex')}}:{}) };
-        await atomicWrite(key, { ...current, workspaces: current.workspaces.map((old) => old.id === id ? next : old) });
-        return value;
-      });
-    },
+    ...createDiscoveryStore({readCoreEnvelope,readEnvelope,atomicWrite,serializeWrite}),
+    ...createWorkspaceStore({readCoreEnvelope,readEnvelope,atomicWrite,serializeWrite}),
+    ...createWorkspaceRevisions({serializeWrite,readEnvelope,atomicWrite}),
     async readVariant(key) { return (await readCoreEnvelope(key)).variant; },
     readJob(key) { return hybrid.readBase(key,[],state=>state.job); },
     readTask(key,scope,id) { return hybrid.readBase(key,[],state=>selectTask(state,scope,id)); },

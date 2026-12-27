@@ -1,9 +1,12 @@
+// @ts-check
 import {readFileSync} from 'node:fs';
 import {crc32} from './public/docx-text.mjs';
 import {validStoredDocument} from './assistant-document-schema.mjs';
 
 const questionMotion=readFileSync(new URL('./public/assistant-question-motion.css',import.meta.url),'utf8');
-const escape=value=>value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+/** @param {string} value */
+const escape=value=>value.replace(/[&<>"']/g,ch=>(/** @type {Record<string,string>} */ ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]));
+/** @param {Record<string,string>} entries */
 function archive(entries){
  const local=[],central=[];let offset=0;
  for(const [name,xml] of Object.entries(entries)){
@@ -13,6 +16,7 @@ function archive(entries){
  }
  const directory=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(central.length/2,8);end.writeUInt16LE(central.length/2,10);end.writeUInt32LE(directory.length,12);end.writeUInt32LE(offset,16);return Buffer.concat([...local,directory,end]);
 }
+/** @param {import("../ui/src/agent-store-contract").StoredDocument} d @param {string} format */
 export function encodeAssistantDocument(d,format){
  validStoredDocument(d);
  if(format==='html'){
@@ -25,6 +29,7 @@ export function encodeAssistantDocument(d,format){
  const settingsType='application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml';
  const settings='<w:settings xmlns:w="'+w+'"><w:view w:val="print"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>';
  const normal='<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>';
+ /** @param {string} text */
  const p=(text,style='',fold=false)=>'<w:p>'+(style?'<w:pPr><w:pStyle w:val="'+style+'"/>'+(fold?'<w:outlineLvl w:val="0"/><w15:collapsed w:val="true"/>':'')+'</w:pPr>':'')+'<w:r>'+text.split(/\r?\n/).map(line=>'<w:t xml:space="preserve">'+escape(line)+'</w:t>').join('<w:br/>')+'</w:r></w:p>';
  let body=p(d.title,'Title');for(const s of d.sections){body+=p(s.heading,'Heading1',d.kind==='qa'&&s.type==='qa');if(s.type==='table')body+='<w:tbl><w:tblPr><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="DAD5E0"/>').join('')+'</w:tblBorders></w:tblPr><w:tblGrid>'+s.rows[0].map(()=>'<w:gridCol w:w="'+Math.floor(9000/s.rows[0].length)+'"/>').join('')+'</w:tblGrid>'+s.rows.map(r=>'<w:tr>'+r.map(t=>'<w:tc>'+p(t)+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>';else body+=p(s.type==='qa'?s.answer:s.body,s.type==='qa'?'Normal':'')}
  return archive({'[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'+(qa?'<Override PartName="/word/settings.xml" ContentType="'+settingsType+'"/>':'')+'</Types>',

@@ -1,3 +1,10 @@
+// @ts-check
+/** @typedef {import('./document-read-contract').PageItem} PageItem */
+/** @typedef {import('./document-read-contract').Span} Span */
+/** @typedef {import('./document-read-contract').PdfRuntime} PdfRuntime */
+/** @typedef {import('./document-read-contract').DocumentInput} DocumentInput */
+/** @typedef {import('./document-read-contract').ReadPdfOptions} ReadPdfOptions */
+/** @param {PageItem[]} items */
 function materialPageText(items) {
   const lines=[];
   let line='';
@@ -11,8 +18,9 @@ function materialPageText(items) {
 }
 // Rebuild straightforward horizontal pages from their positions rather than paint order.
 // Keep PDF.js's reading stream for layouts that are not safely expressible as one column.
+/** @param {PageItem[]} items */
 function positionedPageText(items) {
-  const visible=items.filter(item=>typeof item.str==='string'&&item.str.trim());
+  const visible=/** @type {import('pdfjs-dist/types/src/display/api').TextItem[]} */(items.filter(item=>typeof item.str==='string'&&item.str.trim()));
   if(visible.length<2)return materialPageText(items);
   const spans=[];
   for(const {str,transform:t,width,height} of visible){
@@ -20,6 +28,7 @@ function positionedPageText(items) {
     spans.push({str,x:t[4],y:t[5],right:t[4]+width,size:height||t[3]});
   }
   spans.sort((a,b)=>b.y-a.y||a.x-b.x);
+  /** @type {{y:number;size:number;parts:Span[]}[]} */
   const rows=[];
   for(const part of spans){
     let row=rows.at(-1);
@@ -43,6 +52,7 @@ function positionedPageText(items) {
   // Staggered column baselines may not share a row. Recurring, separated
   // left edges with overlapping vertical spans are not a safe one-column page.
   const longLines=lines.filter(line=>line.right-line.x>=line.size*9).sort((a,b)=>a.x-b.x);
+  /** @type {{x:number;top:number;bottom:number;count:number}[]} */
   const lanes=[];
   for(const line of longLines){
     let lane=lanes.at(-1);
@@ -70,6 +80,7 @@ function positionedPageText(items) {
   return out.join('\n');
 }
 // Only clean the editable résumé import; generic PDF consumers keep their original text.
+/** @param {string} text @param {{dropTrailingHeadings?:boolean}} options */
 export function cleanResumeImportText(text,{dropTrailingHeadings=false}={}) {
   const title=/^(?:个人简历|求职简历|简历|R\s*[EÉ]\s*S\s*U\s*M\s*[EÉ])[:：]?$/iu;
   const heading=/^(?:个人信息|基本信息|教育背景|教育经历|项目经历|工作经历|实习经历|实习经验|组织经历|校园经历|社会实践|技能与工具|专业技能|获奖情况|证书与荣誉|自我评价)[:：]?$/u;
@@ -83,22 +94,31 @@ export function cleanResumeImportText(text,{dropTrailingHeadings=false}={}) {
   return lines.join('\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 const damagedText=/[\uFFFD\u0000\p{Co}]/gu;
+/** @param {string} text */
 const keyOf=text=>text.normalize('NFKC').toLowerCase().replace(/[^\p{Letter}\p{Number}]/gu,'');
+/** @param {string} a @param {string} b */
 function nearLine(a,b){
   if(Math.min(a.length,b.length)<8||a.length/b.length<.75||b.length/a.length<.75||a.length>300||b.length>300)return false;
   if(a.match(/\d+/g)?.join()!==b.match(/\d+/g)?.join())return false;
+  /** @param {string} s */
   const bigrams=s=>new Set(Array.from({length:s.length-1},(_,i)=>s.slice(i,i+2)));
   const x=bigrams(a),y=bigrams(b);
   let matches=0;for(const gram of x)if(y.has(gram))matches++;
   return 2*matches/(x.size+y.size)>=.8;
 }
+/** @param {string} text @param {string} ocr */
 function addScanText(text,ocr){
   if(!keyOf(text))return ocr;
   const lines=text.split('\n');
   const existing=lines.map((line,i)=>({i,key:line.match(damagedText)?'':keyOf(line)})).filter(row=>row.key);
   if(!existing.length)return ocr;
-  const joined=existing.map(row=>row.key).join(''), seen=new Set(), inserts=new Map();
-  let cursor=0, lastAnchor=-1, staged=[];
+  const joined=existing.map(row=>row.key).join(''), seen=new Set();
+  /** @type {Map<number,string[]>} */
+  const inserts=new Map();
+  let cursor=0, lastAnchor=-1;
+  /** @type {string[]} */
+  let staged=[];
+  /** @param {number} index */
   function flush(index){
     if(!staged.length)return;
     inserts.set(index,[...(inserts.get(index)??[]),...staged]);staged=[];
@@ -121,24 +141,29 @@ function addScanText(text,ocr){
   for(let i=0;i<=lines.length;i++){
     if(inserts.has(i)){
       if(output.length&&output.at(-1)!=='')output.push('');
-      output.push(...inserts.get(i));
+      output.push(.../** @type {string[]} */(inserts.get(i)));
       if(i<lines.length&&lines[i])output.push('');
     }
     if(i<lines.length)output.push(lines[i]);
   }
   return output.join('\n');
 }
+/** @param {ArrayLike<number>} a @param {ArrayLike<number>} b */
 const times=(a,b)=>[
   a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],
   a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3]
 ];
+/** @param {import('pdfjs-dist').PDFPageProxy} page @param {PdfRuntime['OPS']} ops */
 async function substantialImage(page,ops){
   if(!ops||!page.getOperatorList||!page.getViewport)return false;
   const {width,height}=page.getViewport({scale:1});
   const pageArea=width*height;
   if(!pageArea)return false;
-  const {fnArray,argsArray}=await page.getOperatorList(), stack=[];
+  const {fnArray,argsArray}=await page.getOperatorList();
+  /** @type {number[][]} */
+  const stack=[];
   let matrix=[1,0,0,1],total=0;
+  /** @param {ArrayLike<number>} transform @param {number} [count] */
   function qualifies(transform,count=1){
     const area=Math.abs(transform[0]*transform[3]-transform[1]*transform[2])/pageArea;
     if(area>=.18)return true;
@@ -155,13 +180,15 @@ async function substantialImage(page,ops){
     // A small embedded headshot is not a text layer.
     else if((code===ops.paintImageXObject||code===ops.paintInlineImageXObject)&&qualifies(matrix))return true;
     else if(code===ops.paintImageXObjectRepeat&&args?.[3]?.length&&qualifies(times(matrix,[args[1],0,0,args[2]]),args[3].length/2))return true;
-    else if(code===ops.paintInlineImageXObjectGroup&&Array.isArray(args?.[1])&&args[1].some(part=>part.transform?.length===6&&qualifies(times(matrix,part.transform))))return true;
+    else if(code===ops.paintInlineImageXObjectGroup&&Array.isArray(args?.[1])&&args[1].some(/** @param {{transform?:number[]}} part */ part=>part.transform?.length===6&&qualifies(times(matrix,part.transform))))return true;
   }
   return false;
 }
+/** @param {DocumentInput} bytes @param {PdfRuntime} pdfjs @param {ReadPdfOptions} options */
 export async function extractPdfText(bytes, pdfjs, {preserveLines=false, cleanResume=false, maxPages=Infinity, pdfOptions, ocrPage, onUnreadablePages, onOcrPages, signal} = {}) {
   signal?.throwIfAborted();
   const task = pdfjs.getDocument({ ...pdfOptions, data: new Uint8Array(bytes), isEvalSupported:false, enableXfa:false });
+  /** @type {Promise<void>|undefined} */
   let destruction;
   const destroy=()=>destruction??=Promise.resolve().then(()=>task.destroy());
   const abort=()=>{void destroy().catch(()=>{});};
@@ -183,7 +210,7 @@ export async function extractPdfText(bytes, pdfjs, {preserveLines=false, cleanRe
         let text='',failed=false;
         try {
           const content = await page.getTextContent();
-          text=cleanResume && !((page.rotate??0)%360) ? positionedPageText(content.items) : preserveLines || cleanResume ? materialPageText(content.items) : content.items.map(item=>item.str??'').join(' ');
+          text=cleanResume && !((page.rotate??0)%360) ? positionedPageText(content.items) : preserveLines || cleanResume ? materialPageText(content.items) : /** @type {PageItem[]} */(content.items).map(item=>item.str??'').join(' ');
         }catch(error){
           signal?.throwIfAborted();
           if(!cleanResume||!onUnreadablePages)throw error;

@@ -3,7 +3,6 @@ body[data-route='/opportunities'] #opportunity-import-dialog.import-a{width:min(
 #opportunity-import-dialog.import-a>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 22px;border-bottom:1px solid var(--line);flex:none}
 #opportunity-import-dialog.import-a>header h2{font-size:20px;line-height:1.5;margin:0}
 #opportunity-import-dialog.import-a>header>button{width:34px;height:34px;min-height:34px;padding:7px;flex:none}
-#opportunity-import-dialog.import-a>header>button svg{width:18px;height:18px}
 #opportunity-import-dialog.import-a>.pool-task-body{padding:22px;min-height:0;overflow:auto;flex:1}
 #opportunity-import-dialog.import-a .workspace-section{margin:0;padding:0;border:0;background:transparent;min-width:0}
 #opportunity-import-dialog.import-a button:where(:not(.dialog-title-help)){display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:7px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13px;line-height:1.4;font-family:inherit;white-space:nowrap}

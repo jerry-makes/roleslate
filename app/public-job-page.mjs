@@ -1,17 +1,51 @@
+// @ts-check
+/** @import {PageCandidate, Posting} from '../ui/source-transport' */
+/** @typedef {Posting & {itemListElement?:unknown[];numberOfItems?:string|number;about?:Posting;name?:unknown;item?:string|{url?:string;'@id'?:string;name?:unknown;identifier?:string|{value?:unknown};hiringOrganization?:{name?:unknown}}}} ListNode */
 import {canonicalURL,plainText,sourceURL} from './job-source.mjs';
 import {parsePublicJob} from './public-job-parser.mjs';
 export const PAGE_READ_POLICY=Object.freeze({concurrency:3});
+/** @param {string} raw @param {string} type @returns {unknown[]} */
 function documents(raw,type){if(/json/.test(type)){try{return [JSON.parse(raw)];}catch{return [];}}const rows=[];for(const m of raw.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi))if(/type\s*=\s*["']application\/ld\+json["']/i.test(m[1]))try{rows.push(JSON.parse(m[2]));}catch{/* no repair or execution */}return rows;}
+/** @param {string} raw @param {string} type @param {string} url */
 export function publicPageCandidates(raw,type,url){
- const jobs=[],links=[],stack=documents(raw,type),visited=new WeakSet();let explicitlyEmpty=false;
+ const jobs=/** @type {Posting[]} */ ([]),links=/** @type {(Omit<PageCandidate,'url'> & {url:string})[]} */ ([]),stack=documents(raw,type),visited=new WeakSet();let explicitlyEmpty=false;
+ /** @param {unknown} s */
  const jobListLabel=s=>typeof s==='string'&&/招聘(岗位|职位)|岗位(列表|清单)|职位(列表|清单)|job (openings|listings|vacancies)|open positions/i.test(s);
  const pageLabel=plainText(raw.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]??'');
- while(stack.length){const v=stack.pop();if(!v||typeof v!=='object'||visited.has(v))continue;visited.add(v);if(Array.isArray(v)){for(const x of v)stack.push(x);continue;}const kinds=[v['@type']].flat();if(kinds.includes('ItemList')&&['0',0].includes(v.numberOfItems)&&(jobListLabel(v.name)||jobListLabel(pageLabel)||v.about?.['@type']==='JobPosting')&&Array.isArray(v.itemListElement)&&!v.itemListElement.length)explicitlyEmpty=true;if(kinds.includes('JobPosting')){jobs.push(v);continue;}if(kinds.includes('ListItem')){const item=v.item;const link=typeof item==='string'?item:item?.url??item?.['@id']??v.url;if(link)links.push({url:link,title:plainText(item?.name??v.name??''),expectedId:typeof item?.identifier==='string'?item.identifier:item?.identifier?.value,expectedCompany:typeof item?.hiringOrganization?.name==='string'?item.hiringOrganization.name:null});}for(const [k,x]of Object.entries(v))if(['@graph','itemListElement','item'].includes(k))stack.push(x);
+ while(stack.length){
+   const v=/** @type {ListNode|undefined} */ (stack.pop());
+   if(!v||typeof v!=='object'||visited.has(v))continue;
+   visited.add(v);
+   if(Array.isArray(v)){
+     for(const x of v)stack.push(x);
+     continue;
+   }
+   const kinds=[v['@type']].flat();
+   if(kinds.includes('ItemList')&&(v.numberOfItems==='0'||v.numberOfItems===0)&&
+      (jobListLabel(v.name)||jobListLabel(pageLabel)||v.about?.['@type']==='JobPosting')&&
+      Array.isArray(v.itemListElement)&&!v.itemListElement.length)explicitlyEmpty=true;
+   if(kinds.includes('JobPosting')){
+     jobs.push(v);
+     continue;
+   }
+   if(kinds.includes('ListItem')){
+     const item=typeof v.item==='string'?undefined:v.item;
+     const link=typeof v.item==='string'?v.item:item?.url??item?.['@id']??v.url;
+     if(link)links.push({
+       url:link,title:plainText(item?.name??v.name??''),
+       expectedId:typeof item?.identifier==='string'?item.identifier:item?.identifier?.value,
+       expectedCompany:typeof item?.hiringOrganization?.name==='string'?item.hiringOrganization.name:null
+     });
+   }
+   for(const [k,x]of Object.entries(v))if(['@graph','itemListElement','item'].includes(k))stack.push(x);
  }
- const rows=[],seen=new Map();let duplicates=0;
+ /** @type {PageCandidate[]} */
+ const rows=[],seen=/** @type {Map<string,PageCandidate>} */ (new Map());let duplicates=0;
+ /** @param {PageCandidate} row */
  const add=row=>{
   const identity=row.url?canonicalURL(row.url):JSON.stringify(row.posting),old=seen.get(identity);
   if(!old){seen.set(identity,row);rows.push(row);return;}
+  /** @param {PageCandidate} r */
   const facts=r=>[r.parsed?.job?.externalId??r.expectedId,r.parsed?.job?.company??r.expectedCompany];
   const previous=facts(old),next=facts(row);
   if(previous.some((v,i)=>v&&next[i]&&String(v)!==String(next[i]))){old.conflict=true;row.conflict=true;rows.push(row);return;}

@@ -1,3 +1,4 @@
+// @ts-check
 // Conservative local evidence relations. A word by itself never establishes fraud.
 const applicant=/(?:应聘者|求职者|候选人|应聘人员|应试人员|本人|个人|自行|自费|自付)/;
 const application=/(?:应聘|入职|录用|上岗|求职|面试|报名|招聘)/;
@@ -12,13 +13,27 @@ const employerPays=/(?:公司|企业|雇主|单位).{0,6}(?:承担|支付|报销
 const credentialApplication=/(?:应聘|面试|报名|入职|录用)(?:前|时)|(?:应聘者|求职者|候选人).{0,8}(?:需要|需|须|必须|提供|发送|提交|告知)|(?:招聘人员|招聘联系人|HR).{0,10}(?:索要|要求|收集)/;
 const anotherRole=/(?:另一个|其他|其它|其余|别的)(?:岗位|职位)|以下(?:多个|各|其他)?(?:岗位|职位)|防骗提醒|招聘防骗|诈骗案例/;
 const defence=/(?:防范|识别|检测|打击|治理|审核|研究|反作弊|风控).{0,16}(?:刷单|虚假订单|虚假交易|虚假评价)|(?:刷单|虚假订单|虚假交易).{0,12}(?:检测|识别|风控|治理|反作弊|分析|研究|监测)/;
-const parts=text=>String(text??'').match(/[^\n。！？；;]+/g)??[];
+/**
+ * @typedef {'description'|'requirements'|'rawContent'} TextField
+ * @typedef {[TextField,string]} EvidenceInput
+ * @typedef {'applicant_payment'|'training_loan'|'sensitive_application'|'identity_retention'|'fabricated_transaction'|'pay_before_placement'} Signal
+ * @typedef {{category:Signal,title:string,field:TextField,quote:string,verify:string}} Evidence
+ */
+
+/** @param {unknown} text */
+export const evidenceSentences=text=>String(text??'').match(/[^\n。！？；;]+/g)??[];
+/** @param {string} text */
 const split=text=>text.split(/[，,]|但是|但|不过|然而|并且|且/).map(s=>s.trim()).filter(Boolean);
 
+/** @param {EvidenceInput[]} fields */
 export function explicitJobRiskEvidence(fields){
- const result=[],seen=new Set();
+ /** @type {Evidence[]} */
+ const result=[];
+ /** @type {Set<Signal>} */
+ const seen=new Set();
+ /** @param {Signal} category @param {string} title @param {TextField} field @param {string} quote @param {string} verify */
  const add=(category,title,field,quote,verify)=>{if(seen.has(category))return;seen.add(category);result.push({category,title,field,quote,verify});};
- for(const [field,text]of fields)for(const sentence of parts(text)){
+ for(const [field,text]of fields)for(const sentence of evidenceSentences(text)){
   if(anotherRole.test(sentence))continue; // Do not borrow another role's or a warning example's instruction.
   const fragments=split(sentence);
   const contextual=application.test(sentence)&&!businessActor.test(sentence);

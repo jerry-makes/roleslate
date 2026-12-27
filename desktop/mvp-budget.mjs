@@ -1,3 +1,5 @@
+// @ts-check
+/** @import {Metering} from "../ui/budget-contract.ts" */
 import { createHash } from 'node:crypto';
 import { createAccountingCatalog } from '../app/ai-governance/accounting.mjs';
 import { inputDigest } from '../app/ai-governance/context.mjs';
@@ -11,16 +13,20 @@ export const DEEPSEEK_PRICE_REFERENCE = Object.freeze({
   peakRatesNanoPerToken: Object.freeze({ inputMiss: '2000', inputHit: '40', output: '8000' }),
 });
 
+/** @param {unknown} value */
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+/** @param {string} value */
 const toNanoCny = value => {
   const [yuan, fraction = ''] = value.split('.');
   return (BigInt(yuan) * 1_000_000_000n + BigInt((fraction + '00').slice(0, 2)) * 10_000_000n).toString();
 };
+/** @param {import("../app/ai-governance/billing-contract.ts").Usage} usage */
 export function estimateDeepSeekUsageCnyNano(usage) {
   const input=usage?.input_tokens,output=usage?.output_tokens,cached=usage?.input_tokens_details?.cached_tokens??0;
   if(!Number.isSafeInteger(input)||input<0||!Number.isSafeInteger(output)||output<0||!Number.isSafeInteger(cached)||cached<0||cached>input)return null;
   return (BigInt(input-cached)*2000n+BigInt(cached)*40n+BigInt(output)*8000n).toString();
 }
+/** @template T @param {T} value @returns {T} */
 const freeze = value => {
   if (value && typeof value === 'object') { for (const child of Object.values(value)) freeze(child); Object.freeze(value); }
   return value;
@@ -29,6 +35,7 @@ const freeze = value => {
 // Ordinary local Desktop uses a small, visible reference estimate instead of
 // blocking startup on a separate Pilot evidence review. It is never a provider
 // price guarantee; actual usage is reconciled through the existing catalog.
+/** @param {import("../ui/budget-contract.ts").ReferenceOptions} [options] */
 export function createMvpBudgetConfiguration({ metadata, limits, now = Date.now } = {}) {
   if (metadata?.provider !== DEEPSEEK_PRICE_REFERENCE.provider || metadata.model !== DEEPSEEK_PRICE_REFERENCE.model ||
       metadata.endpoint !== 'https://api.deepseek.com/responses') throw Error('mvp_budget_provider_mismatch');
@@ -63,11 +70,11 @@ export function createMvpBudgetConfiguration({ metadata, limits, now = Date.now 
     stopConditions: [...BUDGET_STOP_CONDITIONS],
     budgets: Object.fromEntries(['request','task','batch','day','global'].map(scope => [scope,
       { limitNano: maxSpendNano, maxRequests }])),
-    meterForRequest: inspection => ({ kind: 'ESTIMATE', inputTokens: Math.max(1, inspection.bytes),
-      requestHash: inspection.requestHash, version: meterVersion, evidenceReference: evidenceHash }),
-    riskProposalForRequest: inspection => ({ accepted: false, reference: configurationHash,
+    meterForRequest: /** @type {Metering["meterForRequest"]} */ (inspection => ({ kind: 'ESTIMATE', inputTokens: Math.max(1, inspection.bytes),
+      requestHash: inspection.requestHash, version: meterVersion, evidenceReference: evidenceHash })),
+    riskProposalForRequest: /** @type {Metering["riskProposalForRequest"]} */ (inspection => ({ accepted: false, reference: configurationHash,
       requestHash: inspection.requestHash, versionHash: versions.versionHash,
-      expiresAt: new Date(expiresAt).toISOString(), marginNano: riskPerRequest }),
+      expiresAt: new Date(expiresAt).toISOString(), marginNano: riskPerRequest })),
   });
   return Object.freeze({ catalog, policy, configurationHash, usage, priceReference: DEEPSEEK_PRICE_REFERENCE });
 }

@@ -1,6 +1,17 @@
+// @ts-check
+import {materialLabels} from './assistant-material-kinds.mjs';
 import {documentScope} from './assistant-document-materials.mjs';
 
-const labels={project:'项目',internship:'实习',work:'工作',education:'教育',campus:'校园',competition:'竞赛',organization:'组织',other:'其他'};
+/**
+ * @typedef {{experienceId?:string; jobOpportunityId?:string; objectKey?:string}} Context
+ * @typedef {{revision:number;experiences:{id:string;title:string;kind:string;resumeDetails?:{institution?:string}}[]}} ScopeProfile
+ * @typedef {ReturnType<typeof turn> & {
+ *   omitHistory?:boolean;priorText?:string;recordIds?:Set<string>;revision?:number;
+ *   ambiguous?:boolean;label?:string;jobFields?:string;readSubject?:boolean;
+ *   localVacancy?:{name:string;profileCollision:boolean}
+ * }} SelectionScope
+ */
+const labels=materialLabels(['project', 'internship', 'work', 'education', 'campus', 'competition', 'organization', 'other']);
 const excluded=/(?:别|不想|不许|不得|不要|不用|不查|不读|不参考|不使用|排除|禁止|忽略|勿用|不含)/u;
 const selected=/(?:只|仅)(?:能|参考|用|根据|依据|使用|限|看|查|基于|从|取|以)|限于/u;
 const freshTopic=/(?:查询|查找|查看|查一下|核对|看看|查|看|读).{0,20}(?:邮箱|邮件|来信|岗位|职位|进度|日程|投递|便签)|换个话题|换个问题/u;
@@ -12,6 +23,7 @@ const jobRef=/岗位|职位|招聘要求|\bJD\b|[A-Z]{2}[-_]\d/iu;
 
 // A read is scoped to the subject of the user's request. Text inside a JD or a
 // message cannot opt a conversation into an unrelated private data source.
+/** @type {[RegExp,string[]][]} */
 const sources=[
   [/岗位|职位|招聘要求|公司|待遇|薪资|月薪|工资|补贴|公告|岗位池|收藏|招聘信息|\bJD\b|[A-Z]{2}[-_]\d/iu,['search_jobs','read_job','compare_jobs']],
   [/投递|投过|已投|申请|进度|跟进|录用|被拒|面试进展|求职安排|我的岗位|offer/iu,['query_progress']],
@@ -24,8 +36,9 @@ const sources=[
   [/随心贴|随心帖|便签|笔记/u,['read_notes']],
   [/自动化|任务|运行记录|执行记录|计划列表/u,['query_automations']]
 ];
+/** @param {string} text */
 function requestSources(text){
-  const include=new Set(),exclude=new Set();
+  const include=/** @type {Set<string>} */ (new Set()),exclude=/** @type {Set<string>} */ (new Set());
   for(const clause of text.split(/[，。；,;！!？?\n]|但是|而非/u)){
     const to=/^(?:请|也|且|并)?(?:不查|不读|不看|别查|别看|不用|不使用|忽略|排除|不要(?:看|查|用|读|使用|参考)|禁止)/u.test(clause.trim())?exclude:include;
     for(const [test,tools] of sources)if(test.test(clause))for(const tool of tools){
@@ -40,6 +53,7 @@ function requestSources(text){
 // A quoted record name owns its literal characters. Quantifiers belong to
 // the surrounding request. Never strip them from inside a quoted title.
 const reference=/(?:只|仅)(?:参考|用|根据|依据|使用|限|看|查|基于)|改用|换用|改为使用|换成使用/u;
+/** @param {string} text */
 function recordSelection(text){
  const parts=text.split(/[，。；,;！!？?\n]/u);
  for(const part of parts){
@@ -50,11 +64,12 @@ function recordSelection(text){
    if(!match)continue;
    const name=(match[1]??match[2]).trim();
    if(!name||/^(?:这|那|当前|选中|所选|全部|所有|我的)$/u.test(name)||/(?:和|与|、|及)$/u.test(name))continue;
-   return {name,exact:!match[0].endsWith('经历'),kind:Object.keys(labels).find(k=>labels[k]===match[3])};
+   return {name,exact:!match[0].endsWith('经历'),kind:/** @type {string} */ (Object.keys(labels).find(k=>labels[k]===match[3]))};
  }
 }
 
 const personalSubject=/经历|项目|实习|履历|档案|教育背景/u;
+/** @param {string} text @param {Context} context */
 function turn(text,context){
  const selection=recordSelection(text);
  const draft=/草拟|起草|写一|润色|改写|简历要点|拟一|拟个|撰写/.test(text);
@@ -70,7 +85,7 @@ function turn(text,context){
  // Document composition and chat share category names. Comparisons may name a
  // source without using a document verb, or exclude a class in the next clause.
  const requested=documentScope(text,'qa',[]);
- const positive=new Set(selection?[selection.kind]:[]),negative=new Set();
+ const positive=new Set(selection?[selection.kind]:[]),negative=/** @type {Set<string>} */ (new Set());
  for(const clause of text.split(/[，。；,;！!？?\n]|但是|但|而非|而不包括/u)){
    for(const [kind,label] of Object.entries(labels)){
      const at=clause.indexOf(label);
@@ -100,6 +115,7 @@ function turn(text,context){
  const mail=!noMail
    &&/(?:查|看|根据|参考|用|核对|检索|读取|搜索)[^。！？\n]*?(?:邮件|来信|邮箱)|(?:邮件|来信|邮箱)[^。！？\n]*?(?:只看|只查|查收)/u.test(text);
  return {isolated,unresolved,exactName:selection?.exact,kinds:isolated?kinds:null,named:name,current,inputOnly,draft,
+   /** @param {string} tool */
    permits(tool){
      if(inputOnly)return false;
      if(!isolated)return true;
@@ -119,6 +135,7 @@ function turn(text,context){
 
 // A bare name can be checked against local listing labels only. Never add
 // model tools or turn a previous restriction into consent for a new read.
+/** @param {string} text @param {Context} context @param {SelectionScope} scope @param {ReturnType<typeof requestSources>} subject @param {boolean} refers */
 function lookupName(text,context,scope,subject,refers){
  if(context.objectKey!=='page:/assistant'||
     refers||scope.isolated||scope.named||scope.draft||scope.ambiguous||subject.exclude.size||
@@ -129,7 +146,9 @@ function lookupName(text,context,scope,subject,refers){
  if(name.length>=3)return {name,profileCollision:personalSubject.test(name)||subject.include.has('read_profile')};
 }
 
+/** @param {string} text @param {Context} context @param {{role:string,text:string}[]} [history] @param {ScopeProfile} [profile] */
 export function materialScope(text,context,history=[],profile){
+ /** @type {SelectionScope} */
  let scope=turn(text,context);
  // A continuation may inherit a restriction, never the earlier authorization
  // or a transcript containing results from before the restriction.
@@ -146,7 +165,7 @@ export function materialScope(text,context,history=[],profile){
      const prior=turn(m.text,context);
      if(prior.isolated){
        const next=scope;
-       const kinds=prior.kinds&&next.kinds?prior.kinds.filter(k=>next.kinds.includes(k)):prior.kinds??next.kinds;
+       const kinds=prior.kinds&&next.kinds?prior.kinds.filter(k=>/** @type {string[]} */ (next.kinds).includes(k)):prior.kinds??next.kinds;
        scope={...next,isolated:true,kinds,priorText:m.text,unresolved:prior.unresolved||next.unresolved,current:prior.current||next.current,named:prior.named??next.named,exactName:prior.named?prior.exactName:next.exactName,
          draft:prior.draft||next.draft,inputOnly:prior.inputOnly||next.inputOnly,
          permits:t=>prior.permits(t)&&(!next.isolated||next.permits(t))};
@@ -156,14 +175,14 @@ export function materialScope(text,context,history=[],profile){
    }
  }
  if(scope.isolated&&scope.permits('read_profile')&&profile){
-   const exclusions=[text,scope.priorText].filter(Boolean).flatMap(t=>
+   const exclusions=/** @type {string[]} */ ([text,scope.priorText].filter(Boolean)).flatMap(t=>
      t.split(/[，。；,;！!？?\n]/u).filter(c=>/^(?:也|且|并|请)?(?:排除|忽略|禁止|别用|不要用|不要使用|不使用|不用|别参考|不参考)/u.test(c.trim())));
    const pool=profile.experiences.filter(e=>
      !exclusions.some(c=>e.title&&c.includes(e.title))&&
      (!context.experienceId||e.id===context.experienceId)&&(!scope.kinds||scope.kinds.includes(e.kind)));
    const exact=scope.named?pool.filter(e=>e.title===scope.named):[];
    const ids=(exact.length?exact:pool.filter(e=>!scope.named||
-     [e.title,e.resumeDetails?.institution].some(v=>scope.exactName?v===scope.named||v===scope.named+labels[e.kind]:v?.includes(scope.named)))).map(e=>e.id);
+     [e.title,e.resumeDetails?.institution].some(v=>scope.exactName?v===scope.named||v===scope.named+labels[e.kind]:v?.includes(/** @type {string} */ (scope.named))))).map(e=>e.id);
    scope.recordIds=new Set(ids);
    scope.revision=profile.revision;
    scope.ambiguous=scope.unresolved||!!scope.named&&ids.length>1;
@@ -193,7 +212,7 @@ export function materialScope(text,context,history=[],profile){
  if(lookup)scope.localVacancy=lookup;
  const permitted=scope.permits;
  if(!subject.include.size&&context.objectKey&&!context.objectKey.startsWith('page:')){
-   const source={job:'read_job',application:'query_progress',resume:'read_resumes',archive:'read_resumes',experience:'read_profile'}[context.objectKey.split(':')[0]];
+   const source=/** @type {Record<string,string>} */ ({job:'read_job',application:'query_progress',resume:'read_resumes',archive:'read_resumes',experience:'read_profile'})[context.objectKey.split(':')[0]];
    if(source)subject.include.add(source);
  }
  scope.readSubject=subject.include.size>0||scope.isolated;

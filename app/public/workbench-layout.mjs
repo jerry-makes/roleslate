@@ -1,9 +1,12 @@
+// @ts-check
 import './session-navigation.mjs';
 import {installSidebarModes} from './sidebar-modes.mjs';
 import {openAISettings} from './ai-settings-surface.mjs';
 // Canonical V3 layout. Existing domain controllers retain ownership of state and requests.
-const $=id=>document.getElementById(id),route=document.body.dataset.route;
+/** @param {string} id @returns {HTMLElement} */
+const $=id=>/** @type {HTMLElement} */ (document.getElementById(id)),route=document.body.dataset.route;
 const sidebar=$('app-sidebar'),menu=$('shell-menu-open'),backdrop=$('shell-backdrop'),compactNav=matchMedia('(max-width:760px)');
+/** @param {boolean} open */
 const navigation=(open,{focus=true}={})=>{
  open=open&&compactNav.matches;
  sidebar.classList.toggle('mobile-open',open);
@@ -18,16 +21,18 @@ function placeNavigation(){
 placeNavigation();installSidebarModes(sidebar,compactNav);compactNav.addEventListener('change',placeNavigation);
 menu.onclick=()=>navigation(!sidebar.classList.contains('mobile-open'));
 $('shell-toggle').onclick=()=>navigation(false);
-sidebar.addEventListener('click',event=>{if(sidebar.classList.contains('mobile-open')&&event.target.closest('a[href]')&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey&&!event.button)navigation(false,{focus:false});});
+sidebar.addEventListener('click',event=>{if(sidebar.classList.contains('mobile-open')&&/** @type {Element} */ (event.target).closest('a[href]')&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey&&!event.button)navigation(false,{focus:false});});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector('dialog[open],:popover-open')&&sidebar.classList.contains('mobile-open'))navigation(false);});
 // A page may veto a navigation before Electron's native leave dialog.
 // A successor navigation owns the highlight if it supersedes that request.
+/** @type {number} */
 let restoreFrame;
-window.navigation?.addEventListener('navigate',()=>cancelAnimationFrame(restoreFrame));
-window.navigation?.addEventListener('navigateerror',()=>{
+/** @type {Window & {navigation?:EventTarget}} */ (window).navigation?.addEventListener('navigate',()=>cancelAnimationFrame(restoreFrame));
+/** @type {Window & {navigation?:EventTarget}} */ (window).navigation?.addEventListener('navigateerror',()=>{
   cancelAnimationFrame(restoreFrame);
   restoreFrame=requestAnimationFrame(()=>window.dispatchEvent(new Event('rail-navigation-cancelled')));
 });
+/** @param {Event & {viewTransition?:ViewTransition|null}} event */
 const respectMotionPreference=event=>{
   if(document.documentElement.dataset.reduceMotion==='true'||matchMedia('(prefers-reduced-motion: reduce)').matches)event.viewTransition?.skipTransition();
  };
@@ -35,7 +40,7 @@ const respectMotionPreference=event=>{
  addEventListener('pagereveal',respectMotionPreference);
 const main=document.querySelector('.content.page');
 function topTools(){
- const ai=document.querySelector('[data-ai-status],[data-ai-home]');if(ai){ai.hidden=route==='/api-config';ai.onclick=()=>void openAISettings(ai);}
+ const ai=/** @type {HTMLElement|null} */ (document.querySelector('[data-ai-status],[data-ai-home]'));if(ai){ai.hidden=route==='/api-config';ai.onclick=()=>void openAISettings(ai);}
  const note=document.querySelector('.note-quick-entry:not(.dialog-note-entry)');if(note&&!note.closest('dialog')&&note.parentElement!==$('v3-note-entry'))$('v3-note-entry').append(note);
  main?.querySelectorAll(':scope>header').forEach(head=>{head.classList.add('page-head');});
  for(const button of document.querySelectorAll('.suite-primary,.resume-primary,.managed-primary'))button.classList.add('primary');

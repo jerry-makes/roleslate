@@ -1,3 +1,9 @@
+// @ts-check
+/**
+ * @import {ActiveSource, AnalysisPass, AnalysisSession, ArchiveAnalyzer, ArchiveFact,
+ *   CandidateAnalysis, CandidateRequest, JobProfile, ManagedSession, UserEvidence} from './analysis-contract.ts'
+ * @typedef {{classification:string,requirement:string,jd_source_quote?:string}} SearchTerm
+ */
 import { splitJobContent } from './public/job-presentation.mjs';
 import { mergeLocalizedAnalysis } from "./analysis-update.mjs";
 import { randomUUID, createHash } from "node:crypto";
@@ -9,6 +15,7 @@ import { emptySession, commitEvidenceUpdate, failEvidenceUpdate } from "./sessio
 import { activeEvidenceSources, currentEvidenceForRefs, evidenceSnapshotId, inspectFactCorrections } from "./profile.mjs";
 import {factChangesFor,retiredFactReferences} from "./profile-fact-corrections.mjs";
 
+/** @param {ActiveSource[]} sources @param {UserEvidence[]} userEvidence */
 const sourcesWithAnswers = (sources,userEvidence) => sources
   .filter((source) => !userEvidence.some((item) => item.source === "user_provided" &&
     item.id === source.id)).concat(userEvidence
@@ -16,22 +23,26 @@ const sourcesWithAnswers = (sources,userEvidence) => sources
     item.answer_choice !== "unknown")
   .map((item) => ({ id: item.id, source: "user_provided", raw_text: item.raw_text })));
 
+/** @param {JobProfile} profile @param {UserEvidence[]} [userEvidence] @param {readonly SearchTerm[]} [requirements] */
 export const jobSources=(profile,userEvidence=[],requirements)=>sourcesWithAnswers(requirements?relevantJobFacts(profile,requirements):activeEvidenceSources(profile),userEvidence);
 
 const segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
 const generalWords = new Set('负责 参与 协助 完成 进行 使用 通过 具备 要求 相关 经验 能力 工作 项目 熟悉 熟练 优先 处理 良好 其他 公司 岗位 团队 实习 可以 需要 支持 包括 具有 以上 工作室 以及 了解 发现 根据 活动 业务 ability experience with and the for years work using knowledge required related skills strong team responsible'.split(' '));
+/** @param {string} value */
 export function evidenceTerms(value) {
   return new Set(Array.from(segmenter.segment(value.normalize('NFKC').toLowerCase()), part => part.segment)
     .filter(word => word.length >= 2 && /[\p{L}]/u.test(word) && !generalWords.has(word)));
 }
 
 // Rank the fact text per requirement. A matching experience title alone is insufficient.
+/** @param {JobProfile} profile @param {readonly SearchTerm[]} requirements  */
 export function relevantJobFacts(profile, requirements) {
   return selectFacts(activeEvidenceSources(profile),requirements);
 }
 
 // Before Stage A, the JD can indicate a possible match. Once its actual requirements
 // are available, use only those classifications, just as the analysis itself does.
+/** @param {JobProfile} profile @param {string} description @param {readonly SearchTerm[]} [requirements] */
 export function hasAnalysisArchiveMaterial(profile, description, requirements) {
   if (!description.trim()) return false;
   if (requirements) return relevantJobFacts(profile, requirements).length > 0;
@@ -47,6 +58,7 @@ export function hasAnalysisArchiveMaterial(profile, description, requirements) {
   return !!requirement && relevantJobFacts(profile, [{classification:'core',requirement}]).length > 0;
 }
 
+/** @template T @param {(T & {raw_text:string})[]} sources @param {readonly SearchTerm[]} requirements  */
 function selectFacts(sources,requirements) {
   if (!sources.length) return [];
   const terms = sources.map(item => evidenceTerms(item.raw_text));
@@ -60,9 +72,11 @@ function selectFacts(sources,requirements) {
   return sources.filter((_,index)=>relevant.has(index));
 }
 
+/** @param {JobProfile} profile @param {AnalysisPass|null} committed @param {string} [jdText] */
 export function jobFactChanges(profile,committed,jdText){
   const view=inspectFactCorrections(profile);
   if(!view.updates.size&&!view.issues.size&&!view.derived.size)return null;
+  /** @type {Map<string,Pick<ArchiveFact,"id"|"hash"|"quote">>} */
   const refs=new Map((committed?.archiveFacts??[]).map(row=>[row.id,row]));
   for(const row of committed?.candidateAnalysis?.assessments??[])for(const item of row.candidate_evidence??[])
     if(!refs.has(item.source_id))refs.set(item.source_id,{id:item.source_id,quote:item.source_quote});
@@ -84,12 +98,15 @@ export function jobFactChanges(profile,committed,jdText){
   return {corrected:past?.corrected??[],needsReview:[...needsReview.values()],retained,outdated:!!past};
 }
 
+/** @param {JobProfile} profile @param {ActiveSource[]} sources */
 export function factReferences(profile, sources, {managed=false}={}) {
   const owners = new Map(profile.evidence.map(item => [item.id,item.experienceId]));
   const names = new Map(profile.experiences.map(item => [item.id,item.title]));
-  return sources.map(s => ({id:s.id, hash:factHash(s), title:names.get(owners.get(s.id)) ?? '', ...(managed && s.source==='resume'?{fromProfileResume:true}:{})}));
+  return sources.map(s => ({id:s.id, hash:factHash(s), title:names.get(/** @type {string} */(owners.get(s.id))) ?? '', ...(managed && s.source==='resume'?{fromProfileResume:true}:{})}));
 }
+/** @param {Pick<ActiveSource,"source"|"raw_text">} s */
 const factHash = s => createHash('sha256').update(JSON.stringify([s.source,s.raw_text])).digest('hex');
+/** @param {JobProfile} profile @param {readonly ArchiveFact[]} refs */
 export function resolveJobFacts(profile, refs) {
   const active = new Map(activeEvidenceSources(profile).map(s => [s.id,s]));
   return refs.map(ref => {
@@ -99,11 +116,13 @@ export function resolveJobFacts(profile, refs) {
   });
 }
 
+/** @param {JobProfile} profile @param {readonly SearchTerm[]} requirements @param {string} resumeText */
 export function directJobFacts(profile, requirements, resumeText) {
   // The selected resume already supplies this exact passage, with its original locator.
   return relevantJobFacts(profile,requirements).filter(s=>s.source!=='resume'||!resumeText.includes(s.raw_text));
 }
 
+/** @param {ArchiveAnalyzer} analyze @param {ActiveSource[]} sources @returns {(request:CandidateRequest)=>ReturnType<ArchiveAnalyzer>} */
 export function directCandidate(analyze, sources, materialKind = 'resume') {
   return ({requirements,resumeText,userEvidence=[],targetRequirementId,historyContext}) => {
     const material = !resumeText.trim() ? [] : [materialKind === 'material'
@@ -116,6 +135,7 @@ export function directCandidate(analyze, sources, materialKind = 'resume') {
   };
 }
 
+/** @param {JobProfile} profile @param {string} jdText @param {{analyzeJD?:ReturnType<typeof createStageAAnalyzer>,analyzeCandidate?:ArchiveAnalyzer,previous?:AnalysisSession|null,jobTitle?:string}} [options] */
 export async function analyzeProfileJob(profile, jdText, {
   analyzeJD = createStageAAnalyzer(), analyzeCandidate = createStageBV2Analyzer(),
   previous = null, jobTitle,
@@ -125,7 +145,7 @@ export async function analyzeProfileJob(profile, jdText, {
   const context={jobTitle};
   const cached=previous?.committedAnalysis?.jdText===jdText
     ?distinctJobRequirements(previous.committedAnalysis.requirements,jdText,context):[];
-  const stageA=cached.length?{ok:true,value:{requirements:cached}}:await analyzeJD(jdText,context);
+  const stageA=cached.length?{ok:/** @type {const} */(true),value:{requirements:cached}}:await analyzeJD(jdText,context);
   if(!stageA.ok)return {ok:false,failedStage:"A",error:stageA.error};
   const requirements=distinctJobRequirements(stageA.value.requirements,jdText,context);
   if(!requirements.length)return {ok:false,failedStage:"A",error:"invalid_structure"};
@@ -143,6 +163,7 @@ export async function analyzeProfileJob(profile, jdText, {
   const decision = aggregateDecision(requirements, stageB.value.assessments, {});
   const systemFollowUps = selectSystemFollowUps(requirements, stageB.value.assessments, decision,
     stageB.value.follow_up_candidates);
+  /** @type {ManagedSession} */
   const session = { ...emptySession(), jdText, phase: "analyzed", committedAnalysis: {
     analysisId: randomUUID(), archiveFacts: factReferences(profile,sources,{managed:true}), jdText, requirements, candidateAnalysis: stageB.value, decision,
     durationChoices: {}, systemFollowUps, answeredFollowUpIds: [],
@@ -151,12 +172,14 @@ export async function analyzeProfileJob(profile, jdText, {
   return { ok: true, session, sources };
 }
 
+/** @param {ManagedSession} session @param {JobProfile} profile @param {{analyzeCandidate?:ArchiveAnalyzer,originalSources?:ActiveSource[]}} [options] */
 export async function applyProfilePendingEvidence(session, profile, {
   analyzeCandidate = createStageBV2Analyzer(), originalSources,
 } = {}) {
   const pending = session.pendingEvidence[0], committed = session.committedAnalysis;
   if (!pending || committed?.stageBContractVersion !== "v2" || committed.stale ||
       (!originalSources && committed.evidenceSnapshotId !== evidenceSnapshotId(profile))) throw new Error("stale_profile_analysis");
+  /** @param {string} error */
   const failed = (error) => ({ ok: false, error, session: failEvidenceUpdate(session, pending.id) });
   const durationChoices = { ...committed.durationChoices };
   let candidateAnalysis = committed.candidateAnalysis;
@@ -169,7 +192,7 @@ export async function applyProfilePendingEvidence(session, profile, {
     // plus original facts applicable to these requirements, when continuing the saved report.
     const cited = new Set(committed.candidateAnalysis.assessments.flatMap(r=>r.candidate_evidence.map(e=>e.source_id)));
     const relevant = originalSources ? new Set(selectFacts(originalSources,committed.requirements).map(s=>s.id)) : null;
-    const facts = originalSources ? originalSources.filter(s=>cited.has(s.id)||relevant.has(s.id)) : relevantJobFacts(profile,committed.requirements);
+    const facts = originalSources ? originalSources.filter(s=>cited.has(s.id)||/** @type {Set<string>} */(relevant).has(s.id)) : relevantJobFacts(profile,committed.requirements);
     const sources = sourcesWithAnswers(facts,userEvidence);
     if (!sources.length) return failed("no_active_evidence");
     const outputs = [];
@@ -187,6 +210,7 @@ export async function applyProfilePendingEvidence(session, profile, {
   return { ok: true, session: commitEvidenceUpdate(session, pending.id, candidateAnalysis, decision, durationChoices) };
 }
 
+/** @param {ManagedSession} session @param {JobProfile} profile @param {{analyzeCandidate?:ArchiveAnalyzer}} [options] */
 export async function applyProfileProactiveEvidence(session, profile, {
   analyzeCandidate = createStageBV2Analyzer(),
 } = {}) {
@@ -205,6 +229,7 @@ export async function applyProfileProactiveEvidence(session, profile, {
     committed.durationChoices) };
 }
 
+/** @param {ManagedSession} session @param {ActiveSource[]} previousSources @param {JobProfile} profile @param {{analyzeCandidate?:ArchiveAnalyzer}} [options] */
 export async function refreshProfileJob(session, previousSources, profile, {
   analyzeCandidate = createStageBV2Analyzer(),
 } = {}) {
@@ -238,6 +263,7 @@ export async function refreshProfileJob(session, previousSources, profile, {
   return commitRefreshedJob(session, profile, candidateAnalysis, currentSources);
 }
 
+/** @param {ManagedSession} session @param {JobProfile} profile @param {CandidateAnalysis} candidateAnalysis @param {ActiveSource[]} currentSources */
 function commitRefreshedJob(session, profile, candidateAnalysis, currentSources) {
   const committed = session.committedAnalysis;
   const decision = aggregateDecision(committed.requirements, candidateAnalysis.assessments,
@@ -254,6 +280,7 @@ function commitRefreshedJob(session, profile, candidateAnalysis, currentSources)
   error: null }, sources: currentSources };
 }
 
+/** @template {{committedAnalysis:object|null}} S @param {S} session */
 export function markProfileJobStale(session) {
   if (!session?.committedAnalysis) return session;
   return { ...session, committedAnalysis: { ...session.committedAnalysis, stale: true } };

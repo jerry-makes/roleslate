@@ -1,10 +1,18 @@
+// @ts-check
+/**
+ * @typedef {import('../app/discovery-contract.ts').RegisteredSource} Registered
+ * @typedef {Pick<Registered,'adapterId'|'sourceUrl'|'name'|'enabled'>} Entry
+ * @typedef {{editDiscoverySources(key:string, edit:(rows:Registered[])=>Registered[]):Promise<unknown>}} DirectoryStore
+ */
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {atomicJson,readJson} from './settings.mjs';
 import {newDiscoverySource,DISCOVERY_LIMITS,validateDiscoverySources} from '../app/discovery-source.mjs';
 
+/** @param {Pick<Entry,'adapterId'|'sourceUrl'>} row */
 const identity=row=>row.adapterId+'\n'+row.sourceUrl;
+/** @param {{version:number,sources:Entry[]}} bundle @returns {Registered[]} */
 export function validateDistributedSources(bundle,now=new Date().toISOString()){
  if(bundle?.version!==1||Object.keys(bundle).sort().join()!=='sources,version'||!Array.isArray(bundle.sources)||bundle.sources.length>DISCOVERY_LIMITS.sources)throw Error('invalid_distributed_sources');
  const ids=new Set();
@@ -21,12 +29,13 @@ export function validateDistributedSources(bundle,now=new Date().toISOString()){
  });
 }
 
+/** @param {{store:DirectoryStore,key:string,settingsDirectory:string,file:string}} options */
 export async function installDistributedSources({store,key,settingsDirectory,file}){
  let raw;
- try{raw=await readFile(file);}catch(error){if(error.code==='ENOENT')return 0;throw error;}
+ try{raw=await readFile(file);}catch(error){if((/** @type {NodeJS.ErrnoException} */(error)).code==='ENOENT')return 0;throw error;}
  if(raw.byteLength>512*1024)throw Error('invalid_distributed_sources');
  const digest=createHash('sha256').update(raw).digest('hex'),marker=join(settingsDirectory,'distributed-job-sources-v1.json');
- if((await readJson(marker,null))?.digest===digest)return 0;
+ if((/** @type {{digest?:unknown}|null} */(await readJson(marker,null)))?.digest===digest)return 0;
  const incoming=validateDistributedSources(JSON.parse(raw.toString('utf8')));
  let added=0;
  await store.editDiscoverySources(key,rows=>{

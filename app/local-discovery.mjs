@@ -1,15 +1,30 @@
+// @ts-check
+/** @typedef {import('./discovery-contract.ts').Opportunity} Opportunity */
+/** @typedef {import('./discovery-contract.ts').LocalAdapter} LocalAdapter */
+/** @typedef {import('./discovery-contract.ts').SearchPage} SearchPage */
+/** @typedef {import('./discovery-contract.ts').Direction} Direction */
 import { randomUUID } from "node:crypto";
 import { opportunityFromSource, dedupeOpportunities } from "./job-discovery.mjs";
 
+/** @param {string|null} [value] */
 export const normalizeRegion = (value = "") => String(value).trim().replace(/^浙江[·省\s]*/, "").replace(/市$/, "");
+/** @template {Opportunity} T @param {T[]} rows @param {import('./discovery-contract.ts').LocalFilters} [criteria] */
 export function filterOpportunities(rows, { location = "", source = "", job_type = "" } = {}) {
   return rows.filter((row) => (!location || normalizeRegion(row.location) === normalizeRegion(location)) &&
     (!source || row.source_id === source || row.source_name === source || row.source_refs?.some(ref => ref.id === source || ref.name === source)) && (!job_type || row.employment_type === job_type));
 }
+/** @param {{adapters?:LocalAdapter[], now?:()=>number, cacheMs?:number}} [options] */
 export function createLocalDiscovery({ adapters = [], now = Date.now, cacheMs = 60000 } = {}) {
-  const cache = new Map(), running = new Set(), starts = new Map();
+  /** @typedef {{expires:number, value:SearchPage}} Entry */
+  /** @type {Map<string,Entry>} */
+  const cache = new Map();
+  /** @type {Set<string>} */
+  const running = new Set();
+  /** @type {Map<string,number>} */
+  const starts = new Map();
   return { name: "本地岗位来源", configured: adapters.some((item) => item.capabilities.search), filters: ["location", "source"],
     sources: adapters.map(({ id, name, capabilities }) => ({ id, name, capabilities })),
+    /** @param {import('./discovery-contract.ts').LocalQuery} input @param {Direction|null} [direction] */
     async search(input, direction = null) {
       if (!adapters.some(item => item.capabilities.search)) throw new Error('search_source_not_configured');
       const keyword = input.query ?? input.keyword;
@@ -25,7 +40,7 @@ export function createLocalDiscovery({ adapters = [], now = Date.now, cacheMs = 
       for (const adapter of selected) {
         if (!adapter.capabilities.search) { statuses.push({ id: adapter.id, name: adapter.name, status: "unsupported", count: 0 }); continue; }
         const cacheKey = JSON.stringify([adapter.id, query]);
-        let output = cache.get(cacheKey)?.expires > now() && !input.refresh ? cache.get(cacheKey).value : null;
+        let output = (/** @type {number} */(cache.get(cacheKey)?.expires)) > now() && !input.refresh ? (/** @type {Entry} */(cache.get(cacheKey))).value : null;
         let cached = !!output;
         if (!output) {
           if (running.has(adapter.id) || now() - (starts.get(adapter.id) ?? -Infinity) < (adapter.minimumIntervalMs ?? 2000)) {
@@ -38,12 +53,12 @@ export function createLocalDiscovery({ adapters = [], now = Date.now, cacheMs = 
             const action = Promise.resolve().then(() => adapter.search({ ...query,
               location: adapter.capabilities.location ? query.location : "", job_type: adapter.capabilities.job_type ? query.job_type : "" }, { signal }));
             action.then(() => running.delete(adapter.id), () => running.delete(adapter.id));
-            output = await Promise.race([action, new Promise((_, fail) => { timer = setTimeout(() => fail(new Error("source_timeout")), timeout); })]);
+            output = await Promise.race([action, /** @type {Promise<never>} */(new Promise((_, fail) => { timer = setTimeout(() => fail(new Error("source_timeout")), timeout); }))]);
             if (!output || !Array.isArray(output.results)) throw new Error("invalid_source_result");
             cache.set(cacheKey, { expires: now() + cacheMs, value: output });
-            if (cache.size > 30) cache.delete(cache.keys().next().value);
+            if (cache.size > 30) cache.delete(/** @type {string} */(cache.keys().next().value));
           } catch (error) { statuses.push({ id: adapter.id, name: adapter.name,
-            status: ["source_access_required", "SOURCE_REQUIRES_MANUAL_IMPORT"].includes(error.message) ? "manual_required" : "temporary_failure", count: 0 }); continue; }
+            status: ["source_access_required", "SOURCE_REQUIRES_MANUAL_IMPORT"].includes((/** @type {Error} */(error)).message) ? "manual_required" : "temporary_failure", count: 0 }); continue; }
           finally { clearTimeout(timer); }
         }
         try {

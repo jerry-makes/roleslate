@@ -1,12 +1,49 @@
+// @ts-check
+/**
+ * @typedef {{chapter:string, index:number, visitedBranch?:string}} TourPosition
+ * @typedef {{text?:RegExp,spot?:string,before?:string,popover?:boolean,ready?:string,
+ *   fallback?:{target:string,description:string}}} DemoOptions
+ * @typedef {{label:string,target:string,description:string,prepare?:string,preferred?:string,tab?:string,
+ *   node?:string,links?:string[],match?:RegExp,preferFooter?:boolean,final?:boolean,
+ *   demo?:DemoOptions & {trigger:string}} & DemoOptions} TourStep
+ * @typedef {{name:string,path:string,branch?:string,steps:TourStep[]}} Chapter
+ */
+
+/** @param {string} chapter @returns {TourPosition} */
+const first=chapter=>({chapter,index:0});
+
 // Only open existing read-only surfaces. No saves, authorizations or requests to a model.
+/** @param {string} label
+ * @param {string} target
+ * @param {string} description
+ * @param {Partial<TourStep>} [options]
+ * @returns {TourStep} */
 const step = (label, target, description, options = {}) => ({label, target, description, ...options});
+/** @param {string} label
+ * @param {RegExp} match
+ * @param {string} node
+ * @param {string} description
+ * @param {string[]} [links]
+ * @returns {TourStep} */
 const stage = (label, match, node, description, links = []) =>
   step(label, '.job-stage-flow, .journey-question, .round2-job-stages, .time-job-lists .ui-empty', description, {prepare:'stage',match, node, links});
+/** @param {string} label
+ * @param {string} tab
+ * @param {string} description
+ * @param {Partial<TourStep>} [options]
+ * @returns {TourStep} */
 const jobTab = (label, tab, description, options = {}) =>
   step(label, '.mj-tabs, .mj-panel[data-management-tab="'+tab+'"], .roadmap-tab-sample', description, {prepare:'job-tab',tab,...options});
+/** @param {string} label
+ * @param {string} target
+ * @param {string} description
+ * @param {string} trigger
+ * @param {Partial<TourStep>} [options]
+ * @returns {TourStep} */
 const demo = (label,target,description,trigger,options={}) =>
   step(label,target,description,{...options,demo:{trigger,text:options.text,spot:options.spot,before:options.before,popover:options.popover,ready:options.ready,fallback:options.fallback}});
 
+/** @type {Record<string,Chapter>} */
 export const chapters = {
   home: {name:'总览', path:'/', steps:[
     step('先准备一段经历，再选岗位', '.overview-intro, .overview-stats', '第一次用，从“备材料”开始。没配 AI 也能手填经历、新增岗位、做简历、记进度。以后回到总览，就能看到要跟进的岗位、日程和邮件。'),
@@ -93,6 +130,7 @@ export const chapters = {
     step('从一份真实岗位开始', '', '先到“备材料”保存经历，再到“找机会”新增或挑选岗位。想重看时，打开对应页面，点右上角的问号。', {final:true})
   ]}
 };
+/** @type {Record<string,TourStep[]>} */
 const emptyResumeSteps={
   resume:[
     demo('创建第一份简历','dialog.resume-name-dialog[open]', '起一个好辨认的名称，选空白简历或参考结构。示例内容要换成自己的经历。','#resume-empty-create'),
@@ -103,24 +141,82 @@ const emptyResumeSteps={
     step('用 AI 另存岗位版','#rm-cards', '有了通用简历和目标岗位，打开简历点“优化为岗位版”，选岗位后点“AI 分析并优化”。核对改动并保存岗位版，原简历会保留。')
   ]
 };
+/** @param {TourPosition} current
+ * @param {boolean} empty */
 export function resumeTutorialStep(current,empty){
   return (empty?emptyResumeSteps[current.chapter]?.[current.index]:null)??stepOf(current);
 }
 export const spine = ['home','profile','assistant','pool','follow','stages','materials','submit','mail','calendar','end'];
 // Shared routes such as /my-jobs and /organizer start at their page chapter, not a later tutorial-only step.
+/** @param {string} path */
 export const chapterForPath = path => Object.keys(chapters).find(id=>id!=='end'&&chapters[id].path===path);
+/** @param {string} chapter */
 export const trailForChapter = chapter => {
   const parent=spine.find(id=>chapters[id].branch===chapter);
-  return (parent?[parent,chapter]:[chapter]).map(id=>({chapter:id,index:0}));
+  return (parent?[parent,chapter]:[chapter]).map(first);
 };
+/** @param {string} chapter */
 export const previousMainNodes = chapter => spine.slice(0,Math.max(0,spine.indexOf(chapter)))
   .flatMap(id=>chapters[id].steps.map(step=>step.node??id));
+/** @param {string} id */
 export const entryForNode = id => {
-  if(Object.hasOwn(chapters,id)&&id!=='end')return {chapter:id,index:0};
+  if(Object.hasOwn(chapters,id)&&id!=='end')return first(id);
   for(const [chapter,{steps}] of Object.entries(chapters)){
     const index=steps.findIndex(step=>step.node===id);
     if(index>=0)return {chapter,index};
   }
   return null;
 };
+/** @param {TourPosition} position */
 export const stepOf = ({chapter,index}) => chapters[chapter]?.steps[index];
+
+/** @param {TourPosition[]} trail
+ *  @param {(destination:string)=>boolean} accepts */
+export function canResume(trail,accepts) {
+  if(!Array.isArray(trail)||!trail.length||!trail.every(s=>stepOf(s)))return false;
+  return accepts(chapters[trail[trail.length-1].chapter].path);
+}
+
+/** @param {TourPosition[]} trail */
+export function advanceTrail(trail){
+  const {chapter,index}=trail[trail.length-1],section=chapters[chapter],main=spine.indexOf(chapter);
+  if(index+1<section.steps.length)trail.push({chapter,index:index+1});
+  else if(main<0){
+    while(trail.length&&trail[trail.length-1].chapter===chapter)trail.pop();
+  }
+  else if(main+1<spine.length)trail.push(first(spine[main+1]));
+  else return false;
+  return true;
+}
+
+/** @param {TourPosition[]} trail @param {TourPosition} step @param {ReadonlySet<string>} branches */
+export function visitNode(trail,step,branches){
+  const current=trail[trail.length-1];
+  if(step.chapter===current.chapter&&step.index===current.index)return false;
+  if(branches.has(step.chapter)&&branches.has(current.chapter)&&current.chapter!==step.chapter){
+    trail.push(trailForChapter(step.chapter)[0]);
+  }
+  trail.push(step);
+  return true;
+}
+
+/** @param {TourPosition[]} trail */
+export function enterBranch(trail){
+  const dest=chapters[trail[trail.length-1].chapter].branch;
+  if(!dest)return false;
+  trail.push(first(dest));
+  return true;
+}
+
+/** @param {TourPosition[]} trail */
+export function visitedNodes(trail){
+  const visited=new Set(previousMainNodes(trail[0].chapter));
+  const links=new Set(/** @type {string[]} */([]));
+  for(const item of trail){
+    const s=stepOf(item);
+    if(!s.final)visited.add(s.node??item.chapter);
+    if(item.visitedBranch)visited.add(item.visitedBranch);
+    for(const link of s.links??[])links.add(link);
+  }
+  return {visited,links};
+}

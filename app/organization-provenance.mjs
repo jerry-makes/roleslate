@@ -1,10 +1,35 @@
+// @ts-check
+/**
+ * @typedef {import('./organization-contract').Span} Span
+ * @typedef {import('./organization-contract').Section} Section
+ * @typedef {import('./organization-contract').Scope} Scope
+ * @typedef {import('./organization-contract').Binding} Binding
+ * @typedef {import('./organization-contract').Answer} Answer
+ * @typedef {import('./organization-contract').Question} Question
+ * @typedef {import('./organization-contract').Fact & {organizationSpan:Span,organizationQuote:string}} Fact
+ * @typedef {import('./organization-contract').Previous} Previous
+ * @typedef {import('./organization-contract').AnalysisOrigin} AnalysisOrigin
+ * @typedef {import('./organization-contract').Pending} Pending
+ * @typedef {import('./organization-contract').Context} Context
+ * @typedef {import('./organization-contract').Item} Item
+ * @typedef {import('./organization-contract').Reply} Reply
+ * @typedef {import('./organization-contract').Located} Located
+ * @typedef {import('./organization-contract').Row} Row
+ * @typedef {import('./organization-contract').Grounded} Grounded
+ * @typedef {import('./organization-contract').Suggestion} Suggestion
+ * @typedef {import('./organization-contract').Material} Material
+ * @typedef {import('./experience-document.mjs').Details} Details
+ * @typedef {import('./organization-import-coverage.mjs').ProviderFact} ProviderFact
+ */
 import {educationFieldPoint,experiencePeriod,standaloneExperienceDate} from './public/resume-experience-source.mjs';
 
 import {reportArchiveFieldQuestions} from './public/experience-fields.mjs';
 
 // Work only against the material of this proposal. Positions refer to the unmodified UTF-16 input.
+/** @param {string} text @param {number[]} [cuts] */
 export function sourceSections(text,cuts=[]) {
  const starts=[0,...cuts],paragraphs=[0,...Array.from(text.matchAll(/\r?\n[ \t]*\r?\n[ \t]*/g),m=>m.index+m[0].length)];
+ /** @param {string} part */
  const hasHeading=part=>/^[^\n。！？；;：:]{1,100}\r?\n\S/.test(part.trimStart());
  const headed=hasHeading(text.slice(0,paragraphs[1]));
  for(let i=1;i<paragraphs.length;i++){
@@ -18,6 +43,7 @@ export function sourceSections(text,cuts=[]) {
  return sorted.map((start,i)=>({id:'s'+(i+1),start,end:sorted[i+1]??text.length,text:text.slice(start,sorted[i+1]??text.length)}));
 }
 
+/** @param {string} text @param {string|undefined} quote @param {number} start @param {number} end */
 export function uniqueSpan(text,quote,start,end) {
  if(!quote)return null;
  const at=text.indexOf(quote,start);
@@ -26,6 +52,7 @@ export function uniqueSpan(text,quote,start,end) {
  return next>=0&&next+quote.length<=end?null:{start:at,end:at+quote.length};
 }
 
+/** @param {Pending} proposal @param {Answer[]} answers @param {string} source @param {AnalysisOrigin} [origin] */
 export function continuationContext(proposal,answers,source,origin) {
  if(!proposal||proposal.status!=='pending'||!Array.isArray(answers)||(!answers.length&&!proposal.candidate?.organizationAnswers?.length)||
     (proposal.analysisOrigin?.evidenceId??null)!==(origin?.evidenceId??null)||
@@ -35,7 +62,7 @@ export function continuationContext(proposal,answers,source,origin) {
  const required=origin?.evidenceId||proposal.draftMode==='description'?reportArchiveFieldQuestions(prior):[];
  let material=proposal.sourceText;
  for(const a of answers){
-  const owner=prior.experiences.find(e=>e.id===a.owner), index=prior.experiences.indexOf(owner);
+  const owner=prior.experiences.find(e=>e.id===a.owner), index=/** @type {readonly (typeof owner)[]} */ (prior.experiences).indexOf(owner);
   const original=typeof a.key==='string'?prior.organizationQuestions?.[Number(a.key.slice(2))]:null;
   const question=/^q:\d+$/.test(a.key)&&original?.item_index===index&&original.question===a.original?original:
    prior.evidence.find(f=>a.key==='f:'+f.id&&f.experienceId===a.owner&&f.organizationNeedsConfirmation&&f.question===a.original)??
@@ -54,13 +81,16 @@ export function continuationContext(proposal,answers,source,origin) {
 }
 
 // Inline accounts can introduce separate named settings without using headings or blank lines.
+/** @param {Section} section */
 function narrativeIntervals(section){
+ /** @type {{at:number,subject:string}[]} */
  const starts=[];
  const introductions=/(?:^|(?<=[。！？；;\n]))[ \t]*(?:(?:我|本人)(?:曾经?)?)?在(?!该|此|这[个段次]|同一|本次)([^，,。！？；;\r\n]{2,72}?(?:实习|工作|项目|活动|比赛|竞赛|实践|志愿服务|任职|就读))(?:期间|时|中|里)[，,]/gu;
  for(const m of section.text.matchAll(introductions))starts.push({at:section.start+m.index,subject:m[1]});
  if(starts.length<2||new Set(starts.map(m=>m.subject)).size!==starts.length)return [];
  return starts.map((m,i)=>({...section,start:i?m.at:section.start,end:starts[i+1]?.at??section.end}));
 }
+/** @param {string} source @param {Item[]} items @param {Section[]} sections */
 function scopesFor(source,items,sections) {
  const intervals=new Map(sections.map(s=>[s.id,narrativeIntervals(s)]));
  const scopes=items.map(item=>{
@@ -71,7 +101,7 @@ function scopesFor(source,items,sections) {
    headed.length===1?headed[0]:cited.length===1?cited[0]:null;
   if(!selected||headed.length&&!headed.includes(selected)||item.source_id&&!item.source_anchor?.trim())return null;
   if(item.source_anchor&&!uniqueSpan(source,item.source_anchor,selected.start,selected.end))return null;
-  const spans=intervals.get(selected.id);
+  const spans=/** @type {Section[]} */ (intervals.get(selected.id));
   if(spans.length){
    const quotes=[item.source_anchor,...(item.facts??[]).filter(f=>{
     const span=uniqueSpan(source,f.source_quote,selected.start,selected.end);
@@ -89,13 +119,15 @@ function scopesFor(source,items,sections) {
  // Evidence and titles are compared in source order, independently of model ordering.
  for(const section of sections){
   const owners=scopes.map((s,i)=>s?.id===section.id&&['experience','education'].includes(items[i].category)?i:-1).filter(i=>i>=0);
-  if(owners.length<2||intervals.get(section.id).length)continue;
+  if(owners.length<2||/** @type {Section[]} */ (intervals.get(section.id)).length)continue;
   // Ground co-located events by their own verbatim passages, even when their
   // display titles are paraphrases. Shared wording alone never establishes a boundary.
+  /** @type {Map<string|undefined,number>} */
   const anchors=new Map();
   for(const i of owners){const q=items[i].source_anchor;anchors.set(q,(anchors.get(q)??0)+1);}
   const regions=owners.map(i=>{
-   const item=items[i],scope=scopes[i];
+   const item=items[i],scope=/** @type {Scope} */ (scopes[i]);
+   /** @type {Set<string|undefined>} */
    const quotes=new Set((item.facts??[]).filter(f=>!f.needs_confirmation).map(f=>f.source_quote));
    if(anchors.get(item.source_anchor)===1)quotes.add(item.source_anchor);
    let region=null;
@@ -106,23 +138,26 @@ function scopesFor(source,items,sections) {
    return region;
   });
   if(regions.every(Boolean)){
-   regions.sort((a,b)=>a.start-b.start);
-   if(regions.every((r,j)=>!j||regions[j-1].end<=r.start)){
-    for(const r of regions)scopes[r.i]={...scopes[r.i],start:r.start,end:r.end,text:source.slice(r.start,r.end)};
+   const complete=/** @type {(Span & {i:number})[]} */ (regions);
+   complete.sort((a,b)=>a.start-b.start);
+   if(complete.every((r,j)=>!j||complete[j-1].end<=r.start)){
+    for(const r of complete)scopes[r.i]={.../** @type {Scope} */ (scopes[r.i]),start:r.start,end:r.end,text:source.slice(r.start,r.end)};
     continue;
    }
   }
-  const marks=owners.map(i=>({i,span:uniqueSpan(source,items[i].title,section.start,section.end)})).filter(m=>m.span).sort((a,b)=>a.span.start-b.span.start);
+  const marks=/** @type {{i:number,span:Span}[]} */ (owners.map(i=>({i,span:uniqueSpan(source,items[i].title,section.start,section.end)})).filter(m=>m.span)).sort((a,b)=>a.span.start-b.span.start);
   for(const m of marks){
    const next=marks.find(n=>n.span.start>m.span.start);
    if(marks.some(n=>n.span.start!==m.span.start)){
-    scopes[m.i].start=m.span.start;scopes[m.i].end=next?.span.start??section.end;
+    /** @type {Scope} */ (scopes[m.i]).start=m.span.start;/** @type {Scope} */ (scopes[m.i]).end=next?.span.start??section.end;
    }
   }
  }
  return scopes;
 }
+/** @param {Span} a @param {Span} b */
 const overlaps=(a,b)=>a.start<b.end&&b.start<a.end;
+/** @param {Previous|undefined} prior @param {Scope} scope @param {Item} item @param {Located[]} facts */
 function previousOwner(prior,scope,item,facts) {
  if(!prior)return null;
  const metas=prior.organizationItems??[];
@@ -140,6 +175,7 @@ function previousOwner(prior,scope,item,facts) {
  return exact.length===1&&!hits.length?exact[0]:null;
 }
 
+/** @param {string} previous @param {string} next */
 function updatedArtifactHandoff(previous,next) {
  const artifact=next.match(/^(?:把|将)(?:修订|修正|校正|校订|复核|核对|确认|最终|上述|这份|这批|更新|整理|汇总|编制|制作|去重)(?:后的|过的|的)?([^，。；;\n]{1,16}?)(?:交给|移交给|提交给|交付给|发给)/)?.[1];
  return artifact&&/(?:复核|核对|校对|清点|盘点|修订|修正|校正|整理|汇总|编制|制作|更新)/.test(previous)&&
@@ -152,12 +188,16 @@ function updatedArtifactHandoff(previous,next) {
     !/(?:同事|对方|队友|客户)(?:负责|完成|复核|校对)/.test(previous);
 }
 
+/** @param {Located[]} facts @param {string} source */
 function chainFacts(facts,source) {
- const sorted=[...facts].sort((a,b)=>a.span.start-b.span.start||b.span.end-a.span.end),joined=[];
+ const sorted=[...facts].sort((a,b)=>a.span.start-b.span.start||b.span.end-a.span.end),joined=/** @type {Located[]} */ ([]);
+ /** @param {string} s */
  const clausesOf=s=>s.normalize('NFKC').split(/[,，。；;！!]/).map(c=>c.replace(/\s+/g,'')).filter(Boolean);
+ /** @param {string[]} whole @param {string[]} part */
  const covers=(whole,part)=>part.length>0 && part.every(clause=>whole.includes(clause));
  // Remove repeated clauses only when both facts cite overlapping evidence from this event.
  // A covered shorter claim adds nothing; a different action or number remains.
+ /** @type {Located[]} */
  const grounded=[];
  for(const fact of sorted){
   const clauses=clausesOf(fact.text);
@@ -185,6 +225,7 @@ function chainFacts(facts,source) {
    const dependency=/^(?:[,，]\s*|[。；;]\s*(?=随后|之后|据此|以此|完成后|核对后|测试通过后|验证后))$/.test(gap);
    const result=/^(?:(?:随后|之后|据此|以此|完成后|核对后|测试通过后|验证后)[，,]?\s*|(?:将|把).{1,48}(?:交给|提交|交付|移交|发给|汇总成|整理为)|形成|从而)/.test(f.source_quote);
    // A text edit or summary may contain information absent from a short quote.
+   /** @param {Located} g */
    const literal=g=>g.source_quote.includes(g.text.replace(/[。.!！]+$/,'').trim());
    const otherEvent=/另(?:一|外|行)|其他(?:活动|项目|事项|任务)|与此同时/.test(f.source_quote);
    const refersBack=/^(?:据此|以此|从而|形成|测试通过后|验证后)/.test(f.source_quote);
@@ -206,6 +247,7 @@ function chainFacts(facts,source) {
 // A clipped quote can omit a preceding denial. Mixed statements must still contain
 // affirmative source support for the claimed action or skill.
 const deniedAction=/^(?:(?:本人|我|个人|此前|之前|也|但|并|还|目前|暂时|实际|当时)\s*)*(?:没有|没|未曾|尚未|从未|并未|未)(?:曾经?|独立|直接|实际|亲自|单独)*(?:做过?|撰写|编写|写过?|进行|负责|承担|组织|设计|开发|参与|使用|掌握|接触|主持)/u;
+/** @param {string} material @param {Span} span @param {ProviderFact} fact @param {Item} item */
 function supportsParticipation(material,span,fact,item){
  const prefix=material.slice(Math.max(0,span.start-120),span.start).split(/[，,。！？；;\n]/).at(-1);
  const clauses=(prefix+material.slice(span.start,span.end)).split(/[，,。！？；;\n]/).map(s=>s.trim()).filter(Boolean);
@@ -214,9 +256,11 @@ function supportsParticipation(material,span,fact,item){
  const claims=item.category==='skill'?[item.title,fact.text]:[fact.text];
  return claims.every(s=>affirmative.some(c=>c.includes(s.trim().replace(/[。.!！]+$/,''))));
 }
+/** @param {string} source @param {Reply} value @param {Context} [ctx] */
 export function groundedItems(source,value,ctx={}) {
  const base=source.slice(0,ctx.baseEnd??source.length),sections=sourceSections(base,ctx.importCuts);
  const scopes=scopesFor(base,value.items,sections);
+ /** @type {Row[]} */
  const rows=[];
  const sourceClauses=base.split(/[，,。！？；;\n]/).map(s=>s.trim());
  for(const [i,item] of value.items.entries()){
@@ -236,7 +280,7 @@ export function groundedItems(source,value,ctx={}) {
    const local=rawFacts.find(g=>g.source_quote===f.source_quote&&g.text===f.text);
    const matches=owned.map(b=>({b,span:uniqueSpan(source,f.source_quote,b.start,b.end)})).filter(r=>r.span);
    if(matches.length===1&&!local){
-    const {b,span}=matches[0],answer=source.slice(b.start,b.end);
+    const {b,span}=/** @type {{b:Binding,span:Span}} */ (matches[0]),answer=source.slice(b.start,b.end);
     if((b.field==='content'||item.category==='skill')&&!supportsParticipation(source,span,f,item))return [];
     if(b.field!=='content'&&/不确定|不清楚|记不清|不记得|并非|不是|没有|未担任|另(?:一个|一项|一次)|大概|可能/.test(answer)&&
       (!f.needs_confirmation||f.source_quote!==answer))return [];
@@ -251,6 +295,7 @@ export function groundedItems(source,value,ctx={}) {
  }
  // With an explicit title/heading and overlapping literal evidence in the same event,
  // a redundant alias can contribute additional evidence. Never merge across sections.
+ /** @type {(Row & {safe?:Located[]})[]} */
  const winners=[];
  for(const row of [...rows].sort((a,b)=>Number(b.scope.headed)-Number(a.scope.headed)||a.index-b.index)){
   const peer=winners.find(p=>p.scope.id===row.scope.id&&p.scope.start===row.scope.start&&p.scope.end===row.scope.end&&p.item.category===row.item.category&&p.item.kind===row.item.kind&&
@@ -275,7 +320,7 @@ export function groundedItems(source,value,ctx={}) {
    const details={...row.item.details,...Object.fromEntries(Object.entries(peer.item.details??{}).filter(([,v])=>v))};
    if(peer.item.date_evidence && row.item.date_evidence){
     for(const key of Object.keys(peer.item.date_evidence)){
-     if(!peer.item.date_evidence[key] && row.item.details?.[key]===details[key])
+     if(!/** @type {Details} */ (peer.item.date_evidence)[key] && row.item.details?.[key]===details[key])
       peer.item={...peer.item,date_evidence:{...peer.item.date_evidence,[key]:row.item.date_evidence[key]}};
     }
    }
@@ -289,10 +334,11 @@ export function groundedItems(source,value,ctx={}) {
   r.safe=unclear?[]:r.facts.filter(f=>!rivals.some(other=>(other.scope.headed||!r.scope.headed)&&other.facts.some(g=>overlaps(g.span,f.span))));
   if(r.safe.length)r.safe=chainFacts(r.safe,source);
  }
- return winners.filter(r=>r.safe.length).sort((a,b)=>a.index-b.index);
+ return /** @type {Grounded[]} */ (winners).filter(r=>r.safe.length).sort((a,b)=>a.index-b.index);
 }
 
 // A period next to this unique heading belongs to the candidate even when the model only quoted its actions.
+/** @param {string} source @param {Span} scope @param {string} title */
 function headingPeriod(source,scope,title){
  const fragment=source.slice(scope.start,scope.end),lines=fragment.split(/\r?\n/);
  const hits=lines.map((line,i)=>({line,i})).filter(({line})=>line.includes(title)&&line.length<=140&&!/[。！？]/.test(line));
@@ -301,7 +347,7 @@ function headingPeriod(source,scope,title){
  const adjacent=lines.slice(i+1).find(s=>s.trim())?.trim();
  for(const quote of [suffix,adjacent]){
   const period=experiencePeriod(quote);
-  if(period&&!period.rest)return {period,quote};
+  if(period&&!period.rest)return {period,quote:/** @type {string} */ (quote)};
  }
  return null;
 }
@@ -312,17 +358,20 @@ const monthToken = /(?:19|20)\d{2}\s*[年./-]\s*\d{1,2}(?:\s*月(?:\s*\d{1,2}\s*
 const answerSubject = /^(?:我(?:的)?|本人(?:的)?)?(?:(?:(?:这(?:一)?段|这次|这份|本次|本段|该)[\p{Script=Han}]{0,8}?)?(?:实习|项目|工作|经历|活动|学业|学习))?/u;
 // Older organizers sometimes tagged a structural question as free text. Only
 // disambiguate a single explicit field; its answer still has to stand on its own.
+/** @param {string} question */
 const asksPeriod = question => /起止|(?:时间|日期|年月)(?:的)?(?:范围|区间|跨度)|(?:开始|起始).{0,8}(?:和|与|到|及|何时).{0,4}结束|(?:何时|哪年|哪月).{0,5}(?:至|到).{0,5}(?:何时|哪年|哪月)/.test(question??'');
+/** @param {Binding} binding */
 export function boundField(binding){
  if(binding.field!=='content')return binding.field;
  const q=binding.question??'';
- const fields=[
+ const fields=/** @type {[string,RegExp][]} */ ([
   ['role',/(?:职位|岗位|职务)(?:的)?名称|(?:担任|承担)(?:了)?(?:什么|哪个)(?:职位|职务|岗位|角色)/],
   ['start',/(?:开始|起始|入职|入学).{0,5}(?:年月|时间|日期|哪年|何时)|(?:哪年哪月|何时|什么时候).{0,3}(?:开始|入职|入学)/],
   ['end',/(?:结束|离职|毕业).{0,5}(?:年月|时间|日期|哪年|何时)|(?:哪年哪月|何时|什么时候).{0,3}(?:结束|离职|毕业)/],
- ].filter(([,pattern])=>pattern.test(q));
+ ]).filter(([,pattern])=>pattern.test(q));
  return fields.length===1?fields[0][0]:'content';
 }
+/** @param {string} raw */
 function roleClaim(raw){
  const text=raw.normalize('NFKC').trim().replace(/[。.!！]$/,'').trim();
  if(!text||/[？?]/.test(text)||/并非|(?:不|未|没|想|拟|将|会|可能|预计|计划|打算|考虑|希望|准备|代为|临时替).{0,6}(?:担任|出任|任职|岗位|职位)|(?:不确定|不记得|记不清|好像|也许|或者|另一段|其他经历|如果|但其实|并不是)/.test(text))return null;
@@ -334,6 +383,7 @@ function roleClaim(raw){
  if(!explicit&&!/^(?:[\p{L}\p{N}· -]{0,22})(?:实习生|工程师|设计师|分析师|专员|助理|经理|组长|队长|成员|志愿者|负责人|编辑|顾问|代表|老师|讲师|店员|职员|主管|总监|协调员|调度员)$/u.test(role))return null;
  return {role,organization:explicit?.[1]?.trim()};
 }
+/** @param {string} quote @returns {{role:string,organization?:string}|null} */
 function projectResponsibility(quote){
  const text=quote.trim(),match=text.match(/^(?:我|本人)?(?:主要)?((?:负责|承担)[^，,。；;！？\n]{2,48})(?=[，,。；;！？\n]|$)/u);
  // A responsibility phrased as a question or attributed to a different person is not a personal claim.
@@ -342,7 +392,9 @@ function projectResponsibility(quote){
  if(attribution)return /^(?:我|本人|我本人|我自己)$/.test(attribution[2])?{role:attribution[1]}:null;
  return {role:match[1]};
 }
+/** @param {string} source @param {Binding[]} answers @param {string|undefined} existingInstitution @param {string|undefined} kind */
 export function roleFromAnswers(source,answers,existingInstitution,kind){
+ /** @type {Map<string,Suggestion>} */
  const roles=new Map();
  for(const answer of answers){
   if(boundField(answer)!=='role')continue;
@@ -356,6 +408,7 @@ export function roleFromAnswers(source,answers,existingInstitution,kind){
  }
  return roles.size===1?roles.values().next().value:null;
 }
+/** @param {string} field @param {string} raw */
 function answerBoundary(field,raw){
  const text=raw.normalize('NFKC').trim().replace(/\s+/g,'').replace(/[。.!！]+$/u,'');
  const explicitNow=field==='end'&&text.match(/^(.+?)[,，;；。](?:预计|计划|预期)(?:于|在)?(?:19|20)\d{2}[^,，;；。]{0,15}(?:结束|毕业|离职)$/);
@@ -375,8 +428,11 @@ function answerBoundary(field,raw){
 }
 
 // Accept only an unambiguous date literal in a declared start/end field or its own answer.
+/** @param {string} source @param {Located[]} facts @param {Binding[]} answers @param {Span|null} [scope] @param {string} [title] */
 export function sourcedMonths(source,facts,answers,scope,title) {
+ /** @type {Record<string,Map<string,Suggestion>>} */
  const dates={start:new Map(),end:new Map()};
+ /** @param {string} key @param {string} raw @param {string} quote */
  function record(key,raw,quote){
   if(key==='end'&&/^(至今|迄今|目前|现在)[。.]?$/.test(raw.trim())){dates.end.set('至今',{value:'至今',quote,sourceType:'ai_quote',evidenceId:null,status:'suggested',needsReview:false});return;}
   const m=raw.trim().replace(/\s+/g,'').match(/^((?:19|20)\d{2})[年./-](\d{1,2})(?:月(?:(\d{1,2})[日号])?|[./-](\d{1,2}))?[。.]?$/);
@@ -387,7 +443,7 @@ export function sourcedMonths(source,facts,answers,scope,title) {
   if(!dates[key].has(value)||m[3]||m[4])dates[key].set(value,{value,quote,sourceType:'ai_quote',evidenceId:null,status:'suggested',needsReview:false});
  }
  for(const f of facts){
-  if(f.needs_confirmation || f.answer!==undefined && ['start','end'].includes(f.field))continue;
+  if(f.needs_confirmation || f.answer!==undefined && /** @type {readonly (string|undefined)[]} */ (['start','end']).includes(f.field))continue;
   for(const line of f.source_quote.split(/\r?\n/)){
    const period=experiencePeriod(line);
    if(period&&(period.label||!period.rest)){
@@ -419,8 +475,10 @@ export function sourcedMonths(source,facts,answers,scope,title) {
  return dates;
 }
 
+/** @param {string} s */
 const escapeRegex=s=>s.replace(/[.*+?^$()|[\]\\]/g,'\\$&');
 // Preserve dates of actual actions and the original quote. Trim only a grounded experience period.
+/** @param {Fact} fact @param {Details} fields */
 export function periodPoint(fact,fields){
  if(fact.organizationNeedsConfirmation)return null;
  const projected=educationFieldPoint(fact.text,fields);if(projected!==null&&educationFieldPoint(fact.organizationQuote,fields)!==null)return projected;
@@ -432,15 +490,17 @@ export function periodPoint(fact,fields){
 }
 // A standalone boundary or disclaimer supplies context, not a separate accomplishment.
 // Keep mixed sentences and qualifications attached to real work.
+/** @param {Fact} fact @param {Material} material */
 function contextOnlyPoint(fact,material){
  if(fact.organizationNeedsConfirmation)return false;
+ /** @param {unknown} s */
  const clean=s=>String(s??'').normalize('NFKC').replace(/[。.!！]+$/,'').trim();
  const text=clean(fact.text);
  const scopeOnly=/^(?:(?:本次|该|此次)?[^，,。；;：:\n]{0,16}(?:分析|统计|覆盖|数据|工作|项目|职责)?范围(?:仅|只)?(?:限于?|涵盖|包括|覆盖|为|是)|(?:这些|本次|此次|以上)(?:分析|数据|结论|统计)(?:仅|只)(?:限于?|覆盖|针对|适用于?))[^，,。；;：:\n]{1,32}$/;
  const generic=/^(?:(?:以上|上述)(?:仅|只是)?(?:为|是)?(?:本人|我)?(?:的)?(?:个人)?(?:工作|实习|项目)?(?:经历|总结|描述|情况)(?:总结)?|(?:以上|本次)(?:数据|结论|内容)?仅供参考|不代表(?:全(?:行业|公司|部门|市)|所有门店)(?:的)?(?:情况|表现|水平)?|不能据此推断(?:全行业|其他门店)(?:的)?(?:情况|表现)?)$/;
  if(generic.test(text))return true;
  if(scopeOnly.test(text)){
-  const subject=text.split(/限于?|涵盖|包括|覆盖|适用于?|为|是/).at(-1);
+  const subject=/** @type {string} */ (text.split(/限于?|涵盖|包括|覆盖|适用于?|为|是/).at(-1));
   if(!/(?:开发|分析了|整理|核对|复核|编制|绘制|制作|搭建|设计|维护|交付|交接|撰写|调研|测算|比较|优化|建议|跟进|负责|提升|降低|完成|编写)/.test(subject))return true;
  }
  const span=fact.organizationSpan;
@@ -456,8 +516,11 @@ function contextOnlyPoint(fact,material){
 }
 // Keep every quotation and its owner intact. Only shorten the editable display
 // text. Separate events or independently supplied answers do not share a key.
+/** @param {Fact[]} facts @param {Binding[]} answers */
 export function conciseExperiencePoints(facts,answers){
+ /** @type {{span:Span,answer?:Binding,keys:string[],lists:string[],separate:boolean}[]} */
  const seen=[];
+ /** @param {string} text */
  const signature=text=>text.normalize('NFKC').replace(/\s+/g,'')
   .replace(/^(?:我们|我)(?=使用|按|比较|对比|核对|用)/,'')
   .replace(/^(按[\p{L}]{1,8})?对比/u,'$1比较')
@@ -468,6 +531,7 @@ export function conciseExperiencePoints(facts,answers){
  // a follow-up confirms a new use of an already-listed measure set, keep the
  // new use without enumerating all the same measures twice.
  const metrics=/(对比|比较|列出|列示|并列呈现|统计|记录)((?:各|每个|不同)[\p{L}]{1,6}的)?([\p{L}\d%]{2,16}(?:、[\p{L}\d%]{2,16})+(?:(?:以及|及|和|与)[\p{L}\d%]{2,16})?)$/u;
+ /** @param {string} clause */
  const measureList=clause=>{
   const m=clause.match(metrics);if(!m)return null;
   const terms=m[3].split(/、|以及|和|与|及/);
@@ -479,7 +543,7 @@ export function conciseExperiencePoints(facts,answers){
   const quote=fact.organizationQuote??'',continuing=answer?.field==='content'&&reference.test(answer.question+' '+quote)&&!separate.test(quote);
   const earlier=seen.filter(entry=>!entry.separate&&!separate.test(quote)&&(overlaps(entry.span,span)||continuing&&!entry.answer));
   const keys=new Set(earlier.flatMap(entry=>entry.keys)),lists=new Set(earlier.flatMap(entry=>entry.lists));
-  const ownKeys=[],ownLists=[],parts=[];
+  const ownKeys=/** @type {string[]} */ ([]),ownLists=/** @type {string[]} */ ([]),parts=[];
   const chunks=fact.text.match(/[^，。；！？]+[，。；！？]*/gu)??[];
   let changed=false;
   for(const chunk of chunks){
@@ -489,7 +553,7 @@ export function conciseExperiencePoints(facts,answers){
    const adoption=clause.match(/^([^，。；！？]{0,32}?(?:建议|方案|做法|流程|模板|设计|报告|清单))被(?:负责[^，。；！？]{1,20}的)?(?:同事|同学|组员)(?:所)?(采纳|采用|使用)(?:了)?$/u);
    const active=clause.match(/^(?:负责[^，。；！？]{1,20}的)?(?:同事|同学|组员)(采纳|采用|使用)了(?:这个|这项|这份|该)(建议|方案|做法|流程|模板|设计|报告|清单)$/u);
    if(adoption||active){
-    const subject=adoption?.[1]??active[2],verb=adoption?.[2]??active[1];
+    const subject=adoption?.[1]??/** @type {RegExpMatchArray} */ (active)[2],verb=adoption?.[2]??/** @type {RegExpMatchArray} */ (active)[1];
     if(quote.includes(verb)&&!/(?:未|没(?:有)?|不会|尚未)(?:被)?(?:采纳|采用|使用)|可能|预计/.test(quote)){
      clause=subject+(verb==='采纳'?'获采纳':'已被'+verb);changed=true;
     }
@@ -514,17 +578,19 @@ export function conciseExperiencePoints(facts,answers){
   if(changed){
    if(!parts.length){fact.text='';continue;}
    // Keep a single grounded point when a later answer only repeats its wording.
-   const last=parts.at(-1);if(/[。；！？]$/.test(fact.text)&&!/[。！？]$/.test(last.punctuation))last.punctuation='。';
+   const last=/** @type {typeof parts[number]} */ (parts.at(-1));if(/[。；！？]$/.test(fact.text)&&!/[。！？]$/.test(last.punctuation))last.punctuation='。';
    else if(last.punctuation==='，')last.punctuation='';
    const compact=parts.map(part=>part.clause+part.punctuation).join('');
    fact.organizationOriginalText??=fact.text;fact.text=compact;fact.sourceQuote=compact;
   }
  }
 }
+/** @param {Fact} fact @param {Details} fields @param {Material} [material] */
 export function fieldOnly(fact,fields,material){
  if(material&&contextOnlyPoint(fact,material))return true;
  if(periodPoint(fact,fields)==='')return true;
  if(fact.organizationNeedsConfirmation)return false;
+ /** @param {unknown} s */
  const strip=s=>String(s??'').trim().replace(/[。.!！]$/,'');
  const text=strip(fact.text),quote=strip(fact.organizationQuote);
  if(text===quote){
@@ -545,12 +611,12 @@ export function fieldOnly(fact,fields,material){
  }
  for(const [k,v] of Object.entries(fields)){
   if(!v)continue;
-  const s=escapeRegex(v),patterns={
+  const s=escapeRegex(v),patterns=/** @type {Record<string,string>} */ ({
    institution:'(?:(?:组织|单位|学校|公司)[：:]\\s*)?'+s+'|(?:这次|本次)?(?:校园活动|活动|项目|实习|工作|竞赛)?由'+s+'(?:组织|举办|主办|承办)',
    role:'(?:(?:我|本人)?(?:担任|担任了|是)|(?:角色|职位|职务|岗位)[：:]\\s*)?'+s,
    major:'(?:(?:所学)?专业[：:]\\s*)?'+s,degree:'(?:(?:学历|学位)[：:]\\s*)?'+s,
    location:'(?:(?:工作地点|地点|所在城市)[：:]\\s*)?'+s,courses:'(?:(?:主修|相关|主要)?课程[：:]\\s*)?'+s,
-  };
+  });
   if(patterns[k]){
    const only=new RegExp('^(?:'+patterns[k]+')$');
    if(only.test(text)&&only.test(quote))return true;

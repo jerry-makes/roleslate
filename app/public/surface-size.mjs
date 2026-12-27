@@ -1,11 +1,22 @@
+// @ts-check
+/**
+ * @typedef {{width:number,height:number}} Size
+ * @typedef {{element:HTMLElement,size:Size,animation:Animation|null,fits?:HTMLElement[]|null}} Transition
+ */
 // Follow intrinsic border-box changes after a content switch. Measure live nodes,
 // so a reversed transition starts at the size already on screen.
-import {reducedSurfaceMotion} from './surface-motion.mjs';
+import {reducedSurfaceMotion,managedDialog} from './surface-motion.mjs';
 
-const watched=new WeakMap(), running=new Set();
+/** @type {WeakMap<HTMLElement,()=>void>} */
+const watched=new WeakMap();
+/** @type {Set<Transition & {viewport?:string}>} */
+const running=new Set();
+/** @param {HTMLElement} element */
 const box=element=>({width:element.offsetWidth,height:element.offsetHeight});
+/** @param {Size} a @param {Size} b */
 const same=(a,b)=>a.width===b.width&&a.height===b.height;
 const viewport=()=>innerWidth+'x'+innerHeight;
+/** @param {Transition} state */
 function stop(state){
  const animation=state.animation;
  state.animation=null;
@@ -15,12 +26,20 @@ function stop(state){
  state.fits=null;
  delete state.element.dataset.surfaceResizing;
 }
+/** @param {Transition & {viewport?:string}} state */
+function settle(state){
+ stop(state);
+ state.viewport=viewport();
+ state.size=box(state.element);
+}
+/** @param {Transition} state @param {Size} from @param {Size} to */
 function move(state,from,to){
  stop(state);
  state.size=to;
  if(!from.width||!from.height||!to.width||!to.height||same(from,to)||reducedSurfaceMotion())return;
+ /** @type {Keyframe[]} */
  const frames=[{},{}];
- for(const key of ['width','height'])if(from[key]!==to[key]){
+ for(const key of /** @type {const} */ (['width','height']))if(from[key]!==to[key]){
   frames[0][key]=from[key]+'px';
   frames[1][key]=to[key]+'px';
  }
@@ -28,7 +47,7 @@ function move(state,from,to){
  // Measure at natural size, before applying the old dimensions. Never mask
  // real overflow, even on a small screen. Restore the normal ports at finish or cancellation.
  if(to.height>from.height||to.width>from.width){
-  const ports=[state.element,...state.element.querySelectorAll('.drawer-body,.dialog-body,.ui-dialog-body,.resume-history-list,[data-scroll-pane]')];
+  const ports=[state.element,.../** @type {NodeListOf<HTMLElement>} */(state.element.querySelectorAll('.drawer-body,.dialog-body,.ui-dialog-body,.resume-history-list,[data-scroll-pane]'))];
   state.fits=ports.filter(node=>node.clientHeight&&node.scrollHeight<=node.clientHeight&&node.scrollWidth<=node.clientWidth&&
     [getComputedStyle(node).overflowY,getComputedStyle(node).overflowX].includes('auto'));
   for(const port of state.fits)port.dataset.surfaceFits='';
@@ -41,21 +60,25 @@ function move(state,from,to){
 }
 // A disclosure inside a live results page must not start watching unrelated
 // search/filter refreshes. Resize only around this explicit layout change.
+/** @param {HTMLElement} element @param {()=>void} update */
 export function resizeSurfaceOnce(element,update){
  const from=box(element);
  for(const active of running)if(active.element===element)stop(active);
  update();
- const state={element};
+ /** @type {Transition} */
+ const state={element,size:from,animation:null};
  move(state,from,box(element));
  return ()=>{if(state.animation)stop(state);};
 }
 
+/** @param {HTMLElement} element @param {Size} [from] */
 export function watchSurfaceSize(element,from){
  if(!element||watched.has(element))return;
+ /** @type {Transition & {viewport:string}} */
  const state={element,size:box(element),viewport:viewport(),animation:null};
  function changed(){
-  if(!element.isConnected||element.tagName==='DIALOG'&&!element.open)return;
-  if(viewport()!==state.viewport){stop(state);state.viewport=viewport();state.size=box(element);return;}
+  if(!element.isConnected||element.tagName==='DIALOG'&&!/** @type {HTMLDialogElement} */(element).open)return;
+  if(viewport()!==state.viewport){settle(state);return;}
   const anim=state.animation;
   if(!anim){move(state,state.size,box(element));return;}
   // Inspect the natural destination without painting it or interrupting the
@@ -81,16 +104,17 @@ export function watchSurfaceSize(element,from){
  watched.set(element,()=>{observer.disconnect();resting.disconnect();element.removeEventListener('load',changed,true);stop(state);watched.delete(element);});
  if(from)move(state,from,state.size);
 }
+/** @param {HTMLElement} element */
 export function unwatchSurfaceSize(element){watched.get(element)?.();}
 export const visibleSurfaceSize=box;
 if(typeof document!=='undefined'){
  document.addEventListener('beforetoggle',event=>{
-  const d=event.target;
-  if(!d.matches('dialog:not(#context-rail-dialog,#job-agent)'))return;
-  if(event.newState==='closed'){unwatchSurfaceSize(d);return;}
+  const d=/** @type {HTMLElement} */(event.target);
+  if(!managedDialog(d))return;
+  if(/** @type {ToggleEvent} */(event).newState==='closed'){unwatchSurfaceSize(d);return;}
   requestAnimationFrame(()=>{if(d.open&&d.isConnected)watchSurfaceSize(d);});
  },true);
- const cancelRunning=()=>{for(const state of running){stop(state);state.viewport=viewport();state.size=box(state.element);}};
+ const cancelRunning=()=>{for(const state of running)settle(state);};
  window.addEventListener('resize',cancelRunning);
  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',cancelRunning);
  new MutationObserver(cancelRunning).observe(document.documentElement,{attributes:true,attributeFilter:['data-reduce-motion']});

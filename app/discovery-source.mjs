@@ -1,3 +1,5 @@
+// @ts-check
+/** @typedef {import('./discovery-contract.ts').RegisteredSource} RegisteredSource */
 import { randomUUID } from 'node:crypto';
 import { sourceURL,sourceHash } from './job-source.mjs';
 import { identifyBeisenSource } from './beisen-adapter.mjs';
@@ -5,6 +7,7 @@ import {identifyHotjobSource} from './hotjob-adapter.mjs';
 import {identifyBeisenApiSource} from './beisen-api-adapter.mjs';
 import {identifyBrowserAts} from './browser-ats-adapter.mjs';
 
+/** @param {string} value */
 export function identifyAutomaticSource(value){const url=sourceURL(value);
   if(url.hostname.endsWith('.zhiye.com'))return identifyBeisenApiSource(value);
   if(url.hostname.endsWith('.hotjob.cn'))return identifyHotjobSource(value);
@@ -13,10 +16,12 @@ export function identifyAutomaticSource(value){const url=sourceURL(value);
   if(url.protocol==='https:'&&!url.hash&&/(?:\/(?:feed|rss|atom)(?:\/)?$|\.(?:rss|atom|xml)$)/i.test(url.pathname))return {adapterId:'public_feed',board:sourceHash(url.href).slice(0,40),sourceUrl:url.href};
   throw Error('discovery_source_unsupported');
 }
+/** @param {{sourceUrl:string}} source */
 export const automaticSourceId=source=>{const info=identifyAutomaticSource(source.sourceUrl);return info.adapterId+':'+info.board;};
 
 export const DISCOVERY_LIMITS = Object.freeze({ candidates: 100, details: 50,
   concurrency: 3, runMs: 90000, previewMs: 30 * 60000, previews: 100, sources: 500 });
+/** @param {string} value */
 export function detectDiscoverySource(value) {
   const url = sourceURL(value);
   if(url.hostname.endsWith('.hotjob.cn'))return identifyHotjobSource(value);
@@ -31,6 +36,7 @@ export function detectDiscoverySource(value) {
 }
 const fields = ['id','name','sourceUrl','adapterId','enabled','createdAt','updatedAt','lastRunAt','lastSuccessAt','lastResultSummary'];
 const optional=['isNew','automatic','verification','foundFrom','jobCount','removedAt','migration'];
+/** @param {RegisteredSource[]} rows */
 export function validateDiscoverySources(rows) {
   if (!Array.isArray(rows) || new Set(rows.map(r => r?.id)).size !== rows.length) throw new Error('invalid_discovery_source');
   if(rows.filter(row=>row && !row.removedAt).length > DISCOVERY_LIMITS.sources) throw Error('discovery_source_capacity');
@@ -38,8 +44,8 @@ export function validateDiscoverySources(rows) {
     if (!row || fields.some(key=>!(key in row)) || Object.keys(row).some(key=>![...fields,...optional].includes(key)) ||
       !/^[a-f0-9-]{36}$/.test(row.id) || typeof row.name !== 'string' || !row.name.trim() || row.name.length > 200 ||
       typeof row.enabled !== 'boolean' || (row.automatic||['beisen_api','moka_public','feishu_public'].includes(row.adapterId)?identifyAutomaticSource(row.sourceUrl):detectDiscoverySource(row.sourceUrl)).adapterId !== row.adapterId ||
-      ['createdAt','updatedAt'].some(f => !Number.isFinite(Date.parse(row[f]))) ||
-      ['lastRunAt','lastSuccessAt'].some(f => row[f] !== null && !Number.isFinite(Date.parse(row[f])))) throw new Error('invalid_discovery_source');
+      (/** @type {const} */(['createdAt','updatedAt'])).some(f => !Number.isFinite(Date.parse(row[f]))) ||
+      (/** @type {const} */(['lastRunAt','lastSuccessAt'])).some(f => row[f] !== null && !Number.isFinite(Date.parse(row[f])))) throw new Error('invalid_discovery_source');
     if(row.isNew!==undefined&&typeof row.isNew!=='boolean'||row.automatic!==undefined&&typeof row.automatic!=='boolean'||row.jobCount!==undefined&&(!Number.isSafeInteger(row.jobCount)||row.jobCount<0||row.jobCount>10000))throw Error('invalid_discovery_source');
     if(row.removedAt!==undefined&&row.removedAt!==null&&!Number.isFinite(Date.parse(row.removedAt)))throw Error('invalid_discovery_source');
     if(row.migration!==undefined){
@@ -60,6 +66,7 @@ export function validateDiscoverySources(rows) {
   }
   return rows;
 }
+/** @param {string} value @param {string} name */
 export function newDiscoverySource(value, name, now = new Date().toISOString(), automatic=false) {
   const { adapterId, sourceUrl } = automatic?identifyAutomaticSource(value):detectDiscoverySource(value);
   return validateDiscoverySources([{ id: randomUUID(), name, sourceUrl, adapterId, enabled: true,

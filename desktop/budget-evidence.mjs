@@ -1,14 +1,20 @@
+// @ts-check
+/** @import {BudgetInput, ReviewOptions, EvidenceRecord, EvidenceRequest} from "../ui/budget-contract.ts" */
 import {readFile,lstat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {inputDigest} from '../app/ai-governance/context.mjs';
 import {createBudgetConfiguration} from './budget-config.mjs';
 
+/** @param {unknown} a @param {unknown} b */
 const same=(a,b)=>inputDigest(a)===inputDigest(b);
+/** @param {unknown} value @param {string[]} allowed */
 const keys=(value,allowed)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(k=>allowed.includes(k));
+/** @param {string} url */
 const official=url=>{
   try{const u=new URL(url);return u.protocol==='https:'&&u.hostname==='api-docs.deepseek.com'&&!u.port&&!u.username&&!u.password&&!u.search&&!u.hash;}catch{return false;}
 };
+/** @param {string} directory @param {string} name */
 async function readDocument(directory,name){
   const path=join(directory,name),stat=await lstat(path);
   if(stat.isSymbolicLink()||!stat.isFile()||stat.size>200000)throw Error('budget_evidence_file_denied');
@@ -19,12 +25,15 @@ async function readDocument(directory,name){
 
 // Main owns the review callback. JSON flags, env vars and renderer fields confer no trust.
 // Native review is an offline human attestation, not cryptographic proof of publication.
+/** @param {ReviewOptions} [options] */
 export function createBudgetEvidenceLoader({confirmNative,now=Date.now}={}){
+  /** @type {string | null} */
   let approvedHash=null,busy=false;
+  /** @param {string} directory @param {EvidenceRequest["metadata"]} metadata */
   const inspect=async(directory,metadata)=>{
     const root=await lstat(directory);if(root.isSymbolicLink()||!root.isDirectory())throw Error('budget_evidence_directory_denied');
-    const config=(await readDocument(directory,'ai-budget-config.json')).value;
-    const pack=(await readDocument(directory,'ai-budget-evidence.json')).value;
+    const config=/** @type {BudgetInput} */ ((await readDocument(directory,'ai-budget-config.json')).value);
+    const pack=/** @type {{formatVersion:number, binding:unknown, records:EvidenceRecord[]}} */ ((await readDocument(directory,'ai-budget-evidence.json')).value);
     const binding={provider:config.provider,model:config.model,endpoint:config.endpoint,modelRevision:config.price?.modelRevision,
       pricingVersion:config.price?.id,meterVersion:config.meter?.version};
     if(!keys(pack,['formatVersion','binding','records'])||pack.formatVersion!==1||!same(pack.binding,binding)||
@@ -59,20 +68,22 @@ export function createBudgetEvidenceLoader({confirmNative,now=Date.now}={}){
     const bundle=createBudgetConfiguration(config,{metadata,trustedEvidence:evidence.map(e=>e.contentHash),now});
     return {bundle,review:{binding,evidence,verification:config.price.evidence,budget:config.budget},hash:inputDigest([config,pack,evidence])};
   };
-  return Object.freeze({async load({directory,metadata,allowReview=false}={}){
+  return Object.freeze({
+    /** @param {EvidenceRequest} [options] */
+    async load({directory,metadata,allowReview=false}={}){
     if(busy)throw Error('budget_evidence_busy');busy=true;
     try{
-      const checked=await inspect(directory,metadata);
+      const checked=await inspect(/** @type {string} */ (directory),metadata);
       if(approvedHash!==checked.hash){
         if(!allowReview||typeof confirmNative!=='function')throw Error('budget_evidence_review_required');
         const result=await confirmNative(structuredClone(checked.review));
         if(result?.response!==1)throw Error('budget_evidence_not_approved');
-        const after=await inspect(directory,metadata);
+        const after=await inspect(/** @type {string} */ (directory),metadata);
         if(after.hash!==checked.hash)throw Error('budget_evidence_changed');
         approvedHash=checked.hash;
       }
       return Object.freeze({...checked.bundle,configurationHash:checked.hash});
-    }catch(error){if(error.code==='ENOENT')throw Error('budget_evidence_required');throw Error(/^budget_/.test(error.message)?error.message:'budget_evidence_invalid');}
+    }catch(error){if(/** @type {NodeJS.ErrnoException} */ (error).code==='ENOENT')throw Error('budget_evidence_required');throw Error(/^budget_/.test(/** @type {Error} */ (error).message)?/** @type {Error} */ (error).message:'budget_evidence_invalid');}
     finally{busy=false;}
   }});
 }

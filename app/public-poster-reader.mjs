@@ -1,18 +1,22 @@
+// @ts-check
+/** @import {MediaRequest} from '../ui/source-transport' */
+import {observeResolutionAbort} from './source-resolution-abort.mjs';
 import {randomUUID} from 'node:crypto';
 import {resolveSourceTarget,readPublicPage} from './job-source.mjs';
 import {officialArticleUrl,publicNoticeLink} from './public-notice.mjs';
 
+/** @param {string} url @param {MediaRequest} [options] */
 export async function readPublicPoster(url,{signal,resolve=resolveSourceTarget,read=readPublicPage,validator,beforeRead,maxBytes=720000}={}){
     const deadline=AbortSignal.timeout(10000);
     const bounded=signal?AbortSignal.any([signal,deadline]):deadline;
     bounded.throwIfAborted();
-    let onAbort;
-    const aborted=new Promise((_,reject)=>{onAbort=()=>reject(Error('poster_unavailable_link'));bounded.addEventListener('abort',onAbort,{once:true});});
+    const pending=observeResolutionAbort(bounded,()=>Error('poster_unavailable_link'));
     let target;
-    try{target=await Promise.race([resolve(url),aborted]);}finally{bounded.removeEventListener('abort',onAbort);}
+    try{target=await Promise.race([resolve(url),pending.interrupted]);}finally{pending.dispose();}
     bounded.throwIfAborted();
     // A changed destination requires a new article read. Never follow an image redirect.
     await beforeRead?.(target.url);
+    /** @type {Record<string,string>} */
     const headers={};
     if(validator?.url===target.url.href){
       if(validator.etag)headers['if-none-match']=validator.etag;
@@ -29,6 +33,7 @@ export async function readPublicPoster(url,{signal,resolve=resolveSourceTarget,r
     return {...result,url:target.url.href};
 }
 
+/** @param {string} article @param {string} image */
 function eligible(article, image) {
   const safe=publicNoticeLink(image,article);
   if(!safe)return false;
@@ -38,9 +43,12 @@ function eligible(article, image) {
 }
 
 // Only images offered by the inspected article receive a short-lived, profile-bound capability.
+/** @param {Pick<MediaRequest,'resolve'|'read'> & {now?:()=>number,ttl:number}} options */
 export function createPublicPosterReader({now=Date.now,ttl,resolve=resolveSourceTarget,read=readPublicPage}) {
+  /** @type {Map<string,{key:string,url:string,until:number}>} */
   const tickets=new Map();
   function expire(){for(const [id,row] of tickets)if(row.until<=now())tickets.delete(id);}
+  /** @template {{kind:string,url:string}} T @param {string} key @param {string} article @param {T[]} resources */
   function offer(key,article,resources){
     expire();
     return resources.map(item=>{
@@ -50,12 +58,13 @@ export function createPublicPosterReader({now=Date.now,ttl,resolve=resolveSource
       return {...item,posterToken};
     });
   }
+  /** @param {string} key @param {string} token @param {AbortSignal} [signal] */
   async function imageFor(key,token,signal){
     expire();
     const ticket=tickets.get(token);
     if(!ticket||ticket.key!==key)throw Error('poster_unavailable_link');
     const {bytes}=await readPublicPoster(ticket.url,{signal,resolve,read});
-    return bytes.toString('base64');
+    return /** @type {Buffer} */(bytes).toString('base64');
   }
   return {offer,imageFor};
 }

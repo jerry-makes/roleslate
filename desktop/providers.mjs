@@ -1,3 +1,4 @@
+// @ts-check
 // Only presets exercised by this repository are executable. No invented tiers.
 const deepseekPresets = Object.freeze({ basic: null, standard: Object.freeze({ model: 'deepseek-flash', reasoning: 'high', maxOutputTokens: 32768 }), strong: null });
 export const providers = Object.freeze([{ id: 'deepseek', name: 'DeepSeek', display_name: 'DeepSeek', label: 'DeepSeek API',
@@ -8,6 +9,11 @@ export const providers = Object.freeze([{ id: 'deepseek', name: 'DeepSeek', disp
   credential_requirements: { type: 'api_key', authentication: 'bearer' },
   supported_models: [{ id: 'deepseek-flash', capabilities: ['responses', 'structured-output'] }],
   presets: deepseekPresets, strength_presets: deepseekPresets }]);
+/**
+ * @param {string} providerId
+ * @param {import('./runtime-view.mjs').Slot['strength']} strength
+ * @param {readonly import('../ui/runtime-contract.ts').Provider[]} registry
+ */
 export function resolvePreset(providerId, strength, registry = providers) {
   const provider = registry.find(item => item.id === providerId);
   const preset = provider && Object.hasOwn(provider.presets, strength) && provider.presets[strength];

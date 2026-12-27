@@ -1,5 +1,8 @@
+// @ts-check
 // Only propose short, self-contained occupational labels. The reviewed text remains editable.
+/** @param {string} text */
 export function posterRoleSuggestions(text){
+ /** @type {Map<string,boolean>} */
  const roles=new Map();
  for(const line of text.split(/\r?\n/)){
   const compact=line.trim().replace(/(?<=\p{Script=Han})[ \u3000]+(?=\p{Script=Han})/gu,'');

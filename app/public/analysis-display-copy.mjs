@@ -1,3 +1,4 @@
+// @ts-check
 // Apply approved wording only to presentation fields. Source quotations and stored answers bypass this map.
 const labels = new Map(Object.entries({
   "已有事实满足要求": "符合这项要求",
@@ -68,6 +69,10 @@ const labels = new Map(Object.entries({
   "岗位分析原始回答": "岗位分析中的回答"
 }));
 
+/** @typedef {{gates?: string[], question?: string}} LanguageContext */
+/** @overload @param {string} value @param {LanguageContext} [context] @returns {string} */
+/** @overload @param {string|undefined} value @param {LanguageContext} [context] @returns {string|undefined} */
+/** @param {string|undefined} value @param {LanguageContext} [context] */
 export function analysisText(value, context) {
   if (value === '存在明确申请资格阻断' || value === '存在明确不满足的申请门槛') {
     const gates = context?.gates ?? [];
@@ -80,14 +85,20 @@ export function analysisText(value, context) {
   if (value === '关键核心要求仍需补充' || value === '关键核心要求仍需澄清') {
     return context?.question ? '还需补充：' + context.question : '部分主要要求还不能确定';
   }
-  return labels.get(value) ?? value;
+  return labels.get(/** @type {string} */(value)) ?? value;
 }
 
+/** @param {string} [value] */
 export function analysisQuestion(value) {
   const fallback = /^关于「(.+)」，你有哪些可以补充的实际经历？$/u.exec(value ?? '');
   return fallback ? '你在「' + fallback[1] + '」方面做过什么？' : analysisText(value);
 }
 
+/**
+ * @param {{pendingEvidence?:unknown[], navigation?:{pendingFollowUpId?:string},
+ *   followUps?:{id:string,answerState?:string,question?:string}[],
+ *   details?:{title:string, classification:string, status:string}[]}} model
+ */
 export function analysisContext(model, canAnswer = true) {
   const questions = canAnswer && !model.pendingEvidence?.length ? model.followUps ?? [] : [];
   const question = questions.find(item => item.id === model.navigation?.pendingFollowUpId && item.answerState !== 'pending')

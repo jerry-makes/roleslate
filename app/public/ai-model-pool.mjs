@@ -1,13 +1,28 @@
+// @ts-check
 import {MODEL_CATALOG,allowedModelChoice,workbenchModel,pickerSuggestions} from './ai-model-options.mjs';
 
+/**
+ * @typedef {import('../../ui/src/ConnectionDirectory.tsx').Pool} Pool
+ * @typedef {import('../../ui/src/ConnectionDirectory.tsx').Account} Account
+ * @typedef {{provider:string;modelId:string;name?:string|null}} Label
+ */
+
+/** @param {string|null|undefined} a @param {string|null|undefined} b */
 export const sameName=(a,b)=>!!a&&!!b&&a.toLowerCase().replace(/[\s._-]+/g,'')===b.toLowerCase().replace(/[\s._-]+/g,'');
-const presetModel=m=>MODEL_CATALOG[m.provider]?.find(p=>p.id===m.modelId);
+/** @type {Record<string,{id:string;name:string}[]>} */
+const catalog=MODEL_CATALOG;
+/** @param {Label} m */
+const presetModel=m=>catalog[m.provider]?.find(p=>p.id===m.modelId);
+/** @param {Label} m */
 export const modelTitle=m=>{const preset=presetModel(m);return preset&&(!m.name||sameName(m.name,preset.name)||sameName(m.name,m.modelId))?preset.name:m.name||m.modelId;};
+/** @param {Label} m */
 export const modelLabel=m=>{const title=modelTitle(m);return !presetModel(m)&&m.modelId&&title!==m.modelId?title+'（'+m.modelId+'）':title;};
 
 // The active route, the highlighted provider and the account under management
 // are different things. A model ID alone does not identify an account.
+/** @param {Pool} options */
 export function modelPool({data,all,owns,onModelChoice,unavailable,providerName,uniqueName,providerGuides}){
+  /** @param {Account} owner @returns {Map<string,string>} */
   function directoryItems(owner){
    const items=new Map(),directory=owner.directory;
    for(const m of data.models.filter(m=>owns(owner,m)&&m.workbenchUsable!==false&&workbenchModel(m.modelId,directory,m))){
@@ -20,6 +35,12 @@ export function modelPool({data,all,owns,onModelChoice,unavailable,providerName,
    }
    return items;
   }
+  /**
+   * @param {HTMLSelectElement} model
+   * @param {Account} c
+   * @param {string|undefined} preferred
+   * @param {string} placeholder
+   */
   function populate(model,c,preferred,placeholder){
     const groups=new Map(),empty=new Option(placeholder,'');
     empty.hidden=true;
@@ -51,7 +72,8 @@ export function modelPool({data,all,owns,onModelChoice,unavailable,providerName,
     const wanted=JSON.stringify([c.id,preferred]);
     model.value=preferred&&[...model.options].some(o=>o.value===wanted)?wanted:'';
     const selected=model.selectedOptions[0];
-    model.closest('label').title=[selected?.dataset.account,selected?.textContent].filter(Boolean).join(' · ');
+    const label=/** @type {HTMLLabelElement} */ (model.closest('label'));
+    label.title=[selected?.dataset.account,selected?.textContent].filter(Boolean).join(' · ');
     return selected?.dataset.model===':manual';
   }
   return {directoryItems,populate};

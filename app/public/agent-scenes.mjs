@@ -1,3 +1,16 @@
+// @ts-check
+/**
+ * @typedef {{page:string, title?:string, company?:string, objectKey?:string,
+ * experienceId?:string, jobOpportunityId?:string, workspaceId?:string, resumeId?:string,
+ * applicationId?:string, mailId?:string, variantId?:string, variantRevision?:number}} Context
+ * @typedef {{id:string, pinned?:boolean, createdAt?:string, lastSubmittedAt?:string|null}} Entry
+ * @typedef {Entry & {title:string, context?:Context|null, messages:{role:string,context?:Context|null}[]}} Session
+ * @typedef {'recent'|'pinned'} Group
+ * @typedef {Partial<Record<Group,string[]>>} Order
+ * @typedef {{sessionId:string, anchorId:string, group:Group, position:'before'|'after'}} Move
+ */
+
+/** @type {Record<string,{name:string,scope:string,focus:string,retired?:boolean}>} */
 export const AGENT_SCENES={
   '/opportunities':{name:'岗位助手',scope:'岗位池',focus:'解读真实JD、要求、职责与风险依据，对比岗位；没有选中岗位时可查询岗位池。'},
   '/my-jobs':{name:'岗位分析助手',scope:'我的岗位',focus:'结合确认过的个人经历分析适配、差距和准备优先级；没有选中岗位时可比较已保存岗位。'},
@@ -24,9 +37,19 @@ Object.assign(AGENT_SCENES,{
 });
 export const GLOBAL_AGENT_SCENE={name:'求职助理',scope:'整个求职工作台',focus:'跨模块查询岗位、简历、申请、日程与招聘邮件，提出关联、跟进和自动化配置。全局会话没有默认岗位；按问题查询真实业务对象。只提供查询、分析和聊天草稿。'};
 // Identity is independent of mutable titles, company names and application status.
-export function agentScope(c){return JSON.stringify(['page','experienceId','jobOpportunityId','workspaceId','resumeId','applicationId','mailId','variantId','variantRevision'].map(k=>c?.[k]??null));}
+/**
+ * @param {Context|null|undefined} c
+ */
+export function agentScope(c){return JSON.stringify(['page','experienceId','jobOpportunityId','workspaceId','resumeId','applicationId','mailId','variantId','variantRevision'].map(k=>c?.[/** @type {keyof Context} */(k)]??null));}
+/**
+ * @param {Pick<Session,"context"|"messages">|null|undefined} s
+ */
 export const sessionContext=s=>s?.context??s?.messages.find(m=>m.role==='user'&&m.context)?.context??null;
 
+/**
+ * @param {Context|null|undefined} ctx
+ * @param {string} [originPage]
+ */
 export function sessionOrigin(ctx,originPage){
  if(!ctx||!Object.hasOwn(AGENT_SCENES,ctx.page))return null;
  const page=ctx.page,query=new URLSearchParams();
@@ -52,25 +75,46 @@ export function sessionOrigin(ctx,originPage){
  return path+(query.size?'?'+query:'')+hash;
 }
 
+/**
+ * @param {Entry} a
+ * @param {Entry} b
+ */
 export function compareSessionHistory(a,b){
  const pinned=Number(!!b.pinned)-Number(!!a.pinned);
  if(pinned)return pinned;
+ /** @param {Entry} s */
  const activity=s=>(s.pinned?null:s.lastSubmittedAt)??s.createdAt??'';
  return activity(b).localeCompare(activity(a))||(b.createdAt??'').localeCompare(a.createdAt??'')||a.id.localeCompare(b.id);
 }
 
+/**
+ * @param {Pick<Entry,"pinned">} session
+ * @returns {Group}
+ */
 export const sessionHistoryGroup=session=>session.pinned?'pinned':'recent';
 
+/**
+ * @template {Entry} T
+ * @param {T[]} sessions
+ * @param {Order|null|undefined} historyOrder
+ */
 export function orderedSessionHistory(sessions,historyOrder){
  const defaultOrder=[...sessions].sort(compareSessionHistory);
  if(!historyOrder)return defaultOrder;
- return ['pinned','recent'].flatMap(group=>{
+ /** @type {Group[]} */
+ const groups=['pinned','recent'];
+ return groups.flatMap(group=>{
   const rows=defaultOrder.filter(session=>sessionHistoryGroup(session)===group);
   const rank=new Map(historyOrder[group]?.map((id,index)=>[id,index]));
   return rank.size?rows.sort((a,b)=>(rank.get(a.id)??-1)-(rank.get(b.id)??-1)):rows;
  });
 }
 
+/**
+ * @template {Entry} T
+ * @param {T[]} sessions
+ * @param {Move} move
+ */
 export function moveSessionInHistory(sessions,{sessionId,anchorId,group,position}){
  const moved=sessions.find(session=>session.id===sessionId);
  const anchor=sessions.find(session=>session.id===anchorId);
@@ -80,8 +124,14 @@ export function moveSessionInHistory(sessions,{sessionId,anchorId,group,position
  return rows;
 }
 
+/**
+ * @param {Pick<Session,"id"|"title"|"createdAt">[]} sessions
+ */
 export function sessionDisplayNames(sessions){
- const groups=new Map(),names=new Map();
+ /** @type {Map<string, typeof sessions>} */
+ const groups=new Map();
+ /** @type {Map<string,string>} */
+ const names=new Map();
  for(const session of sessions){
   const group=groups.get(session.title)??[];
   group.push(session);groups.set(session.title,group);
@@ -92,4 +142,45 @@ export function sessionDisplayNames(sessions){
   group.forEach((session,index)=>names.set(session.id,title+'（'+(index+1)+'/'+group.length+'）'));
  }
  return names;
+}
+
+/**
+ * Keep search independent of display order. Filtering after assigning duplicate
+ * titles keeps the same numbered name when only one of the copies matches.
+ * @template {Session} S
+ * @param {S[]} sessions
+ * @param {Order|null|undefined} order
+ * @param {string} input
+ * @param {Move|null|undefined} pendingMove
+ */
+export function sessionHistoryView(sessions,order,input,pendingMove){
+ const names=sessionDisplayNames(sessions);
+ const query=input.trim().toLowerCase();
+ const visible=sessions.filter(s=>{
+  const context=sessionContext(s);
+  return [names.get(s.id),s.title,context?.title,context?.company].filter(Boolean).join(' ').toLowerCase().includes(query);
+ });
+ const ordered=orderedSessionHistory(visible,order);
+ const rows=(pendingMove&&moveSessionInHistory(ordered,pendingMove))||ordered;
+ return {
+  names,query,visible,rows,
+  pinned:rows.filter(s=>s.pinned),
+  recent:rows.filter(s=>!s.pinned)
+ };
+}
+
+/**
+ * Server-side order calculation after validating the move and resolving the
+ * group's activity times. A stale move is a conflict, an unchanged move is not.
+ * @param {Entry[]} groupRows
+ * @param {Order|null|undefined} order
+ * @param {Move} move
+ * @returns {string[]|undefined}
+ */
+export function changedSessionOrder(groupRows,order,move){
+ const rows=orderedSessionHistory(groupRows,order);
+ const next=moveSessionInHistory(rows,move);
+ if(!next)throw Error('agent_context_changed');
+ if(next.every((session,index)=>session===rows[index]))return;
+ return next.map(session=>session.id);
 }

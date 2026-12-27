@@ -1,16 +1,7 @@
-import {balanceRoute} from './public/ai-model-options.mjs';
+import {bases,balanceRoute} from './public/ai-model-options.mjs';
+import {parseResult} from './provider-balance-values.mjs';
 
 const invalid=()=>Error('ai_balance_invalid_response');
-function decimal(value){
- if(typeof value!=='string'||value.length>80)throw invalid();
- if(!/^-?\d+(?:\.\d+)?$/.test(value))throw invalid();
- return value;
-}
-function kimiAmount(n){
- if(!Number.isFinite(n)||Math.abs(n)>Number.MAX_SAFE_INTEGER)throw invalid();
- // Expand JSON scientific notation without rounding small positive balances to zero.
- return decimal(n.toLocaleString('en-US',{useGrouping:false,maximumSignificantDigits:17}));
-}
 function transportError(error){
  // Only use transport identifiers for classification. Raw errors may contain header values.
  const chromiumCode=/^net::(ERR_[A-Z0-9_]+)$/.exec(error?.message)?.[1];
@@ -20,17 +11,6 @@ function transportError(error){
  if(['ERR_UNSAFE_REDIRECT','ERR_TOO_MANY_REDIRECTS'].includes(code)||error?.cause?.message==='unexpected redirect')return 'ai_balance_endpoint_unavailable';
  if(/^(ERR_(NAME_|DNS_|CONNECTION_|PROXY_|TUNNEL_|SOCKS_|SSL_|CERT_|NETWORK_|INTERNET_|ADDRESS_)|E(CONN|HOST|NET)|ENOTFOUND$|EAI_AGAIN$|EPIPE$|UND_ERR_SOCKET$|CERT_|DEPTH_ZERO_SELF_SIGNED_CERT$|UNABLE_TO_VERIFY_LEAF_SIGNATURE$)/.test(code))return 'ai_balance_network_failed';
  return 'ai_balance_unavailable';
-}
-function parseResult(provider,data,currency){
- if(provider==='deepseek'){
-  if(!Array.isArray(data?.balance_infos))throw invalid();
-  return data.balance_infos.map(r=>{if(!['CNY','USD'].includes(r?.currency))throw invalid();return {currency:r.currency,total:decimal(r.total_balance)};});
- }
- if(provider==='kimi'){
-  if(data?.code!==0||data.status===false)throw invalid();
-  return [{currency,total:kimiAmount(data.data?.available_balance),kind:'available'}];
- }
- throw invalid();
 }
 function balanceAccount(s,id,connectionId){
  if(connectionId!=null&&id!=null)throw Error('ai_invalid_settings');
@@ -50,10 +30,10 @@ export async function queryBalance({key,id,connectionId,revision,settings,vault,
   try{current=balanceAccount(latest,id,connectionId);}catch{throw Error('ai_configuration_changed');}
   if(['id','provider','baseUrl','secretRef'].some(k=>current[k]!==c[k]))throw Error('ai_configuration_changed');
  };
- let url='https://api.deepseek.com/user/balance',currency;
+ let url=bases.deepseek+'/user/balance',currency;
  if(c.provider==='kimi'){
-  const china=c.baseUrl==='https://api.moonshot.cn/v1';
-  url=china?'https://api.moonshot.cn/v1/users/me/balance':'https://api.moonshot.ai/v1/users/me/balance';
+  const china=c.baseUrl===bases.kimiChina;
+  url=(china?bases.kimiChina:bases.kimiGlobal)+'/users/me/balance';
   currency=china?'CNY':'USD';
  }
  const request={url,method:'GET',headers:{authorization:'Bearer '+secret}};

@@ -1,8 +1,11 @@
+// @ts-check
 import {brandIcon} from './brand-icon.mjs';
 import {navigationIcons,taskAreas,taskArea,routeTitle,navigationOwner} from './public/shell-view.mjs';
 import {pageReadSkeleton} from './page-read-skeleton.mjs';
 // Keep one silhouette for each destination, including parent landing pages
 // that share a URL with a child. All glyphs use the existing 24-unit stroke.
+/** @typedef {typeof taskAreas[number]} TaskArea */
+/** @type {Record<string,string>} */
 const areaSymbols={
  overview:'M3 11 12 3l9 8M5 10v11h5v-7h4v7h5V10',
  assistant:'M21 11a9 8 0 0 1-9 8H9l-6 2 2-5a9 8 0 1 1 16-5ZM12 6l1.5 3.5L17 11l-3.5 1.5L12 16l-1.5-3.5L7 11l3.5-1.5Z',
@@ -13,6 +16,7 @@ const areaSymbols={
  ai:navigationIcons['/api-config'],
  settings:'M3 6h4m5 0h9M3 12h10m5 0h3M3 18h3m5 0h10M7 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M13 12a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M6 18a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0'
 };
+/** @type {Record<string,string>} */
 const leafSymbols={
  '/roles':'M12 2v20M4 5h13l3 3-3 3H4ZM20 14H7l-3 3 3 3h13Z',
  '/opportunities':'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -28,14 +32,21 @@ const leafSymbols={
  '/analysis':'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14M15 15l6 6M7 11v1M10 8v4M13 10v2'
 };
 
-const icon=(path,symbol=navigationIcons[path])=>'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="'+symbol+'"/></svg>';
+/** @param {string} d */
+const toolIcon=d=>'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
+/** @param {string} path */
+const icon=(path,symbol=navigationIcons[path])=>toolIcon(symbol);
+/** @param {string} route */
 export function navigationMarkup(route,archive=false){
  const area=taskArea(route);
  const primaryAreas=taskAreas.filter(([id])=>!['ai','settings'].includes(id));
+ /** @param {TaskArea} area @returns {TaskArea[3]} */
  const modulesOf=([id,,,links])=>id==='materials'?[...links,['档案','/profile?view=archive']]:
    id==='opportunities'?[...links.filter(([,path])=>path!=='/crawler'),['来源管理','/crawler']]:links;
  const currentModule=route==='/profile'&&archive?'/profile?view=archive':route==='/crawler'?route:navigationOwner(route);
+ /** @param {string} path */
  const current=path=>path===currentModule?' active':'';
+ /** @param {string} path */
  const marker=path=>current(path)?' aria-current="page"':'';
  const localModules=modulesOf(area);
  const modules=(localModules.length>1?localModules:[]).map(([label,path])=>'<a class="local-item'+current(path)+'" href="'+path+'"'+marker(path)+(path==='/crawler'?' data-source-navigation title="来源管理"'+(route==='/opportunities'?' id="pool-source-manage"':''):'')+'>'+icon(path)+label+'</a>').join('');
@@ -46,19 +57,19 @@ export function navigationMarkup(route,archive=false){
    return head+'<div class="side-branch" role="group" aria-label="'+name+'"><div>'+items.map(([label,href])=>
     '<a class="side-leaf'+current(href)+'" data-leaf="'+href+'" href="'+href+'" aria-label="'+label+'"'+marker(href)+'>'+icon(href,leafSymbols[href])+'<span>'+label+'</span></a>').join('')+'</div></div>';
  }).join('');
- const toolIcon=d=>'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
  const controls='<div class="side-tools"><button id="side-mode" type="button" aria-controls="shell-navigation" aria-label="切换到分级导航">'+toolIcon('M4 4h4v4H4zM6 8v10h6M6 12h6M13 10h7v4h-7zM13 16h7v4h-7z')+toolIcon('M5 4h4v4H5zM5 10h4v4H5zM5 16h4v4H5zM13 6h6M13 12h6M13 18h6')+'<span>分级</span></button>'+
   '<button id="side-fold" type="button" aria-controls="shell-navigation" aria-label="收拢侧栏">'+toolIcon('M4 4h16v16H4zM10 4v16M16 9l-3 3 3 3')+'<span>收拢</span></button></div>';
  const mega=primaryAreas.map(([id,name,path,items])=>'<section class="nav-set"><h3>'+name+'</h3>'+items.map(([label,href])=>'<a class="nav-item'+(navigationOwner(route)===href?' active':'')+'" href="'+href+'">'+icon(href)+'<span>'+label+'</span></a>').join('')+'</section>').join('');
- const dock=['ai','settings'].map(id=>{const [,name,path]=taskAreas.find(item=>item[0]===id),active=area[0]===id;return '<a class="area-button'+(active?' active':'')+'" href="'+path+'" title="'+name+'"'+(active?' aria-current="page"':'')+'>'+icon(path,areaSymbols[id])+'<span>'+name+'</span></a>';}).join('');
+ const dock=['ai','settings'].map(id=>{const [,name,path]=/** @type {TaskArea} */ (taskAreas.find(item=>item[0]===id)),active=area[0]===id;return '<a class="area-button'+(active?' active':'')+'" href="'+path+'" title="'+name+'"'+(active?' aria-current="page"':'')+'>'+icon(path,areaSymbols[id])+'<span>'+name+'</span></a>';}).join('');
  const sidebar='<aside class="sidebar" id="app-sidebar" aria-label="任务导航"><a class="brand" href="/" aria-label="RoleSlate 求职工作台"><span class="brand-mark brand-prism">'+brandIcon+'</span><span class="brand-name">RoleSlate</span></a>'+controls+'<nav class="area-nav" id="shell-navigation" aria-label="任务区">'+nav+'</nav><nav class="nav-mega" aria-label="全部模块">'+mega+'</nav><div class="dock-footer">'+dock+'</div><button type="button" class="icon-btn small nav-close" id="shell-toggle" aria-label="关闭导航">'+icon('/opportunities')+'</button></aside>';
  return {modules,sidebar};
 }
+/** @param {string} html @param {string} route */
 export function shellDocument(html,route,{archive=false}={}){
  if(route==='/personal-profile')route='/resume';
  const title=routeTitle(route),assistant=route==='/assistant';let mainId='main-content';
- const module=({'/':'home-view','/my-jobs':'career-client','/organizer':'career-client','/profile':'profile-suite','/api-config':'ai-models-client','/settings':'settings-workspace'})[route];
- const extra={'/my-jobs':'time-route-view','/assistant':'agent-client','/opportunities':'opportunities-client'}[route];
+ const module=/** @type {Record<string,string>} */ ({'/':'home-view','/my-jobs':'career-client','/organizer':'career-client','/profile':'profile-suite','/api-config':'ai-models-client','/settings':'settings-workspace'})[route];
+ const extra=/** @type {Record<string,string>} */ ({'/my-jobs':'time-route-view','/assistant':'agent-client','/opportunities':'opportunities-client'})[route];
  const preload=[module,extra].filter(Boolean).map(name=>'<link rel="modulepreload" href="/'+name+'.mjs">').join('');
  // The V3 document owns the entire visual tree. Legacy stylesheets are never loaded.
  html=html.replace(/<link[^>]+rel="stylesheet"[^>]*>/g,'');

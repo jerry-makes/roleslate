@@ -1,7 +1,9 @@
+// @ts-check
 // Approved I-2 prism: shared by the application shell and Windows icon generator.
 export const brandSize = 64;
 export const brandRadius = 15;
 export const brandBackground = '#342f72';
+/** @type {[string,[number,number][]][]} */
 export const brandFaces = [
  ['#9b8bf7', [[14,44],[32,14],[50,44],[32,53]]],
  ['#fffcf5', [[32,14],[14,44],[24,40],[32,25]]],

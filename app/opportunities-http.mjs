@@ -1,3 +1,7 @@
+// @ts-check
+// Request types describe the fields read here. URL, payload and downstream
+// service validation still apply to every untrusted input.
+/** @typedef {import('../ui/opportunities-contract.ts').PoolJob} Job */
 import { normalizeJobOpportunity, findDuplicateOpportunity } from './job-opportunities.mjs';
 import {jobUserState} from './job-context.mjs';
 import { recommendationReasons } from './opportunity-discovery.mjs';
@@ -8,24 +12,32 @@ import {queryPoolAnnouncements} from './pool-announcements.mjs';
 import {CHECK_REASONS, createRecruitmentRecheck, recruitmentCheckSummary} from './recruitment-verification.mjs';
 
 const recheckRecruitment=createRecruitmentRecheck();
+/** @param {Job} job */
 const presentJob=job=>job?{...job,recruitmentCheck:recruitmentCheckSummary(job)}:job;
+/** @param {URLSearchParams} query */
 function readCompactFacets(query){const enabled=query.get('compactFacets')==='1';query.delete('compactFacets');return enabled;}
+/** @param {URLSearchParams} params */
 function defaultRecruitmentScope(params){
   if(params.getAll('source').some(id=>id.trim())&&params.get('status')==='all'&&params.get('recruitmentStatus')==='all')return;
-  if(!params.has('matchScope')&&!['saved','my_jobs'].includes(params.get('userState'))&&
+  if(!params.has('matchScope')&&!/** @type {(string | null)[]} */ (['saved','my_jobs']).includes(params.get('userState'))&&
      (params.getAll('recruitmentStatus').length===0||params.getAll('recruitmentStatus').length===1&&params.get('recruitmentStatus')==='all'))
     params.set('recruitmentStatus','open');
 }
 
+/** @param {import('../ui/opportunities-contract.ts').RequestContext} context */
 export async function opportunitiesRequest({ request,response, key, store, readJson, sourceInspector, opportunityDiscovery, checkRecruitment=recheckRecruitment }) {
   const url = new URL(request.url, 'http://localhost'), path = url.pathname;
+  /** @template T
+   * @param {(signal:AbortSignal)=>T | Promise<T>} read */
   async function whileConnected(read,checkClosed=true){
     const controller=new AbortController(),abort=()=>controller.abort();
     response?.once('close',abort);if(checkClosed&&response?.destroyed)abort();
     try{return await read(controller.signal);}finally{response?.removeListener('close',abort);}
   }
   const readDiscovery=()=>store.readDiscoveryPreferences(key);
+  /** @param {Job[]} items @param {import('../ui/opportunities-contract.ts').DiscoveryState} state */
   const jobRadar=(items,state)=>opportunityDiscovery?.reviewJobRadar(key,items,state);
+  /** @param {import('../ui/opportunities-contract.ts').Listing} result */
   async function jobList(result){
     const {items}=result;
     const state=store.readListingPreferences
@@ -41,12 +53,12 @@ export async function opportunitiesRequest({ request,response, key, store, readJ
     if(parts[0]==='index-search'){
       if(request.method==='GET')return {status:200,body:{source:await jobSearch.source(key)}};
       if(request.method==='POST'){
-        const input=await readJson(request);
+        const input=/** @type {import('../ui/opportunities-contract.ts').IndexRequest} */ (await readJson(request));
         return {status:200,body:await whileConnected(signal=>jobSearch.search(key,input,signal))};
       }
     }
     if(parts[0]==='index-save'&&request.method==='POST'){
-      return {status:200,body:await jobSearch.save(key,await readJson(request))};
+      return {status:200,body:await jobSearch.save(key,/** @type {import('../ui/opportunities-contract.ts').SaveRequest} */ (await readJson(request)))};
     }
   }
   if(parts.length===1&&parts[0]==='announcements'&&request.method==='GET'){
@@ -70,7 +82,7 @@ export async function opportunitiesRequest({ request,response, key, store, readJ
       const companyParams=['companyView','companyKey','announcement','companyJobKeyword'];
       if(!['summary','directory','jobs'].includes(view)||companyParams.some(name=>query.getAll(name).length>1)||
         (view!=='jobs'&&(companyKey!==null||notice!==null||keyword!==null))||
-        (view==='jobs'&&(!companyKey?.trim()||companyKey.length>1000||notice?.length>4000||keyword?.length>200)))throw Error('invalid_opportunity_query');
+        (view==='jobs'&&(!companyKey?.trim()||companyKey.length>1000||/** @type {number} */ (notice?.length)>4000||/** @type {number} */ (keyword?.length)>200)))throw Error('invalid_opportunity_query');
       for(const name of companyParams)query.delete(name);
       query.set('poolMetric','company');
       const options=view==='directory'?{companyDirectory:true}:view==='summary'?{companySummary:true}:{companyJobs:{key:companyKey,notice,keyword:keyword?.trim()}};
@@ -86,22 +98,22 @@ export async function opportunitiesRequest({ request,response, key, store, readJ
     return {status:200,body:{progress:sourceInspector.pageProgress(key,id)}};
   }
   if(parts.length===1&&parts[0]==='poster-text'&&request.method==='POST'){
-    const input=await readJson(request);
+    const input=/** @type {{image?:string,posterToken?:string}} */ (await readJson(request));
     const local=input&&Object.keys(input).join()==='image'&&typeof input.image==='string'&&input.image.length<=960000;
     const remote=input&&Object.keys(input).join()==='posterToken'&&typeof input.posterToken==='string'&&/^[a-f0-9-]{36}$/i.test(input.posterToken);
     if(!local&&!remote)throw Error('invalid_job_source');
     return whileConnected(async signal=>{
       try{return {status:200,body:{text:remote?await sourceInspector.readArticlePoster(key,input.posterToken,{signal}):await sourceInspector.posterOcr(input.image,{signal})}};}
-      catch(error){return {status:200,body:{error:({poster_unavailable_link:'无法读取这张公开图片，可打开原公告或选择本地海报。',poster_unavailable:'本机没有可用的文字识别语言。',poster_busy:'上一张图片仍在识别，请稍后重试。'})[error.message]??'未能识别图片文字，可重新选择图片或手动填写。'}};}
+      catch(error){return {status:200,body:{error:/** @type {Record<string,string>} */ ({poster_unavailable_link:'无法读取这张公开图片，可打开原公告或选择本地海报。',poster_unavailable:'本机没有可用的文字识别语言。',poster_busy:'上一张图片仍在识别，请稍后重试。'})[/** @type {Error} */ (error).message]??'未能识别图片文字，可重新选择图片或手动填写。'}};}
     },false);
   }
   if(parts.length===1&&parts[0]==='inspect-table'&&request.method==='POST'){
-    const input=await readJson(request);
+    const input=/** @type {import('../ui/opportunities-contract.ts').TableInput} */ (await readJson(request));
     if(!input||Object.keys(input).some(k=>!['url','text','format'].includes(k))||typeof input.url!=='string'||input.url.length>2000||typeof input.text!=='string'||!input.text.trim()||Buffer.byteLength(input.text)>512000||!['html','tsv'].includes(input.format))throw Error('invalid_job_source');
     return {status:200,body:await whileConnected(signal=>sourceInspector.inspectPage(key,input.url,{signal,copiedTable:input}),false)};
   }
   if(parts.length===1&&parts[0]==='inspect-page'&&request.method==='POST'){
-    const input=await readJson(request);if(!input||Object.keys(input).some(k=>!['url','readId'].includes(k))||typeof input.url!=='string'||input.url.length>2000||input.readId!==undefined&&!/^[a-f0-9-]{36}$/i.test(input.readId))throw Error('invalid_job_source');
+    const input=/** @type {import('../ui/opportunities-contract.ts').PageInput} */ (await readJson(request));if(!input||Object.keys(input).some(k=>!['url','readId'].includes(k))||typeof input.url!=='string'||input.url.length>2000||input.readId!==undefined&&!/^[a-f0-9-]{36}$/i.test(input.readId))throw Error('invalid_job_source');
     return {status:200,body:await whileConnected(signal=>sourceInspector.inspectPage(key,input.url,{signal,readId:input.readId}),false)};
   }
   if(parts.length===1&&parts[0]==='save-previews'&&request.method==='POST')return {status:201,body:await sourceInspector.saveBatch(key,await readJson(request))};
@@ -112,7 +124,7 @@ export async function opportunitiesRequest({ request,response, key, store, readJ
     return {status:200, body:{jobs:await store.readJobComparison(key,ids)}};
   }
   if (parts.length === 1 && parts[0] === 'inspect-url' && request.method === 'POST') {
-    const input = await readJson(request);
+    const input = /** @type {import('../ui/opportunities-contract.ts').PageInput} */ (await readJson(request));
     if (!input || Object.keys(input).join() !== 'url' || typeof input.url !== 'string' || input.url.length > 2000) throw new Error('invalid_job_source');
     return { status: 200, body: await sourceInspector.inspect(key, input.url) };
   }
@@ -127,7 +139,7 @@ export async function opportunitiesRequest({ request,response, key, store, readJ
       return jobList(result);
     }
     if (request.method === 'POST') {
-      const item = normalizeJobOpportunity(await readJson(request));
+      const item = normalizeJobOpportunity(/** @type {import('./opportunity-record.ts').RawOpening} */(await readJson(request)));
       const items = await store.saveJobOpportunities(key, [item], {affectedOnly:true});
       return { status: 201, body: { opportunity: findDuplicateOpportunity(items, item) ?? items.find(row => row.id === item.id) } };
     }
@@ -174,11 +186,11 @@ export async function opportunitiesRequest({ request,response, key, store, readJ
     await store.deleteJobOpportunity(key, id); return { status: 200, body: { deleted: true } };
   }
   if (action === 'status' && request.method === 'POST') {
-    const input = await readJson(request);
+    const input = /** @type {{status:string}} */ (await readJson(request));
     if (!['saved','ignored'].includes(input.status)) throw new Error('invalid_opportunity_transition');
     return { status: 200, body: { opportunity: await store.editJobOpportunity(key, id, input.status) } };
   }
   if (action === 'convert' && request.method === 'POST') return { status: 200, body: {
-    workspace: await store.convertJobOpportunity(key, id, await readJson(request)) } };
+    workspace: await store.convertJobOpportunity(key, id, /** @type {{useStoredContent?:boolean,confirmed?:boolean,jdText?:string}} */ (await readJson(request))) } };
   return { status: 405, body: { error: 'invalid_opportunity_operation' } };
 }

@@ -1,18 +1,17 @@
-const profileKey='career-profile-local-key';
+// @ts-check
+import {notificationProfileKey as profileKey,notificationProfile as activeProfile,readTabSnapshot} from './notification-badge-state.mjs';
+
 const storageKey='career-ai-chip-v1';
 const selector='[data-ai-status],[data-ai-home]';
-const owners=new WeakMap(),installed=new WeakSet();
+const owners=/** @type {WeakMap<HTMLElement,string>} */(new WeakMap());
+const installed=new WeakSet();
 
-function activeProfile(){
-  try{return localStorage.getItem(profileKey)??'';}catch{return '';}
-}
+/** @param {string} owner */
 function remembered(owner){
-  if(!owner)return null;
-  try{
-    const value=JSON.parse(sessionStorage.getItem(storageKey));
-    return value?.owner===owner&&typeof value.configured==='boolean'?value.configured:null;
-  }catch{return null;}
+  const value=readTabSnapshot(storageKey,owner);
+  return typeof value?.configured==='boolean'?value.configured:null;
 }
+/** @param {HTMLElement} button @param {boolean|null} configured @param {string} [title] */
 function paint(button,configured,title){
   const value=button.querySelector('.ai-chip-label');
   if(!value)return;
@@ -25,6 +24,7 @@ function paint(button,configured,title){
 
 // A render-blocking shell module restores only state known for this tab and profile.
 // The model name, connection settings and key never enter the snapshot.
+/** @param {HTMLElement|null} [button] */
 export function restoreAIStatusChip(button=document.querySelector(selector)){
   if(!button)return;
   const owner=activeProfile();
@@ -32,6 +32,10 @@ export function restoreAIStatusChip(button=document.querySelector(selector)){
   paint(button,remembered(owner));
 }
 
+/**
+ * @param {{configured?:unknown}|null} configuration
+ * @param {{models?:{id?:unknown;name?:unknown;connection?:{status?:unknown}}[];defaultId?:unknown}|null} state
+ */
 export function resolvedAIStatus(configuration,state){
   if(typeof configuration?.configured!=='boolean'||!Array.isArray(state?.models)||
     (state.defaultId!==null&&typeof state.defaultId!=='string')||state.models.some(model=>typeof model?.id!=='string'))return null;
@@ -43,6 +47,10 @@ export function resolvedAIStatus(configuration,state){
   return {configured,title};
 }
 
+/**
+ * @param {HTMLElement|null} [button]
+ * @param {{owner:string|null;result:Promise<Parameters<typeof resolvedAIStatus>[1]>}|null} [openingModels]
+ */
 export function installAIStatusChip(button=document.querySelector(selector),openingModels=null){
   if(!button||installed.has(button))return;
   installed.add(button);
@@ -51,6 +59,7 @@ export function installAIStatusChip(button=document.querySelector(selector),open
     const token=++generation,owner=activeProfile();
     if(owners.get(button)!==owner)restoreAIStatusChip(button);
     if(!owner)return;
+    /** @param {string} url */
     const read=async url=>{
       const response=await fetch(url,{headers:{'x-profile-key':owner}});
       return response.ok?response.json():null;
