@@ -5,6 +5,15 @@
 // The legacy manifests did not carry dates. These dates are the UTC dates of those release records.
 export const publishedReleaseNotes = [
   {
+    version: '1.0.3',
+    changes: [
+      { type: '修复', text: '检查更新时优先复用 GitHub 连接。获取清单遇到短暂断连时，在原有时限内自动重试一次。' },
+      { type: '改进', text: '区分连接中断、超时、地址解析失败和更新服务错误，方便判断何时重试。' },
+    ],
+    publishedAt: '2026-12-29',
+    notes: '【修复】\n• 检查更新时优先复用 GitHub 连接。获取清单遇到短暂断连时，在原有时限内自动重试一次。\n\n【改进】\n• 区分连接中断、超时、地址解析失败和更新服务错误，方便判断何时重试。',
+  },
+  {
     version: '1.0.2',
     changes: [
       { type: '改进', text: '侧栏的分组、缩进和选中状态更清晰，分级和简洁模式均保留图标反馈。' },

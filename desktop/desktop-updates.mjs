@@ -6,6 +6,7 @@ import { join, isAbsolute, resolve, basename } from 'node:path';
 import { Transform } from 'node:stream';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 
 const limit = 512 * 1024 * 1024;
 const maxManifest = 32 * 1024;
@@ -50,7 +51,10 @@ export function validateRelease(data) {
   return data;
 }
 async function document(response) {
-  if (!response.ok || !response.body) { await response.body?.cancel(); throw Error('feed_unavailable'); }
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw Object.assign(Error('feed_unavailable'), {status: response.status});
+  }
   const chunks = []; let size = 0;
   for await (const chunk of response.body) {
     size += chunk.length;
@@ -82,10 +86,43 @@ async function fileMatches(filePath, release) {
 // GitHub redirects anonymous release assets through a versioned URL to its CDN.
 // Other feeds keep their original, non-redirecting fetch policy.
 const githubFeed = 'https://github.com/jerry-makes/roleslate/releases/latest/download/';
+const githubUnavailable = '无法匿名访问 GitHub 更新。仓库可能尚未公开，或版本附件尚不可用。请稍后重试。';
+/** @param {unknown} error */
+function networkCode(error) {
+  const failure = /** @type {{cause?: {code?: string}, code?: string}} */ (error);
+  return failure?.cause?.code ?? failure?.code;
+}
+/** @param {unknown} error */
+function githubCheckMessage(error) {
+  const failure = /** @type {Error & {status?:number}} */ (error);
+  if (failure.message === 'github_unavailable') return githubUnavailable;
+  if (failure.status === 429) return '更新请求过于频繁，请稍后重试。';
+  if (failure.status && failure.status >= 500) return '更新服务返回错误（' + failure.status + '），请稍后重试。';
+  const code = networkCode(error);
+  if (failure.name === 'TimeoutError' || code === 'UND_ERR_CONNECT_TIMEOUT' || code === 'ETIMEDOUT')
+    return '检查更新超时，请检查网络后重试。';
+  if (code === 'ECONNRESET' || code === 'UND_ERR_SOCKET') return '获取更新清单时连接中断，请重试。';
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return '无法解析更新地址，请检查网络后重试。';
+}
+
 async function githubAsset(fetchImpl, asset, options) {
   let url = new URL(asset, githubFeed);
+  const metadata = asset === 'latest.json';
+  let retried = false;
+  const send = () => fetchImpl(url, { ...options, redirect: 'manual', credentials: 'omit', referrerPolicy: 'no-referrer' });
   for (let hop = 0; hop <= 3; hop++) {
-    const response = await fetchImpl(url, { ...options, redirect: 'manual', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    let response;
+    try {
+      response = await send();
+    } catch (error) {
+      // Only a pre-response transport failure of the manifest GET can be retried.
+      // Keep the validated URL and the original deadline across all hops.
+      const code = networkCode(error);
+      if (!metadata || retried || options.signal?.aborted ||
+          (code !== 'ECONNRESET' && code !== 'UND_ERR_SOCKET' && code !== 'UND_ERR_CONNECT_TIMEOUT')) throw error;
+      retried = true;
+      response = await send();
+    }
     if ([401, 403, 404].includes(response.status)) {
       await response.body?.cancel();
       throw Error('github_unavailable');
@@ -104,6 +141,9 @@ async function githubAsset(fetchImpl, asset, options) {
     const cdn = next.hostname === 'release-assets.githubusercontent.com'
       && next.pathname.startsWith('/github-production-release-asset/1496705492/');
     if (!versioned && !cdn) throw Error('feed_unavailable');
+    // Undici releases the previous socket after the redirect callbacks finish.
+    // Give it a chance to reuse GitHub's connection for the versioned manifest.
+    if (metadata && versioned && next.origin === url.origin) await nextTurn();
     url = next;
   }
 }
@@ -118,7 +158,7 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
         /^[cC]:/.test(resolve(config.cacheDirectory))) base = undefined;
   } catch { base = undefined; }
   const available = !!(enabled && base);
-  let githubUnavailable = false;
+  /** @type {string|undefined} */ let message;
   const request = (asset, options) => base.href === githubFeed
     ? githubAsset(fetchImpl, asset, options)
     : fetchImpl(new URL(asset, base), { ...options, redirect: 'error' });
@@ -139,11 +179,11 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
     folder = filePath = undefined;
   };
   const snapshot = () => ({ available, phase, received, version: release?.version, notes: release?.notes, size: release?.size, releaseNote,
-    ...(githubUnavailable ? {message: '无法匿名访问 GitHub 更新。仓库可能尚未公开，或版本附件尚不可用。请稍后重试。'} : {}) });
+    ...(message ? {message} : {}) });
   const canCheck = () => available && !['checking', 'downloading', 'installing'].includes(phase);
   async function check() {
     if (!canCheck()) return snapshot();
-    githubUnavailable = false;
+    message = undefined;
     phase = 'checking'; release = releaseNote = undefined; received = 0;
     await clearStaged();
     try {
@@ -160,8 +200,8 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
         phase = filePath ? 'ready' : 'available';
       }
     } catch (error) {
-      githubUnavailable = error.message === 'github_unavailable';
       phase = error.message === 'invalid_release' || error instanceof SyntaxError ? 'untrusted' : 'offline';
+      if (phase === 'offline' && base?.href === githubFeed) message = githubCheckMessage(error);
     }
     return snapshot();
   }
@@ -195,7 +235,7 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
       await atomicJson(indexFile(), hint).catch(() => {});
       phase = 'ready';
     } catch (error) {
-      githubUnavailable = error.message === 'github_unavailable';
+      message = error.message === 'github_unavailable' ? githubUnavailable : undefined;
       await clearStaged();
       if (controller.signal.reason === 'auto_download_off') {
         received = 0; phase = 'available';
