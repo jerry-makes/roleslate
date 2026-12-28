@@ -1,3 +1,4 @@
+import {Wayfinding} from './Wayfinding';
 import {Fragment} from 'react';
 import {mountView} from './mount-rows';
 
@@ -62,7 +63,7 @@ function Supplement({type,index}:{type:'skills'|'certificates'; index:Index}){
     return query&&hit!==item.name?item.name+' · '+hit:item.name;
   }).join('、');
   return <button type="button" className="book-support-card" data-book-action="support" data-kind={type} aria-label={title}>
-    <span className="book-support-heading"><strong>{title}</strong><span>{items.length+' 项'}</span></span>
+    <span className="book-support-heading"><strong><Wayfinding name={type}/>{title}</strong><span>{items.length+' 项'}</span></span>
     {items.length>0&&<span className="book-support-summary"><Text text={summary} search={index}/></span>}
     <DirectoryIcon/>
   </button>;

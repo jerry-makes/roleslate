@@ -1,3 +1,4 @@
+import {Wayfinding, type MarkName} from './Wayfinding';
 import {FactCorrections} from './FactCorrections';
 import {Fragment} from 'react';
 import {mountView} from './mount-rows';
@@ -52,10 +53,10 @@ function Items({values}: {values: string[]}) {
   return <ul className="roles-text-list">{values.map((value,i)=><li key={i}>{value}</li>)}</ul>;
 }
 
-function Topic({title,values}: {title: string; values?: string[]}) {
+function Topic({title,mark,values}: {title: string; mark: MarkName; values?: string[]}) {
   if(!values?.length)return null;
   return <section className="roles-document-section">
-    <h3>{title}</h3>
+    <h3><Wayfinding name={mark}/>{title}</h3>
     {title==='下一步' && values.length===1 ? <p className="roles-next-step">{values[0]}</p> : <Items values={values}/>}
   </section>;
 }
@@ -89,25 +90,25 @@ function Report({entry}: {entry: Entry}) {
   const notes=entry.saved?.notes??entry.retained?.notes??d.notes;
   return <>
     <p className="roles-document-lead">{d.overview}</p>
-    <Topic title="这个方向做什么" values={d.typical_work}/>
-    <Topic title="为什么值得了解" values={d.why_explore?.map(why=>why.basis==='interest'?'你主动想了解：'+why.text:why.text)}/>
+    <Topic mark="jobs" title="这个方向做什么" values={d.typical_work}/>
+    <Topic mark="opportunities" title="为什么值得了解" values={d.why_explore?.map(why=>why.basis==='interest'?'你主动想了解：'+why.text:why.text)}/>
     <div className="roles-evidence-columns">
       {known.length||skills.length ? <section className="roles-document-section">
-        <h3>已有基础</h3>
+        <h3><Wayfinding name="foundation"/>已有基础</h3>
         {known.map((f,i)=><Quote key={i} fact={f} text={f.raw_text}/>)}
         {skills.length ? <><h4>技能声明</h4><Items values={skills}/></> : null}
       </section> : null}
-      <Topic title="还需要验证" values={d.unknown_or_to_validate}/>
+      <Topic mark="verify" title="还需要验证" values={d.unknown_or_to_validate}/>
     </div>
-    {gaps.length ? <section className="roles-document-section"><h3>明确提到的缺口</h3>{gaps}</section> : null}
+    {gaps.length ? <section className="roles-document-section"><h3><Wayfinding name="verify"/>明确提到的缺口</h3>{gaps}</section> : null}
     {remaining.length ? <section className="roles-document-section">
-      <h3>原始经历依据</h3>
+      <h3><Wayfinding name="materials"/>原始经历依据</h3>
       {remaining.map((f,i)=><Quote key={i} fact={f} text={f.raw_text}/>)}
     </section> : null}
-    <Topic title="下一步" values={d.next_steps}/>
-    {d.context ? <Topic title="当时的探索背景" values={[d.context]}/> : null}
+    <Topic mark="follow" title="下一步" values={d.next_steps}/>
+    {d.context ? <Topic mark="events" title="当时的探索背景" values={[d.context]}/> : null}
     {notes ? <section className="roles-document-section">
-      <h3>探索备注</h3><p className="roles-note-summary">{notes}</p>
+      <h3><Wayfinding name="notes"/>探索备注</h3><p className="roles-note-summary">{notes}</p>
     </section> : null}
   </>;
 }

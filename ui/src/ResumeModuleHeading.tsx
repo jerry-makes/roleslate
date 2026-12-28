@@ -57,7 +57,7 @@ export function ResumeModuleHeading(props: Props) {
 
   return <>
     <span className="resume-module-heading">
-      <span className="resume-module-icon">
+      <span className="resume-module-icon" data-topic={section}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d={iconPaths[section] ?? iconPaths.other}/></svg>
       </span>
       <span className="resume-module-title">{title}</span>

@@ -756,3 +756,18 @@ dialog.resume-history-compact .resume-history-canvas>.resume-library-print{flex:
    &:hover:active:not(.action-result-ack)::after{top:auto;bottom:100%}
  }
 }
+
+@media (min-width:761px) {
+  body[data-route='/my-jobs'] .my-jobs-a .mj-panel .journey-question[data-stage-type=following]:has(>.journey-stage-fields[hidden]) {
+    &>.journey-progression {
+      grid-area:2/1/3/-1;
+      display:flex;
+      flex-wrap:wrap;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px 14px;
+    }
+    & .journey-answer{margin-block-start:0}
+    & .journey-response{flex-basis:100%}
+  }
+}

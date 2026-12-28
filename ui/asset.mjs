@@ -4,6 +4,7 @@ import {readFile, readdir} from 'node:fs/promises';
 
 async function sourceKey() {
   const files = [
+    '../app/wayfinding.mjs',
     '../app/public/appearance-page.mjs', '../app/mail-categories.mjs', '../app/mail-list-policy.mjs', '../app/mail-content-status.mjs', '../app/note-contract.mjs',
     '../app/automation-condition-limits.mjs', '../app/public/job-pool-capacity.mjs',
     '../app/public/workbench-paths.mjs',

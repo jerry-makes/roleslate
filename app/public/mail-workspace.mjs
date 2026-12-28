@@ -1,4 +1,4 @@
-import {inboxCount, matchesMail as matches, mailQuery, matchesMailQuery, MAIL_PAGE_SIZE, MAIL_QUERY_LIMIT, mailPageCount} from './appearance-page.mjs';
+import {createMark,inboxCount, matchesMail as matches, mailQuery, matchesMailQuery, MAIL_PAGE_SIZE, MAIL_QUERY_LIMIT, mailPageCount} from './appearance-page.mjs';
 import {revealPanelContent} from './panel-motion.mjs';
 import {setNotificationView} from './notification-center.mjs';
 import {highlightSearch,searchTextParts} from './search-highlight.mjs';
@@ -11,8 +11,20 @@ import {readViewState,writeViewState} from './view-state.mjs';
 import {createRadioIndicator} from './radio-indicator.mjs';
 import {localMinute,scheduleDueAt} from './stage-time.mjs';
 
-const paths={mail:'M3 5h18v14H3ZM3 6l9 7 9-7',search:'m20 20-5-5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',calendar:'M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16',sync:'M3 8a9 9 0 0 1 15-3l2 2M20 3v4h-4M21 16a9 9 0 0 1-15 3l-2-2M4 21v-4h4M8 9h8v6H8ZM8 9l4 3 4-3',settings:'M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4M10 15v4',plus:'M12 5v14M5 12h14',job:'M3 7h18v14H3ZM8 7V3h8v4M3 12h18',back:'M19 12H5m5-5-5 5 5 5',check:'m5 12 4 4L19 6',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',bot:'M5 7h14v13H5ZM12 3v4M8 12h1m6 0h1M9 16h6'};
-function icon(name){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('class','mail-icon');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[name]??paths.mail);svg.append(path);return svg;}
+const paths={mail:'M3 5h18v14H3ZM3 6l9 7 9-7',search:'m20 20-5-5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',calendar:'M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16',sync:'M3 8a9 9 0 0 1 15-3l2 2M20 3v4h-4M21 16a9 9 0 0 1-15 3l-2-2M4 21v-4h4',letter:'M8 9h8v6H8ZM8 9l4 3 4-3',settings:'M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4M10 15v4',plus:'M12 5v14M5 12h14',job:'M3 7h18v14H3ZM8 7V3h8v4M3 12h18',back:'M19 12H5m5-5-5 5 5 5',check:'m5 12 4 4L19 6',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',bot:'M5 7h14v13H5ZM12 3v4M8 12h1m6 0h1M9 16h6'};
+function icon(name){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('class','mail-icon');
+ const path=document.createElementNS(svg.namespaceURI,'path');
+ path.setAttribute('d',paths[name]??paths.mail);
+ svg.append(path);
+ if(name==='sync'){
+  path.setAttribute('data-orbit','');
+  const letter=document.createElementNS(svg.namespaceURI,'path');
+  letter.setAttribute('data-letter','');
+  letter.setAttribute('d',paths.letter);
+  svg.append(letter);
+ }
+ return svg;
+}
 const status=m=>m.ignored?'已忽略':m.status==='handled'?'已处理':m.readAt?'已读':'未读';
 const tone=m=>m.ignored?'quiet':m.status==='handled'?'done':m.readAt?'read':'unread';
 
@@ -323,8 +335,8 @@ export function createMailWorkspace({root,get,controls,types,date,render,onSelec
    releaseRows?.();releaseRows=undefined;
    if(undoIgnored&&undoIgnored.scope!==mailScope())discardIgnoreUndo();
    root.classList.add('mail-workspace-a');root.dataset.mailView=mobileReader?'reader':'list';const {data,detail,selected,filter,page,readError}=get();shownId=selected;updateTourInventory('mail',data.mailPage?.tabs?.all??data.messages?.length,filter==='all'&&!readError);
-   const head=node('div',undefined,root,'mail-workspace-heading'),identity=node('div',undefined,head,'mail-workspace-identity'),mark=node('span',undefined,identity,'mail-workspace-mark');mark.append(icon('mail'));node('h2','收件箱',identity);const tools=node('div',undefined,head,'mail-workspace-tools');
-   const running=!!data.mailRunning.length||hasSyncPending(),sync=button(tools,running?'同步详情':'同步邮件',onSync,{glyph:'sync'});sync.dataset.mailSync='';sync.disabled=!running&&!data.accounts.some(a=>a.authorized&&a.active!==false);sync.title=running?'查看同步进度或停止同步':!data.accounts.length?'到“管理邮箱”添加邮箱':'选择邮箱并同步';
+   const head=node('div',undefined,root,'mail-workspace-heading'),identity=node('div',undefined,head,'mail-workspace-identity'),mark=node('span',undefined,identity,'mail-workspace-mark');mark.append(createMark('mail','mail-icon'));node('h2','收件箱',identity);const tools=node('div',undefined,head,'mail-workspace-tools');
+   const running=!!data.mailRunning.length||hasSyncPending(),sync=button(tools,running?'同步详情':'同步邮件',onSync,{glyph:'sync'});sync.dataset.mailSync='';sync.toggleAttribute('data-sync-active',running);sync.disabled=!running&&!data.accounts.some(a=>a.authorized&&a.active!==false);sync.title=running?'查看同步进度或停止同步':!data.accounts.length?'到“管理邮箱”添加邮箱':'选择邮箱并同步';
    button(tools,'管理邮箱',onManage,{glyph:'settings'}).dataset.tourAnchor='mail-accounts';button(tools,'粘贴邮件',onPaste,{glyph:'plus'});
    const filters=node('div',undefined,root,'mail-workspace-filters');
    const addresses=new Map(data.accounts.map(a=>['account:'+a.id,a.email]));

@@ -403,3 +403,215 @@ html[data-pane][data-mode-motion] {
  }
  & .rail-departure>*{position:absolute;white-space:nowrap;pointer-events:none}
 }
+
+/* Shared by the native rail and the document. The colour is a destination
+   cue; current-page ink, focus rings and the button hit areas stay independent. */
+:is(svg[data-mark],.settings-overview .settings-entry:enabled>svg:first-child) {
+  --mark-lightness:0.51;
+  --mark-chroma:0.14;
+  --mark-ink:color-mix(in oklab,oklch(from var(--mark-source, var(--accent)) var(--mark-lightness) var(--mark-chroma) h) 93%,var(--accent));
+}
+svg[data-mark] {
+  pointer-events:none;
+  fill:none;
+  stroke:currentColor;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  color:var(--accent);
+}
+:root[data-color-mode=dark] :is(svg[data-mark],.settings-overview .settings-entry:enabled>svg:first-child) {
+  --mark-lightness:0.81;
+  --mark-chroma:0.12;
+}
+svg[data-tone=blue],#settings-tab-help>svg:first-child{--mark-source:var(--info-blue)}
+svg[data-tone=green],#settings-tab-backup>svg:first-child{--mark-source:var(--info-teal)}
+svg[data-tone=amber],#settings-tab-logs>svg:first-child{--mark-source:var(--info-amber)}
+svg[data-mark]:not([data-tone=theme]),
+:is(#settings-tab-backup,#settings-tab-logs,#settings-tab-help):enabled>svg:first-child{color:var(--mark-ink)}
+#settings-tab-appearance:enabled>svg:first-child{color:var(--accent)}
+svg.section-mark[data-mark]{
+  display:inline-block;
+  vertical-align:-.18em;
+  width:1.12em;
+  height:1.12em;
+  margin-inline-end:.42em;
+  stroke-width:1.75;
+}
+svg[data-mark] [data-layer=base]{fill:currentColor;fill-opacity:.15}
+svg[data-mark] :is([data-layer=spark],[data-layer=ribbon],[data-layer=needle],[data-layer=flag]){
+  fill:currentColor;fill-opacity:.38
+}
+svg[data-mark] [data-layer=page]{opacity:0}
+svg[data-mark]:is(.mj-icon,.tab-mark,.mail-icon){stroke-width:1.7;flex:none}
+svg[data-mark].tab-mark{inline-size:1.12em;block-size:1.12em}
+#app-sidebar .side-leaf:not(:hover,:focus-visible,.active) svg[data-mark]{
+  color:color-mix(in oklab,var(--mark-ink) 65%,currentColor)
+}
+#app-sidebar .side-leaf.active svg[data-mark],
+:is(.local-item,.nav-item).active svg[data-mark],
+.mj-tabs button[aria-pressed=true] svg[data-mark]{color:var(--selection-text)}
+#app-sidebar .dock-footer .area-button:not(:hover,:focus-visible) svg[data-mark]{color:inherit}
+.resume-module-heading .resume-module-icon[data-topic]{
+  background:color-mix(in oklab,var(--topic-ink,var(--accent)) 10%,var(--surface));
+  color:var(--topic-ink,var(--accent));
+}
+.resume-module-icon:is([data-topic=education],[data-topic=certificates]){--topic-ink:var(--workbench-review-attention)}
+.resume-module-icon:is([data-topic=work],[data-topic=project]){--topic-ink:var(--workbench-review-info)}
+.resume-module-icon:is([data-topic=skills],[data-topic=campus]){--topic-ink:var(--workbench-review-fresh)}
+.mail-workspace-heading .mail-workspace-mark{
+  background:var(--workbench-review-info-bg);color:var(--workbench-review-info)
+}
+.calendar-a-stat[data-agenda-scope=soon] .calendar-a-stat-icon svg{color:var(--workbench-review-fresh)}
+@media (forced-colors:active) {
+  svg[data-mark] path{stroke:CanvasText;fill:none}
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-reduce-motion=true]) [data-mail-sync][data-sync-active] [data-orbit]{
+    transform-origin:12px 12px;
+    animation:mark-spin 1.4s linear infinite;
+  }
+}
+
+/* Only the inner drawing moves. A page turns once and rests on the left. */
+@media (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
+  html:not([data-reduce-motion=true],[data-mode-motion]) {
+    & #settings-tab-appearance:enabled>svg:first-child{transition:rotate 230ms var(--motion-ease)}
+    & #settings-tab-appearance:enabled:is(:hover,:focus-visible)>svg:first-child{rotate:-14deg}
+    & svg[data-mark] path{
+      transform-origin:12px 12px;
+      transition:transform 270ms var(--motion-ease),d 240ms var(--motion-ease),opacity 150ms ease;
+    }
+    & .book-support-card svg[data-mark=skills] [data-layer=spark]{transform-origin:18px 7px}
+    /* Its local pivot must not move when the pointer leaves mid-turn. */
+    & svg[data-mark=pool] path[data-layer=tile]{transform-origin:17.5px 17.5px}
+    & #app-sidebar .brand:is(:hover,:focus-visible) .brand-prism-icon polygon{animation:mark-launch 440ms ease-out}
+    & #app-sidebar #side-mode:is(:hover,:focus-visible) path,
+    & :is(#shell-menu-open,#shell-toggle):is(:hover,:focus-visible) svg{animation:mark-shift 320ms ease-out}
+    & #app-sidebar #side-fold:is(:hover,:focus-visible) path{animation:mark-fold 340ms ease-out}
+    & .calendar-a-stat:is(:hover,:focus-visible) .calendar-a-stat-icon {
+      & path:last-child{transform-origin:12px 12px}
+    }
+    & [data-agenda-scope=pending]:is(:hover,:focus-visible) .calendar-a-stat-icon path:last-child{animation:draw-tick 420ms ease-out}
+    & [data-agenda-scope=today]:is(:hover,:focus-visible) .calendar-a-stat-icon circle{transform-origin:12px 15.5px;animation:mark-pulse 400ms ease-out}
+    & [data-agenda-scope=soon]:is(:hover,:focus-visible) .calendar-a-stat-icon path{animation:mark-clock 400ms ease-out}
+    & .pool-update-metric:enabled:is(:hover,:focus-visible)::after{animation:mark-lift 360ms ease-out}
+    & .pool-update-metric[data-pool-metric=announcements]:enabled:is(:hover,:focus-visible)::after{animation-name:mark-announce}
+    & .resume-module-heading:is(:hover,:focus-within) .resume-module-icon svg,
+    & summary:focus-visible .resume-module-icon svg{animation:mark-lift 360ms ease-out}
+    & [data-mail-sync] [data-orbit]{transform-origin:12px 12px}
+    & [data-mail-sync]:enabled:not([data-sync-active]):is(:hover,:focus-visible) [data-orbit]{animation:mark-spin 440ms ease-out}
+    & :is(.area-button,.side-leaf,.nav-item,.local-item,.book-support-card,.automation-view-tab,.mj-tabs button):is(:hover,:focus-visible,:active) svg[data-mark],
+    & .mail-workspace-identity:hover svg[data-mark],
+    & .analysis-d-material-panel h3:hover svg[data-mark],
+    & .home-overview .section-head:has(h3:hover,a.home-action:is(:hover,:focus-visible)) svg[data-mark] {
+      &[data-mark=overview] [data-layer=detail]{transform:translateY(-1.45px)}
+      &[data-mark=tools] [data-layer=base]{animation:mark-flash 390ms ease-out}
+      & [data-layer=east]{transform:translateX(2px)}
+      & [data-layer=west]{transform:translateX(-2px)}
+      & [data-layer=tile]{transform:rotate(45deg)}
+      & [data-layer=band]{animation:mark-wave 330ms ease-out}
+      & [data-layer=wave]{animation:mark-wave 330ms 75ms ease-out}
+      &[data-mark=profile] [data-layer=base]{transform-origin:12px 7px;transform:translateY(-1px) scale(1.09)}
+      & [data-layer=pen]{animation:mark-write 410ms ease-in-out}
+      & [data-layer=lines]{animation:draw-tick 400ms ease-out}
+      & [data-layer=lid]{transform-origin:3px 8px;transform:rotate(-9deg)}
+      & [data-layer=link]{animation:mark-flow 420ms ease-out}
+      & [data-layer=bars]{transform-origin:10px 12px;animation:mark-bars 440ms ease-out}
+      & [data-layer=core]{transform:rotate(45deg) scale(1.28);fill:currentColor}
+      & [data-layer=slider]{d:path("M3 6h8m5 0h5M11 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0")}
+      & [data-layer=middle]{d:path("M3 12h6m5 0h7M9 12a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0")}
+      & [data-layer=hand]{transform:rotate(65deg)}
+      &[data-mark=record] path{animation:mark-lift 350ms ease-out}
+      & [data-layer=tick]{animation:draw-tick 420ms ease-out}
+      & [data-layer=handle]{d:path("M8 7V4q0-2 2-2h4q2 0 2 2v3")}
+      & [data-layer=needle]{animation:seek-direction 460ms ease-out}
+      & [data-layer=spark]{animation:assistant-spark 420ms ease-out}
+      & [data-layer=flag]{d:path("M5 5C12 10 16 0 21 4V15C16 11 12 21 5 16Z")}
+      & [data-layer=flap]{d:path("M2.5 8 11 2.8Q12 2.2 13 2.8L21.5 8")}
+      &[data-mark=mail] [data-layer=base]{d:path("M2 10Q2 8 4 8H20Q22 8 22 10V18Q22 20 20 20H4Q2 20 2 18Z")}
+      &[data-mark=materials] [data-layer=base]{d:path("M12 7Q8 4 2 4V18Q8 18 12 21Q16 18 22 18V4Q16 4 12 7Z")}
+      & [data-layer=spine]{d:path("M12 7V21")}
+      & :is([data-layer=edge],[data-layer=ribbon]){opacity:0}
+      & [data-layer=page]{animation:turn-sheet 360ms 85ms ease-in-out}
+    }
+  }
+}
+@keyframes draw-tick{
+  0%,100%{stroke-dasharray:11;stroke-dashoffset:0}
+  35%{stroke-dasharray:11;stroke-dashoffset:10}
+}
+@keyframes seek-direction{
+  0%,100%{transform:rotate(0)}
+  43%{transform:rotate(53deg)}
+  76%{transform:rotate(-8deg)}
+}
+@keyframes assistant-spark{
+  0%{transform:rotate(0)}
+  48%{transform:rotate(42deg) scale(.68)}
+  100%{transform:rotate(90deg)}
+}
+@keyframes turn-sheet{
+  0%{opacity:0}
+  20%,74%{opacity:1}
+  50%{d:path("M12 7Q12 4 12 2V15Q12 17 12 21Z")}
+  100%{d:path("M12 7Q8 3 4 4V17Q8 16 12 21Z");opacity:0}
+}
+@keyframes mark-lift{45%{translate:0 -2px}}
+@keyframes mark-shift{45%{translate:2px 0}}
+@keyframes mark-fold{45%{translate:-2px 0}}
+@keyframes mark-launch{45%{translate:0 -5px}}
+@keyframes mark-flash{35%{transform:translate(1px,-1px) scale(.85)}70%{transform:translate(-1px,1px)}}
+@keyframes mark-wave{35%{opacity:.25}}
+@keyframes mark-write{35%{transform:translate(1px,-2px)}65%{transform:translate(2px,0)}}
+@keyframes mark-flow{0%,100%{stroke-dasharray:18;stroke-dashoffset:0}40%{stroke-dasharray:18;stroke-dashoffset:14}}
+@keyframes mark-bars{40%{transform:scaleY(.5)}72%{transform:scaleY(1.25)}}
+@keyframes mark-pulse{50%{transform:scale(1.7)}}
+@keyframes mark-clock{55%{rotate:68deg}}
+@keyframes mark-announce{40%{rotate:-14deg}76%{rotate:4deg}}
+@keyframes mark-spin{from{rotate:0deg}to{rotate:360deg}}
+
+/* Keep the native rail and the in-document rail in step during modal handoff.
+   Selection uses the travelling track in the pane and the link in the document. */
+@media (forced-colors:none) {
+  html:is([data-pane],[data-rail-workspace]) {
+    --rail-paper:color-mix(in srgb,var(--surface) 79%,var(--nav-surface));
+  }
+  html[data-pane][data-mode-motion],html[data-pane][data-mode-motion] body.v3-native{background:var(--rail-paper)}
+  html:is([data-pane],[data-rail-workspace]) body.v3-native #app-sidebar:not(.narrow-navigation-panel) {
+    --rail-current:color-mix(in srgb,var(--ink) 9%,var(--rail-paper));
+    --rail-subtle:color-mix(in srgb,var(--ink) 4%,var(--rail-paper));
+    background:var(--rail-paper);
+    & .side-tools button{font-weight:500}
+    & .side-tools button:not(:hover,:focus-visible,:active){
+      background:transparent;border-color:transparent;color:var(--muted);
+    }
+    & .dock-footer{border-color:var(--line)}
+    & .rail-selection{background:var(--rail-current);border-color:transparent;color:var(--accent);border-radius:8px}
+    & :is(a.area-button,a.side-leaf){border-radius:8px}
+    & :is(a.area-button,a.side-leaf).active{color:var(--ink)}
+    @media (hover:hover) and (pointer:fine) {
+      & a:not(.active,[aria-current=page],[data-rail-target],[data-rail-pending]):is(.area-button,.side-leaf):hover{
+        background-color:var(--rail-subtle);color:var(--ink);
+      }
+    }
+  }
+  html[data-rail-workspace] body.v3-native #app-sidebar:not(.narrow-navigation-panel) {
+    & a:is(.area-button,.side-leaf).active{background:var(--rail-current);border-color:transparent}
+    & .side-leaf.active::before{background:var(--accent)}
+  }
+  html:is([data-pane],[data-rail-workspace])[data-side-tree] body.v3-native #app-sidebar:not(.narrow-navigation-panel) {
+    & .side-tools{background:linear-gradient(var(--line),var(--line)) center / 1px 52% no-repeat}
+    & .area-nav .area-button{color:var(--ink);font-size:14px;font-weight:600}
+    & .area-nav .area-button.has-children{font-size:13px}
+    & .area-nav .area-button .icon{width:19px;height:19px;flex-basis:19px;margin-left:12px;stroke-width:1.85}
+    & .area-nav .side-branch{margin-bottom:6px}
+    /* Leave the full 119px label breakpoint in the narrowest expanded rail. */
+    & .area-nav .side-branch>div{padding-left:clamp(2px,calc(100% - 124px),20px)}
+    & .area-nav .side-branch>div::before{left:clamp(-4px,calc(100% - 135px),9px);background:var(--line);top:3px}
+    & .side-leaf{height:33px;min-height:33px;gap:9px;font-weight:400}
+    & .side-leaf.active{color:var(--ink);font-weight:600}
+    & .side-leaf:not(.active,:hover,:focus-visible){color:color-mix(in srgb,var(--muted) 75%,var(--ink))}
+    & .dock-footer .area-button{font-size:13px;font-weight:500}
+  }
+}

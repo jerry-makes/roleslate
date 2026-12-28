@@ -1,3 +1,4 @@
+import {Wayfinding} from './Wayfinding';
 import {createContext, useContext, type ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
@@ -99,7 +100,7 @@ function Stages(){
   const {data,stages}=useHome();
   return <section className="surface stage-panel">
     <div className="section-head">
-      <h3>岗位进展分布</h3>
+      <h3><Wayfinding name="distribution"/>岗位进展分布</h3>
       <div className="row">
         {data.closed.length>0&&<StageButton value="closed" label={'已结束 '+data.closed.length}/>}
         <StageButton value="all" label="全部岗位"/>
@@ -112,11 +113,11 @@ function Stages(){
 }
 
 function Block({name,styleName,heading,link,href,children,id}:{
-  name:string;styleName:string;heading:string;link:string;href:string;children:ReactNode;id?:string;
+  name:'jobs'|'materials'|'events'|'mail';styleName:string;heading:string;link:string;href:string;children:ReactNode;id?:string;
 }){
   return <section className={'surface '+styleName} id={id} data-block={name}>
     <div className="section-head">
-      <h3>{heading}</h3><div className="row"><a className="home-action" href={href}>{link}</a></div>
+      <h3><Wayfinding name={name}/>{heading}</h3><div className="row"><a className="home-action" href={href}>{link}</a></div>
     </div>
     {children}
   </section>;

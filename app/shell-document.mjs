@@ -1,41 +1,40 @@
 // @ts-check
+import {marks} from './wayfinding.mjs';
 import {brandIcon} from './brand-icon.mjs';
 import {navigationIcons,taskAreas,taskArea,routeTitle,navigationOwner} from './public/shell-view.mjs';
 import {pageReadSkeleton} from './page-read-skeleton.mjs';
 // Keep one silhouette for each destination, including parent landing pages
 // that share a URL with a child. All glyphs use the existing 24-unit stroke.
 /** @typedef {typeof taskAreas[number]} TaskArea */
-/** @type {Record<string,string>} */
-const areaSymbols={
- overview:'M3 11 12 3l9 8M5 10v11h5v-7h4v7h5V10',
- assistant:'M21 11a9 8 0 0 1-9 8H9l-6 2 2-5a9 8 0 1 1 16-5ZM12 6l1.5 3.5L17 11l-3.5 1.5L12 16l-1.5-3.5L7 11l3.5-1.5Z',
- opportunities:'M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19ZM17 7l-3 7-7 3 3-7Z',
- materials:'M12 6C9 4 6 4 2 4v15c4 0 7 0 10 2 3-2 6-2 10-2V4c-4 0-7 0-10 2v15',
- follow:'M5 22V3M5 4c6-4 8 4 15 0v10c-7 4-9-4-15 0',
- tools:'M14 2 4 14h7l-1 8 10-13h-7Z',
- ai:navigationIcons['/api-config'],
- settings:'M3 6h4m5 0h9M3 12h10m5 0h3M3 18h3m5 0h10M7 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M13 12a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M6 18a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0'
-};
-/** @type {Record<string,string>} */
+/** @type {Record<string,keyof typeof marks>} */
 const leafSymbols={
- '/roles':'M12 2v20M4 5h13l3 3-3 3H4ZM20 14H7l-3 3 3 3h13Z',
- '/opportunities':'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
- '/crawler':'M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8M4 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
- '/profile':navigationIcons['/personal-profile'],
- '/resume':'M3 21l1-5L17 3l4 4L8 20ZM14 6l4 4M12 21h9',
- '/resumes':'M5 3h11l4 4v14H5ZM15 3v6h5M9 12h7M9 16h5',
- '/profile?view=archive':'M2 4h20v5H2zM4 9v11h16V9M9 13h6',
- '/my-jobs':navigationIcons['/my-jobs'],
- '/mailbox':'M2 5h20v14H2ZM2 6l10 8L22 6',
- '/organizer':'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 15l3 3 5-5',
- '/automations':'M3 4h6v6H3zM15 14h6v6h-6zM9 7h8v4m-3-3 3 3 3-3M15 17H7v-4',
- '/analysis':'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14M15 15l6 6M7 11v1M10 8v4M13 10v2'
+ '/roles':'directions', '/opportunities':'pool', '/crawler':'sources',
+ '/profile':'profile', '/resume':'pencil', '/resumes':'resumes',
+ '/profile?view=archive':'archive', '/my-jobs':'jobs', '/mailbox':'mail',
+ '/organizer':'events', '/automations':'automation', '/analysis':'analysis'
 };
 
 /** @param {string} d */
 const toolIcon=d=>'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
 /** @param {string} path */
 const icon=(path,symbol=navigationIcons[path])=>toolIcon(symbol);
+/* Only the fixed catalogue can supply a mark, never URL or profile text. */
+/** @param {keyof typeof marks} key */
+function destinationMark(key){
+ const {tone,paths}=marks[key];
+ return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-mark="'+key+'" data-tone="'+tone+'">'+
+  Object.entries(paths).map(([part,d])=>'<path d="'+d+'" data-layer="'+part+'"/>').join('')+'</svg>';
+}
+/** @param {string} id @param {string} path */
+function areaIcon(id,path){
+ if(!Object.hasOwn(marks,id))return icon(path);
+ return destinationMark(/** @type {keyof typeof marks} */ (id));
+}
+/** @param {string} path */
+function leafIcon(path){
+ const key=leafSymbols[path];
+ return key?destinationMark(key):icon(path);
+}
 /** @param {string} route */
 export function navigationMarkup(route,archive=false){
  const area=taskArea(route);
@@ -49,18 +48,18 @@ export function navigationMarkup(route,archive=false){
  /** @param {string} path */
  const marker=path=>current(path)?' aria-current="page"':'';
  const localModules=modulesOf(area);
- const modules=(localModules.length>1?localModules:[]).map(([label,path])=>'<a class="local-item'+current(path)+'" href="'+path+'"'+marker(path)+(path==='/crawler'?' data-source-navigation title="来源管理"'+(route==='/opportunities'?' id="pool-source-manage"':''):'')+'>'+icon(path)+label+'</a>').join('');
+ const modules=(localModules.length>1?localModules:[]).map(([label,path])=>'<a class="local-item'+current(path)+'" href="'+path+'"'+marker(path)+(path==='/crawler'?' data-source-navigation title="来源管理"'+(route==='/opportunities'?' id="pool-source-manage"':''):'')+'>'+leafIcon(path)+label+'</a>').join('');
  const nav=primaryAreas.map(row=>{
    const [id,name,path]=row,items=modulesOf(row),hasChildren=items.length>1;
-   const head='<a class="area-button'+(hasChildren?' has-children':'')+(area[0]===id?' active':'')+'" href="'+path+'" aria-label="'+name+'"'+(area[0]===id?' aria-current="page"':'')+'>'+icon(path,areaSymbols[id])+'<span>'+name+'</span></a>';
+   const head='<a class="area-button'+(hasChildren?' has-children':'')+(area[0]===id?' active':'')+'" href="'+path+'" aria-label="'+name+'"'+(area[0]===id?' aria-current="page"':'')+'>'+areaIcon(id,path)+'<span>'+name+'</span></a>';
    if(!hasChildren)return head;
    return head+'<div class="side-branch" role="group" aria-label="'+name+'"><div>'+items.map(([label,href])=>
-    '<a class="side-leaf'+current(href)+'" data-leaf="'+href+'" href="'+href+'" aria-label="'+label+'"'+marker(href)+'>'+icon(href,leafSymbols[href])+'<span>'+label+'</span></a>').join('')+'</div></div>';
+    '<a class="side-leaf'+current(href)+'" data-leaf="'+href+'" href="'+href+'" aria-label="'+label+'"'+marker(href)+'>'+leafIcon(href)+'<span>'+label+'</span></a>').join('')+'</div></div>';
  }).join('');
  const controls='<div class="side-tools"><button id="side-mode" type="button" aria-controls="shell-navigation" aria-label="切换到分级导航">'+toolIcon('M4 4h4v4H4zM6 8v10h6M6 12h6M13 10h7v4h-7zM13 16h7v4h-7z')+toolIcon('M5 4h4v4H5zM5 10h4v4H5zM5 16h4v4H5zM13 6h6M13 12h6M13 18h6')+'<span>分级</span></button>'+
   '<button id="side-fold" type="button" aria-controls="shell-navigation" aria-label="收拢侧栏">'+toolIcon('M4 4h16v16H4zM10 4v16M16 9l-3 3 3 3')+'<span>收拢</span></button></div>';
- const mega=primaryAreas.map(([id,name,path,items])=>'<section class="nav-set"><h3>'+name+'</h3>'+items.map(([label,href])=>'<a class="nav-item'+(navigationOwner(route)===href?' active':'')+'" href="'+href+'">'+icon(href)+'<span>'+label+'</span></a>').join('')+'</section>').join('');
- const dock=['ai','settings'].map(id=>{const [,name,path]=/** @type {TaskArea} */ (taskAreas.find(item=>item[0]===id)),active=area[0]===id;return '<a class="area-button'+(active?' active':'')+'" href="'+path+'" title="'+name+'"'+(active?' aria-current="page"':'')+'>'+icon(path,areaSymbols[id])+'<span>'+name+'</span></a>';}).join('');
+ const mega=primaryAreas.map(([id,name,path,items])=>'<section class="nav-set"><h3>'+name+'</h3>'+items.map(([label,href])=>'<a class="nav-item'+(navigationOwner(route)===href?' active':'')+'" href="'+href+'">'+leafIcon(href)+'<span>'+label+'</span></a>').join('')+'</section>').join('');
+ const dock=['ai','settings'].map(id=>{const [,name,path]=/** @type {TaskArea} */ (taskAreas.find(item=>item[0]===id)),active=area[0]===id;return '<a class="area-button'+(active?' active':'')+'" href="'+path+'" title="'+name+'"'+(active?' aria-current="page"':'')+'>'+areaIcon(id,path)+'<span>'+name+'</span></a>';}).join('');
  const sidebar='<aside class="sidebar" id="app-sidebar" aria-label="任务导航"><a class="brand" href="/" aria-label="RoleSlate 求职工作台"><span class="brand-mark brand-prism">'+brandIcon+'</span><span class="brand-name">RoleSlate</span></a>'+controls+'<nav class="area-nav" id="shell-navigation" aria-label="任务区">'+nav+'</nav><nav class="nav-mega" aria-label="全部模块">'+mega+'</nav><div class="dock-footer">'+dock+'</div><button type="button" class="icon-btn small nav-close" id="shell-toggle" aria-label="关闭导航">'+icon('/opportunities')+'</button></aside>';
  return {modules,sidebar};
 }

@@ -5,6 +5,17 @@
 // The legacy manifests did not carry dates. These dates are the UTC dates of those release records.
 export const publishedReleaseNotes = [
   {
+    version: '1.0.2',
+    changes: [
+      { type: '改进', text: '侧栏的分组、缩进和选中状态更清晰，分级和简洁模式均保留图标反馈。' },
+      { type: '改进', text: '总览、岗位、简历等页面通过功能色和轻量动效区分常用入口，支持减少动态效果。' },
+      { type: '修复', text: '在「我的经历」切换分类时，减少滚动条出现或消失引起的横向位移。' },
+      { type: '修复', text: '鼠标移出侧栏「岗位池」时，旋转方块平滑回正。同步邮件时仅旋转外侧箭头，信封保持静止。' },
+    ],
+    publishedAt: '2026-12-28',
+    notes: '【改进】\n• 侧栏的分组、缩进和选中状态更清晰，分级和简洁模式均保留图标反馈。\n• 总览、岗位、简历等页面通过功能色和轻量动效区分常用入口，支持减少动态效果。\n\n【修复】\n• 在「我的经历」切换分类时，减少滚动条出现或消失引起的横向位移。\n• 鼠标移出侧栏「岗位池」时，旋转方块平滑回正。同步邮件时仅旋转外侧箭头，信封保持静止。',
+  },
+  {
     version: '1.0.1',
     changes: [
       { type: '新增', text: '在「设置 → 主题与外观」中切换主题指针与系统默认指针。' },

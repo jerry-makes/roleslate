@@ -1,3 +1,4 @@
+import {Wayfinding} from './Wayfinding';
 import {mountView} from './mount-rows';
 
 const tabs = [
@@ -37,14 +38,19 @@ function heading(job:Identity,actions:Controls) {
 type Icons=Readonly<Record<string,string>>;
 type Choose=(tab:Tab)=>void;
 
+const tabMarks={
+  '/organizer':'events', '/resume':'pencil', '/analysis':'analysis', '/mailbox':'mail'
+} as const;
+
 function tabButtons(selected:string,choose:Choose,icons:Icons) {
   return tabs.map(([key,label,route])=>
     <button key={key} type="button" className="secondary" data-management-tab={key}
       aria-pressed={selected===key} onClick={()=>choose(key)}>
+      {route!=='/applications' ? <Wayfinding name={tabMarks[route]} tab/> :
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-        strokeWidth="1.7" aria-hidden="true" className="mj-icon">
+        strokeWidth="1.7" aria-hidden="true" className="mj-icon" data-tone="blue" data-mark="record">
         <path d={icons[route]??icons['/my-jobs']}/>
-      </svg>{label}
+      </svg>}{label}
     </button>
   );
 }

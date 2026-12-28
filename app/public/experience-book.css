@@ -319,6 +319,8 @@ html[data-reduce-motion=true] .book-organizer[data-question-layout="sheet"] .she
 /* The workspace scrolls the complete reader. Import and edit keep their own scrollport. */
 #main-scroll:has(>.experience-book:is([data-screen=home],[data-screen=archive],[data-screen=basics],[data-screen=record])):not(:has(.book-organizer-page)){
  overflow-y:auto;overscroll-behavior:contain;
+ /* The directory switches between long and short lists in this scrollport. */
+ &:has(>.experience-book[data-screen=home]){scrollbar-gutter:stable}
  & >.experience-book{height:auto;min-height:100%}
  & >.experience-book>.book-body{flex:1 0 auto;overflow:visible;scrollbar-gutter:auto}
  & .book-support-panel{position:static}

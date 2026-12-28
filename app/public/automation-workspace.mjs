@@ -6,7 +6,7 @@
  * @typedef {import('../../ui/src/TaskRows.tsx').Task} Task
  * @typedef {import('../../ui/src/RunMetrics.tsx').HistoryItem} Run
  */
-import {mountTaskList} from './appearance-page.mjs';
+import {createMark,mountTaskList} from './appearance-page.mjs';
 import {highlightSearch} from './search-highlight.mjs';
 import {holdPanel,panelPlaceholder,revealPanelContent} from './panel-motion.mjs';
 import {beginPanelRead} from './read-state.mjs';
@@ -207,6 +207,7 @@ export function createAutomationWorkspace({root,controls,actions,automationLogs}
   nav.setAttribute('aria-label','自动化任务视图');
   for(const [key,label]of /** @type {const} */([['tasks','任务'],['history','运行记录']])){
    const tab=button(nav,label,()=>switchView(key));
+   tab.prepend(createMark(key==='tasks'?'automation':'history','tab-mark'));
    tab.dataset.automationFocus='tab:'+key;
    tab.classList.add('automation-view-tab');
    tab.role='tab';
