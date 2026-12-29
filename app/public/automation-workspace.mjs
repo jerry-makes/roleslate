@@ -7,7 +7,7 @@
  * @typedef {import('../../ui/src/RunMetrics.tsx').HistoryItem} Run
  */
 import {createMark,mountTaskList} from './appearance-page.mjs';
-import {highlightSearch} from './search-highlight.mjs';
+import {searchTextParts} from './search-highlight.mjs';
 import {holdPanel,panelPlaceholder,revealPanelContent} from './panel-motion.mjs';
 import {beginPanelRead} from './read-state.mjs';
 import {pageState} from './session-navigation.mjs';
@@ -92,7 +92,7 @@ export function createAutomationWorkspace({root,controls,actions,automationLogs}
      last:run,started:run?time(run.startedAt,task):undefined,running,blocked:running||(task.runBlocked??!!current.running)};
    },
    expanded,names:labels,actions,mutate:controls.mutate,
-   mark(button,label,text){highlightSearch(label,text,query);overflowTitle(button,label);}
+   titleParts:text=>searchTextParts(text,query),overflow:overflowTitle
   });
  }
  function historyParams(){

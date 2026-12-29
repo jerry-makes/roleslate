@@ -1,3 +1,4 @@
+import {titleMatches, titleText} from './TitleFlow';
 import {Wayfinding, type MarkName} from './Wayfinding';
 import {FactCorrections} from './FactCorrections';
 import {Fragment} from 'react';
@@ -13,7 +14,7 @@ interface IndexProps {
   busy: boolean;
   empty: string;
   summary(d: Direction): string;
-  highlight(element: HTMLElement, text: string): void;
+  titleParts(text: string): {text: string; match: boolean}[];
   overflow(control: HTMLElement, text: HTMLElement): void;
   select(entry: Entry, button: HTMLButtonElement): void;
 }
@@ -29,10 +30,10 @@ function IndexEntry({entry,view}: {entry: Entry; view: IndexProps}) {
       view.overflow(b,b.querySelector('strong')!);
     }}>
     <span className="roles-index-title">
-      <strong ref={n=>{if(n)view.highlight(n,direction.name);}}/>
+      <strong>{titleMatches(view.titleParts(direction.name))}</strong>
       {saved && <span className="roles-saved-badge">已保存</span>}
     </span>
-    <small className="opportunity-clamp" ref={n=>{if(n)view.highlight(n,saved?summary:'本次探索：'+summary);}}/>
+    <small className="opportunity-clamp">{titleMatches(view.titleParts(saved?summary:'本次探索：'+summary))}</small>
   </button>;
 }
 
@@ -134,7 +135,7 @@ function mountDetail(host: HTMLElement, controls: DetailProps) {
   return mountView(host,<>
     <header className="roles-document-identity">
       <div className="opportunity-full-title">
-        <h2 className="opportunity-clamp" ref={n=>{if(n)controls.overflow(n);}}>{d.name}</h2>
+        <h2 className="opportunity-clamp" ref={n=>{if(n)controls.overflow(n);}}>{titleText(d.name)}</h2>
         {d.name.length>80 && <button type="button" className="compact" aria-expanded="false" ref={b=>{
           if(b)b.onclick=()=>{
             const open=b.getAttribute('aria-expanded')!=='true';

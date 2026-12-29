@@ -1,3 +1,4 @@
+import {titleMatches} from './TitleFlow';
 import {Fragment, useCallback, useState} from 'react';
 import {flushSync} from 'react-dom';
 import type {AssistantSnapshot} from '../assistant-contract';
@@ -16,7 +17,8 @@ export interface Table {
   rows: TaskRow[];
   expanded: Set<string>;
   names: Record<string,string>;
-  mark(button: HTMLButtonElement, label: HTMLElement, title: string): void;
+  titleParts(text: string): {text: string; match: boolean}[];
+  overflow(button: HTMLButtonElement, label: HTMLElement): void;
   mutate(button: HTMLButtonElement, operation: () => Promise<unknown>): void;
   actions: {
     result(run: HistoryItem): void;
@@ -79,17 +81,17 @@ async function togglePlan(button: HTMLButtonElement, task: Task, actions: Table[
 
 function Plan({row,table}: {row: TaskRow; table: Table}) {
   const {task,last,running,blocked}=row;
-  const {expanded,actions,names,mark,mutate}=table;
+  const {expanded,actions,names,overflow,mutate}=table;
   const [open,setOpen]=useState(()=>expanded.has(task.id));
   const title=useCallback((b: HTMLButtonElement|null)=>{
     if(!b)return;
-    mark(b,b.querySelector('span')!,task.title);
+    overflow(b,b.querySelector('span')!);
     b.onclick=()=>{
       const show=!expanded.has(task.id);
       if(show)expanded.add(task.id);else expanded.delete(task.id);
       flushSync(()=>setOpen(show));
     };
-  },[task,mark,expanded]);
+  },[task,overflow,expanded]);
   const status=last ? last.status : task.lastStatus;
   const badge=<span className="automation-status" data-status={status??'never'}>
     {(status==null?undefined:names[status])??status??'尚未运行'}
@@ -99,7 +101,7 @@ function Plan({row,table}: {row: TaskRow; table: Table}) {
     <tr data-automation-id={task.id} data-expanded={String(open)}>
       <td className="automation-name-cell"><button type="button" ref={title}
         className="automation-title" data-automation-focus={'task:'+task.id}
-        aria-controls={'automation-scope-'+task.id} aria-expanded={open}><span/></button></td>
+        aria-controls={'automation-scope-'+task.id} aria-expanded={open}><span>{titleMatches(table.titleParts(task.title))}</span></button></td>
       <td data-label="执行计划"><span className="muted">{row.plan}</span></td>
       <td data-label="下次执行">{row.next}</td>
       <td data-label="最近结果">{last ? <><button type="button" className="automation-result-link"

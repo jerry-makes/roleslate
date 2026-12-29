@@ -1,3 +1,4 @@
+import {titleText} from './TitleFlow';
 import type {KeyboardEvent, MouseEvent} from 'react';
 import {flushSync} from 'react-dom';
 import {createRoot} from 'react-dom/client';
@@ -85,7 +86,7 @@ function JobCard({job}: {job: Job}) {
         </div>
       </div>
       <div className="pool-card-title-box">
-        <h3 className="pool-card-title">{job.title}</h3>
+        <h3 className="pool-card-title">{titleText(job.title)}</h3>
         <div className="pool-card-meta">
           {(['location','nature','experience'] as const).map(kind =>
             <span key={kind} data-fact={kind} title={job.facts[kind]}>{job.facts[kind]}</span>)}

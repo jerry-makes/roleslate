@@ -1,3 +1,4 @@
+import {titleMatches} from './TitleFlow';
 import type {Action, ManagedJob} from './managed-route';
 import {mountRows} from './mount-rows';
 
@@ -54,7 +55,7 @@ export function mountJobCards(host:HTMLElement,jobs:ManagedJob[],actions:RowActi
       }}>
       <span className="time-company-mark">{(job.company||job.title||'岗').slice(0,1)}</span>
       <div className="time-job-copy">
-        <h3>{highlighted(title,job.title?search:'')}</h3>
+        <h3>{titleMatches(split(title,job.title?search:''))}</h3>
         <p className="time-job-meta">{highlighted([job.company,job.location].filter(Boolean).join(' · '),search)}</p>
         <span className="time-status" data-status={status.status}
           data-outcome={status.outcome} data-pending={String(status.pending)}>{status.label}</span>

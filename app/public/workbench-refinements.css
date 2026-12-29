@@ -582,28 +582,43 @@ body .experience-book .book-head button.book-back{
    source/organization readers keep their independent action bars. */
 /* Native dialogs leave the top layer after [open] clears. Keep the same
    scroll owner and child layout throughout that interval. */
-body.v3-native dialog:not([hidden]):is(
-  .book-raw-dialog:not([data-archive-source]),.book-support-dialog,
-  #source-detail-dialog,#source-verification-dialog,
-  #opportunity-dialog:not([data-company-picker]),#pool-compare-dialog,
-  .analysis-history-dialog,#automation-history-dialog,.ai-config-dialog:has(.ai-config-tutorial),
-  .career-manager:is([data-management-window="岗位信息"],[data-management-window="投递记录"],[data-management-window="招聘邮箱"]),
-  .career-manager:is([data-management-window="岗位判断"],[data-management-window="简历"]):not(:has(form:not([hidden]))),
-  .resume-library-dialog:is(.resume-history-compact,.resume-manager-a),#resume-version-preview
+body.v3-native :is(
+  dialog:not([hidden]):is(
+    .book-raw-dialog:not([data-archive-source]),.book-support-dialog,
+    #source-detail-dialog,#source-verification-dialog,
+    #opportunity-dialog:not([data-company-picker]),#pool-compare-dialog,
+    .analysis-history-dialog,#automation-history-dialog,.ai-config-dialog:has(.ai-config-tutorial),
+    .career-manager:is([data-management-window="岗位信息"],[data-management-window="投递记录"],[data-management-window="招聘邮箱"]),
+    .career-manager:is([data-management-window="岗位判断"],[data-management-window="简历"]):not(:has(form:not([hidden]))),
+    .resume-library-dialog:is(.resume-history-compact,.resume-manager-a),#resume-version-preview
+  ),
+  .my-jobs-a .density-detail,
+  .mail-workspace-a :is(.mail-reading-list,.mail-reading-pane)
 ){
-  &[open]{display:flex}
-  flex-direction:column;
-  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
-  & > :is(header,footer,.drawer-heading,.drawer-footer,.analysis-report-jump,.opportunity-dialog-heading){
-    position:relative;inset-block:auto;flex-shrink:0;
+  /* Only these round-corner surfaces own the scroll all the way to the
+     rim. Keep the thumb inside the curve; leave nested scrollports native. */
+  @media (forced-colors:none){
+    &::-webkit-scrollbar{width:10px;background:transparent}
+    &::-webkit-scrollbar-track{margin-block:16px;background:transparent}
+    &::-webkit-scrollbar-thumb{border:2px solid transparent;border-radius:8px;background:color-mix(in srgb,var(--muted) 48%,transparent);background-clip:padding-box}
+    &::-webkit-scrollbar-thumb:hover{background-color:var(--muted)}
+    &::-webkit-scrollbar-button{display:none}
   }
-  & > :is(.drawer-body,.pool-task-body,.dialog-body,.opportunity-dialog-scroll,.resume-readonly-content,.resume-versions-body),
-  &.ai-config-dialog > form, &.ai-config-dialog .ui-dialog-body{
-    flex:1 0 auto;max-height:none;overflow:visible;scrollbar-gutter:auto;
+  &:where(dialog){
+    &[open]{display:flex}
+    flex-direction:column;
+    overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+    & > :is(header,footer,.drawer-heading,.drawer-footer,.analysis-report-jump,.opportunity-dialog-heading){
+      position:relative;inset-block:auto;flex-shrink:0;
+    }
+    & > :is(.drawer-body,.pool-task-body,.dialog-body,.opportunity-dialog-scroll,.resume-readonly-content,.resume-versions-body),
+    &.ai-config-dialog > form, &.ai-config-dialog .ui-dialog-body{
+      flex:1 0 auto;max-height:none;overflow:visible;scrollbar-gutter:auto;
+    }
+    & .analysis-history{flex:1 0 auto}
+    & .resume-history-list{flex:none;overflow:visible;max-height:none}
+    &.resume-history-compact > .resume-versions-body{display:block}
   }
-  & .analysis-history{flex:1 0 auto}
-  & .resume-history-list{flex:none;overflow:visible;max-height:none}
-  &.resume-history-compact > .resume-versions-body{display:block}
 }
 #resume-version-preview .resume-readonly-content>iframe,
 dialog.resume-history-compact .resume-history-canvas>.resume-library-print{flex:none}
@@ -770,4 +785,27 @@ dialog.resume-history-compact .resume-history-canvas>.resume-library-print{flex:
     & .journey-answer{margin-block-start:0}
     & .journey-response{flex-basis:100%}
   }
+}
+
+/* Change wrapping quality only on reading surfaces. Preserve nowrap, pre-wrap,
+   line clamps and the document / PDF renderer's own line layout. */
+@media screen {
+  :is(.pool-card-title, .time-job-copy > h3, .mj-identity > h2,
+      .roles-index-title > strong, .roles-direction-item > small, .roles-document-identity > h2,
+      .mail-list-title > h3, .mail-reader-heading h2, .automation-name-cell .automation-title > span,
+      .ui-empty > :is(h2,h3), .settings-row-copy > h3, .opportunity-full-title > h2) {
+    text-wrap-style:balance;
+    line-break:strict;
+    overflow-wrap:anywhere;
+  }
+  :is(.ui-empty > p, .roles-document-lead, .roles-text-list > li, .roles-next-step,
+      .agent-markdown > p:not(:has(code)), .settings-row-copy > p:not(.document-directory-value),
+      .mail-body-status, .page-head > p) {
+    text-wrap-style:pretty;
+    line-break:strict;
+    overflow-wrap:anywhere;
+  }
+  .reading-words {word-break:keep-all}
+  .reading-separator {white-space:nowrap}
+  .reading-quantity {display:inline-block;max-inline-size:100%;overflow-wrap:anywhere}
 }

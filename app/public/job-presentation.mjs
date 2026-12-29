@@ -160,7 +160,7 @@ export function jobSourceSummary(item,hasJobInformation){
  return {
   caption:'来源：'+name+(!original&&!hasJobInformation?'，暂无岗位描述':''),
   original:original?{href:original,label:entry?(original===entry.officialUrl?'招聘官网':name+'详情'):'原始招聘链接'}:null,
-  firstSeen:entry?name+'首见 '+(factDate(entry.firstSeenAt)??'未提供'):null,
+  firstSeen:entry?name+'首次收录 '+(factDate(entry.firstSeenAt)??'未提供'):null,
   links:entry?indexLinks(entry,name):null,
   pending:!!item.pendingSourceUpdate,
  };

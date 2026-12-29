@@ -1,7 +1,7 @@
 // @ts-check
 /** @import {Direction,Entry,Notebook,DirectionDraft,NotebookRequests,ElementFor} from '../../ui/src/direction-records' */
 import {directionViews} from './appearance-page.mjs';
-import {highlightSearch} from './search-highlight.mjs';
+import {searchTextParts} from './search-highlight.mjs';
 import {reducedSurfaceMotion} from './surface-motion.mjs';
 import {pageState} from './session-navigation.mjs';
 import {overflowTitle} from './text-overflow-title.mjs';
@@ -126,7 +126,7 @@ function render(){
  $('roles-saved-filter').setAttribute('aria-pressed',String(savedOnly));
  releaseIndex=directionViews.mountIndex(index,{
    rows,selectedId,busy,summary:directionViews.directionSummary,select:selectDirection,overflow:overflowTitle,
-   highlight:(element,text)=>highlightSearch(element,text,searchTerm,{trim:false}),
+   titleParts:text=>searchTextParts(text,searchTerm,{trim:false}),
    empty:all.length?(savedOnly?'还没有保存记录':'未找到匹配记录'):'还没有探索记录'
  });
  clearDirection();

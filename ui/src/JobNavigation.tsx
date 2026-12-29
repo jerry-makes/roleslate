@@ -1,3 +1,4 @@
+import {titleText} from './TitleFlow';
 import {Wayfinding} from './Wayfinding';
 import {mountView} from './mount-rows';
 
@@ -23,7 +24,7 @@ function heading(job:Identity,actions:Controls) {
       title="返回岗位列表" aria-label="返回岗位列表" onClick={actions.back}>‹</button>
     <span className="time-company-mark">{(job.company||job.title||'岗').slice(0,1)}</span>
     <div className="mj-identity">
-      <h2>{job.title||'未命名岗位'}</h2>
+      <h2>{titleText(job.title||'未命名岗位')}</h2>
       <p className="density-company">{[job.company,job.location].filter(Boolean).join(' · ')}</p>
     </div>
     <div className="mj-heading-actions">

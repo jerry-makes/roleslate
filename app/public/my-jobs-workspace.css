@@ -133,7 +133,7 @@ body[data-route='/my-jobs'] .my-jobs-a .mj-panel .journey-form[data-embedded=tru
 body[data-route='/my-jobs'] .local-autosave button{min-height:32px;padding:5px 12px}
 .my-jobs-a .mj-support{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:14px;align-items:start}
 .my-jobs-a .mj-next,.my-jobs-a .mj-recent{padding:14px;margin:0;border:1px solid var(--line);background:var(--surface);border-radius:10px;min-width:0}
-.my-jobs-a .mj-next>header,.my-jobs-a .mj-recent>header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.my-jobs-a .mj-next>header,.my-jobs-a .mj-recent>header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .my-jobs-a .mj-next h3,.my-jobs-a .mj-recent h3{display:flex;align-items:center;gap:7px;font-size:13px;margin:0}
 .my-jobs-a .mj-support header button{font-size:var(--action-font-size);min-height:28px;padding:4px 6px}
 .my-jobs-a .mj-next-card{display:flex;align-items:center;gap:12px;border:0;border-radius:0;background:none;padding:0}
@@ -375,13 +375,14 @@ body[data-route='/my-jobs'] .my-jobs-a.managed-no-results .time-job-lists > .ui-
 /* The right column can be much narrower than the window in the two-pane view. */
 body[data-route='/my-jobs'] .my-jobs-a .density-detail{container:my-jobs-detail / inline-size}
 @container my-jobs-detail (max-width:460px){
+ .my-jobs-a .mj-support{grid-template-columns:minmax(0,1fr)}
  body[data-route='/my-jobs'] .my-jobs-a .mj-tabs{flex-wrap:wrap;overflow:visible;padding-inline:8px;gap:2px}
  body[data-route='/my-jobs'] .my-jobs-a .mj-tabs button{flex:1 1 auto;padding-inline:6px;white-space:normal}
  body[data-route='/my-jobs'] .my-jobs-a .mj-tabs .mj-icon{display:none}
  @media(min-width:761px){
-  body[data-route='/my-jobs'] .my-jobs-a .mj-panel .journey-question[data-stage-type=preparing]:has(>.journey-stage-fields:not([hidden])){grid-template-columns:minmax(0,1fr);grid-template-areas:'heading' 'fields' 'action'}
-  body[data-route='/my-jobs'] .my-jobs-a .mj-panel .journey-question[data-stage-type=preparing]>.journey-stage-fields{padding-inline-end:16px}
-  body[data-route='/my-jobs'] .my-jobs-a .mj-panel .journey-question[data-stage-type=preparing]:has(>.journey-stage-fields:not([hidden]))>.journey-progression{margin-inline-start:16px}
+  body[data-route='/my-jobs'] .my-jobs-a .mj-panel .journey-question:is([data-stage-type=preparing],[data-stage-type=applied]):has(>.journey-stage-fields:not([hidden])){grid-template-columns:minmax(0,1fr);grid-template-areas:'heading' 'fields' 'action'}
+  body[data-route='/my-jobs'] .my-jobs-a .mj-panel .journey-question:is([data-stage-type=preparing],[data-stage-type=applied])>.journey-stage-fields{padding-inline-end:16px}
+  body[data-route='/my-jobs'] .my-jobs-a .mj-panel .journey-question:is([data-stage-type=preparing],[data-stage-type=applied]):has(>.journey-stage-fields:not([hidden]))>.journey-progression{margin-inline-start:16px}
  }
 }
 

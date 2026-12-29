@@ -433,11 +433,6 @@ body.v3-native[data-route='/crawler'] #source-detail-dialog{
  scrollbar-gutter:stable;scrollbar-color:auto;scrollbar-width:auto;overflow-anchor:none;
  --source-inset:clamp(16px,3vw,24px)
 }
-#source-detail-dialog::-webkit-scrollbar{width:10px;background:transparent}
-#source-detail-dialog::-webkit-scrollbar-track{margin-block:16px;background:transparent}
-#source-detail-dialog::-webkit-scrollbar-thumb{border:2px solid transparent;border-radius:8px;background:color-mix(in srgb,var(--muted) 48%,transparent);background-clip:padding-box}
-#source-detail-dialog::-webkit-scrollbar-thumb:hover{background-color:var(--muted)}
-#source-detail-dialog::-webkit-scrollbar-button{display:none}
 body.v3-native[data-route='/crawler'] #source-detail-dialog>.pool-task-body{padding:18px var(--source-inset)}
 #source-detail-dialog .source-detail-identity{margin-bottom:14px;gap:12px;align-items:center}
 #source-detail-dialog .source-detail-scope{margin-top:3px;line-height:1.5}

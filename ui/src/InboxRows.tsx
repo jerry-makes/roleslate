@@ -1,3 +1,4 @@
+import {titleMatches} from './TitleFlow';
 import {mountRows} from './mount-rows';
 import type {Message} from './workbench-contract';
 
@@ -32,7 +33,7 @@ function MailRow({mail, view}: {mail: Message; view: Inbox}) {
     aria-pressed={mail.id === view.selected} ref={el => { if (el) view.bind(el, mail); }}>
     <div className="mail-list-copy">
       <div className="mail-list-title">
-        <h3><Highlight text={mail.subject} view={view}/></h3>
+        <h3>{titleMatches(view.searchTextParts(mail.subject,view.query))}</h3>
         <span className="mail-list-badges">
           <span className={'mail-status ' + view.tone(mail)} data-mail-state="">{view.status(mail)}</span>
           <span className={'mail-status ' + (review ? 'pending' : 'type')} data-mail-category="">{review ? '待确认' : category}</span>

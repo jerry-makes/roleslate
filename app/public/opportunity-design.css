@@ -181,24 +181,73 @@ body[data-route='/roles'] #job-agent :is(.pool-agent-tools,.agent-session-bar,.a
 .pool-recruitment-badge{display:inline-flex;white-space:nowrap;padding:2px 7px;border:1px solid var(--line);border-radius:6px;color:var(--muted);background:var(--subtle);font-size:var(--text-caption-size,12px);font-weight:600;line-height:1.4}
 .pool-recruitment-badge:is([data-state=unknown],[data-state=paused]){color:var(--warn);background:var(--warn-bg);border-color:color-mix(in srgb,var(--warn) 35%,var(--warn-bg))}
 .pool-recruitment-badge[data-state=active],.pool-applied-indicator{color:var(--teal);background:var(--teal-bg)}
-.pool-recruitment-facts:not([hidden]),.pool-application-actions:not([hidden]){margin-block:9px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--small-radius,10px);background:var(--surface)}
-.pool-application-actions:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.pool-recruitment-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
-.pool-recruitment-summary{display:grid;flex:1 1 150px;min-width:0;gap:4px;overflow-wrap:anywhere}
-.pool-recruitment-explanation{margin:0;color:var(--ink);font-size:var(--text-label-size,13px);font-weight:600}
-.pool-recruitment-dates{display:flex;flex-wrap:wrap;column-gap:20px;row-gap:3px;margin:0;color:var(--muted);font-size:var(--text-caption-size,12px)}
+.pool-application-actions:not([hidden]){
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+  margin-block:9px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--small-radius,10px);background:var(--surface)
+}
+
+/* Recruitment and source share the reading surface. Keep each action with
+   its subject and give the optional dates the trailing space. */
+.pool-recruitment-line,#opportunity-detail-source{
+  display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;
+  font-size:var(--action-font-size);line-break:strict;overflow-wrap:anywhere
+}
+.pool-recruitment-summary,#opportunity-detail-source .job-source-meta{display:contents}
+.pool-recruitment-explanation,#opportunity-detail-source .job-source-meta>span:first-child{
+  margin:0;color:var(--ink);font-weight:600;text-wrap-style:pretty
+}
+.pool-recruitment-dates{display:flex;flex-wrap:wrap;gap:3px 20px;margin:0}
 .pool-recruitment-dates>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px}
 .pool-recruitment-dates dd{margin:0;color:var(--ink);font-variant-numeric:tabular-nums}
-.pool-recruitment-line .pool-recheck{flex:none;margin-inline-start:auto;white-space:nowrap}
+.pool-recruitment-dates,#opportunity-detail-source .job-source-meta>span:not(:first-child){
+  color:var(--muted);font-size:var(--text-caption-size);font-variant-numeric:tabular-nums
+}
+.pool-recruitment-explanation+.pool-recruitment-dates,#opportunity-detail-source .job-source-meta>span:not(:first-child){
+  order:1;margin-inline-start:auto
+}
+.pool-recruitment-line .pool-recheck{
+  flex:none;min-height:var(--control-compact-height);padding:4px 10px;white-space:nowrap
+}
+#opportunity-detail-source{margin:0;border-bottom:1px solid var(--line)}
+#opportunity-detail-source .pool-detail-source-link,#opportunity-detail-source .index-links>summary{
+  font-size:var(--action-font-size);font-weight:500;line-height:1.5;padding-block:6px
+}
+#opportunity-detail-source .index-links>summary{gap:4px;color:var(--muted);width:fit-content}
+#opportunity-detail-source .index-links>summary:hover{color:var(--accent)}
+/* Keep the native disclosure in the tab order. Only its expanded contents
+   need a full row. Other job readers keep their own disclosure layout. */
+@supports selector(details::details-content){
+  /* The native closing transition outlives [open]. Keep the URL row in
+     place and its width constant until its contents finish collapsing. */
+  #opportunity-dialog:has(#opportunity-detail-source .index-links){scrollbar-gutter:stable}
+  #opportunity-detail-source:has(.index-links){row-gap:0}
+  #opportunity-detail-source .index-links{display:contents}
+  #opportunity-detail-source .index-links::details-content{
+    display:flow-root;order:2;flex:0 0 100%;min-width:0;box-sizing:border-box;
+    padding-inline:12px;border-radius:var(--small-radius);background:var(--subtle)
+  }
+  /* Include the end padding in the animated intrinsic height. */
+  #opportunity-detail-source .index-url:first-of-type{padding-block-start:7px}
+  #opportunity-detail-source .index-url:last-child{padding-block-end:7px}
+}
+#opportunity-detail-source .index-url:has(>span){
+  display:grid;grid-template-columns:min(7em,35%) minmax(0,1fr);gap:8px;overflow-wrap:anywhere
+}
+#opportunity-detail-source .job-source-note{order:3}
+@media(max-width:760px){
+  .pool-recruitment-explanation+.pool-recruitment-dates,#opportunity-detail-source .job-source-meta>span:not(:first-child){
+    flex-basis:100%;margin-inline-start:0
+  }
+}
 
 /* Align plain sections with the text inside the bordered detail panels. */
 body[data-route='/opportunities'] #opportunity-dialog .opportunity-dialog-scroll{--pool-detail-section-inset:16px}
-body[data-route='/opportunities'] #opportunity-dialog #opportunity-detail>:is(.pool-detail-facts,.pool-recruitment-facts,.pool-application-actions){padding-inline:var(--pool-detail-section-inset)}
-body[data-route='/opportunities'] #opportunity-dialog #opportunity-detail>:is(.pool-detail-identity,#opportunity-detail-source,.pool-detail-panel){padding-inline:calc(var(--pool-detail-section-inset) + 1px)}
+body[data-route='/opportunities'] #opportunity-dialog #opportunity-detail>:is(.pool-detail-facts,.pool-application-actions){padding-inline:var(--pool-detail-section-inset)}
+body[data-route='/opportunities'] #opportunity-dialog #opportunity-detail>:is(.pool-detail-identity,.pool-recruitment-facts,#opportunity-detail-source,.pool-detail-panel){padding-inline:calc(var(--pool-detail-section-inset) + 1px)}
 @media(max-width:760px){body[data-route='/opportunities'] #opportunity-dialog .opportunity-dialog-scroll{--pool-detail-section-inset:12px}}
 
 body[data-route='/opportunities'] #opportunity-dialog #opportunity-detail>.pool-detail-facts{margin-block:14px 10px;padding-block:12px;row-gap:10px}
-body[data-route='/opportunities'] #opportunity-dialog #opportunity-detail>.pool-recruitment-facts{margin-block:0 10px}
+body[data-route='/opportunities'] #opportunity-dialog #opportunity-detail>.pool-recruitment-facts{margin-block:0 4px}
 body[data-route='/opportunities'] #opportunity-dialog #opportunity-detail>#opportunity-detail-source{padding-block-end:10px}
 .pool-application-actions>strong{margin-inline-end:auto}
 .pool-application-actions .pool-applied-indicator{border-radius:6px;padding:2px 7px}
