@@ -206,11 +206,51 @@ export function installFloatingNotes(){
   async function refresh(force=false){if(loading&&!force)return;const version=++refreshVersion;loading=true;try{const latest=await api();if(version!==refreshVersion)return;data=latest;data.save=body=>api('/edit',body);
     migrateVisibility(data.career.notes);
     for(const note of data.career.notes)showPaper(note);
-    for(const [id,view]of views)if(!data.career.notes.some(n=>n.id===id)){if(view.dirty){view.message.textContent='这张便签已在其他窗口删除；当前未保存文字仍保留。';}else{if(shortcuts.is(view))shortcuts.clear();view.resizeObserver.disconnect();view.palette?.dispose();view.element.remove();views.delete(id);}}
+    for(const [id,view]of views)if(!data.career.notes.some(n=>n.id===id)){if(view.dirty){view.message.textContent='这张便签已删除。未保存的文字仍可复制。';}else{if(shortcuts.is(view))shortcuts.clear();view.resizeObserver.disconnect();view.palette?.dispose();view.element.remove();views.delete(id);}}
     visibility();feedback.textContent='';
   }catch{if(version===refreshVersion)feedback.textContent='便签暂时无法读取';}finally{if(version===refreshVersion)loading=false;}}
   const save=noteWriter({
     api,shortcuts,refresh,notify,
+    async reviewConflict(view){
+      const {id,revision}=view.note;
+      const response=await api();
+      const latest=response.career.notes.find(note=>note.id===id);
+      const active=()=>views.get(id)===view&&view.element.isConnected&&view.note.revision===revision;
+      if(!active())return;
+      checkedProfileKey(profileKey);
+      if(!latest){
+        view.message.textContent='这张便签已删除。请把未保存的文字复制到新便签。';
+        return;
+      }
+      if(latest.revision<=revision){view.message.textContent='便签未保存，文字还在。请重试。';return;}
+      const before=view.appearance,updated={...defaults,...latest.appearance};
+      const icons={triangle:'三角',leaf:'叶子',star:'星星',heart:'爱心',bookmark:'书签'};
+      const frame=a=>[a.width,a.height].map(n=>n?Math.round(n):'自动').join(' × ');
+      const position=a=>[a.x,a.y].map(n=>Math.round(n*100)+'%').join('，');
+      const review=await chooseAction({
+        title:'核对随心贴的更改',
+        revision:{name:before.name||view.note.text.split('\n')[0].slice(0,60)||'随心贴',fields:[
+          ['名称',before.name||'随心贴',updated.name||'随心贴'],
+          ['正文',view.text.value,latest.text],
+          ['图标',icons[before.icon],icons[updated.icon]],
+          ['位置',position(before),position(updated)],
+          ['尺寸',frame(before),frame(updated)],
+          ...[['固定位置','positionFixed'],['常驻展开','pinned'],['展开','expanded']].map(([label,k])=>[label,before[k]?'是':'否',updated[k]?'是':'否']),
+        ]},
+        message:'这张便签已更新。继续编辑会保留你写的正文，沿用已保存的名称、位置和外观。',
+        parent:view.element.closest('dialog[open]')??document.body,
+        actions:[{label:'暂不处理',value:'cancel'},{label:'保留我的正文',value:'compare',primary:true}]
+      });
+      if(!active())return;
+      checkedProfileKey(profileKey);
+      if(review!=='compare'){view.message.textContent='这次未保存。便签里的修改仍保留。';return;}
+      // Adopt the reviewed revision and appearance, never write from a conflict.
+      paint(view,latest);
+      view.dirty=view.text.value!==latest.text;
+      view.actions.hidden=!view.dirty;
+      view.message.textContent=view.dirty?'你写的正文还在，尚未保存。':'正文与已保存的内容一致。';
+      requestAnimationFrame(()=>{if(activeDialog===view.element.closest('dialog[open]')&&view.text.isConnected&&!view.text.disabled)view.text.focus({preventScroll:true});});
+    },
     apply(view,note){
       data.career.notes=data.career.notes.map(previous=>previous.id===note.id?note:previous);
       paint(view,note);
@@ -277,8 +317,17 @@ export function installFloatingNotes(){
     const label=node(body,'label'),text=node(label,'textarea');text.setAttribute('aria-label','便签内容');text.rows=1;text.maxLength=NOTE_TEXT_LIMIT;view.text=text;
     const message=node(body,'p');message.role='status';message.className='note-feedback';view.message=message;
     const actions=node(body,'div');actions.className='actions note-edit-actions';view.actions=actions;actions.hidden=true;
-    button(actions,'取消',async()=>{if(view.dirty&&!await confirmAction('放弃尚未保存的便签修改？',{copyId:"P027"}))return;view.text.value=view.note.text;view.dirty=false;if(await save(view,{expanded:false,pinned:false}))visibility();});
-    button(actions,'保存',()=>save(view));
+    const editAction=(label,path,run)=>{
+      const control=button(actions,'',run);
+      control.setAttribute('aria-label',label);
+      control.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+      control.onpointerenter=()=>shortcuts.hint(control);
+      control.onfocus=()=>{if(control.matches(':focus-visible'))shortcuts.hint(control);};
+      control.onpointerleave=control.onblur=shortcuts.hideHint;
+      control.addEventListener('click',shortcuts.hideHint);
+    };
+    editAction('取消','M6 6l12 12M18 6 6 18',async()=>{if(view.dirty&&!await confirmAction('放弃尚未保存的便签修改？',{copyId:"P027"}))return;view.text.value=view.note.text;view.dirty=false;if(await save(view,{expanded:false,pinned:false}))visibility();});
+    editAction('保存','M4 12l5 5L20 6',()=>save(view));
     button(panel,'转为待办',()=>{closeMenu();void convert(view);});const remove=button(panel,'删除便签',async()=>{closeMenu();if(view.pending||!await confirmAction('删除便签？已有待办会保留。',{copyId:"P028"}))return;try{await api('/edit',{kind:'notes',operation:'delete',id:view.note.id,expectedRevision:view.note.revision});view.dirty=false;if(shortcuts.is(view))shortcuts.clear();view.resizeObserver.disconnect();view.palette?.dispose();element.remove();views.delete(view.note.id);localStorage.removeItem(hiddenKey(view.note.id));await refresh(true);notify();}catch{message.textContent='删除未完成，请重试。';}});
     remove.className='danger';
     const restorePaper=()=>{if(view.afterResize){const latest=view.afterResize;view.afterResize=null;paint(view,latest);}position(view);};

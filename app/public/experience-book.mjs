@@ -1,15 +1,15 @@
 import {revealPanelContent} from './panel-motion.mjs';
-import {mountBookPage,mountRecycleDialog,openExperienceVersion,mountExperienceDetail,mountExperienceEditor,mountExperienceDirectory,mountSourceArchive,mountRecycleList,mountOrganizationArchive,openSupportDialog} from './appearance-page.mjs';
+import {revisionReview,mountBookPage,mountRecycleDialog,openExperienceVersion,mountExperienceDetail,mountExperienceEditor,mountExperienceDirectory,mountSourceArchive,mountRecycleList,mountOrganizationArchive,openSupportDialog} from './appearance-page.mjs';
 import {searchTextParts} from './search-highlight.mjs';
 import {updateTourInventory} from './product-tour-examples.mjs';
 import {watchSurfaceSize,visibleSurfaceSize,unwatchSurfaceSize} from './surface-size.mjs';
 import {removeSurface,reducedSurfaceMotion} from './surface-motion.mjs';
-import {closeIcon,confirmAction,unsavedChanges,protectNavigation,changeWorkspacePage,showBookSource} from './ui-surfaces.mjs';
+import {showResultToast,closeIcon,confirmAction,unsavedChanges,protectNavigation,changeWorkspacePage,showBookSource} from './ui-surfaces.mjs';
 import {educationMaterialFields} from './resume-experience-source.mjs';
 import {pageState,rememberCurrentPage,rememberedArchiveSection} from './session-navigation.mjs';
 import {draftDecision,draftBase,draftEpoch,guardDraftLinks} from './organization-drafts.mjs';
 import {documentFactOrder,experienceKinds,formatPeriod,textPoints} from './profile-content.mjs';
-import {experienceStructure,normalizedMonth,coveredExperienceHeader,experiencePeriod} from './experience-structure.mjs';
+import {experienceStructure,experienceDetailLabels,normalizedMonth,coveredExperienceHeader,experiencePeriod} from './experience-structure.mjs';
 import {experienceLayout,experienceDetailsPatch} from './experience-fields.mjs';
 import {openExperienceOrganizer} from './experience-organizer.mjs';
 import {ACTIVE_SOURCE_FULL,personalInformationGroups,personalLocationLabel} from './profile-fields.mjs';
@@ -207,9 +207,16 @@ export function createExperienceBook({root,api,mutate,reload,utilities,toast}){
   if(['home','basics','archive'].includes(screen))releaseRecord=mountDirectory();
   if(screen==='sources')releaseRecord=mountOriginals();
   if(screen==='record')releaseRecord=mountRecord(find(),details);
-  if(screen==='edit')releaseRecord=mountExperienceEditor(root.querySelector('.book-editor'),{
-   draft,layout:experienceLayout(draft.kind),kinds:experienceKinds,facts:selected?rows(find()):[],normalize:normalizedMonth
-  });
+  if(screen==='edit'){
+   releaseRecord=mountExperienceEditor(root.querySelector('.book-editor'),{
+    draft,layout:experienceLayout(draft.kind),kinds:experienceKinds,facts:selected?rows(find()):[],normalize:normalizedMonth
+   });
+   // The editor owns one live region. Only an actionable revision belongs beside Save.
+   const status=document.createElement('p');
+   status.className='book-error';
+   status.setAttribute('role','alert');
+   root.querySelector('.book-body').append(status);
+  }
   root.dataset.screen=screen;const inArchive=['archive','sources','organizations'].includes(screen);
   const url=new URL(location.href);
   if(screen!=='sources'&&url.searchParams.get('section')==='sources'){url.searchParams.delete('section');history.replaceState(history.state,'',url);}
@@ -240,13 +247,73 @@ export function createExperienceBook({root,api,mutate,reload,utilities,toast}){
   const saveButton=root.querySelector('[data-book-action=save]');if(saveButton)saveButton.disabled=saving||!!selected&&!dirty();
   document.dispatchEvent(new CustomEvent('workbench-agent-context',{detail:{experienceId:screen==='record'||screen==='edit'?selected:null}}));
  }
+ function compareExperience(status,editing){
+  if(!selected||manualSlot)return;
+  const id=selected;
+  revisionReview(status,{
+   message:'其他窗口更新了资料，当前输入已保留。',
+   apply:'保留输入，基于此版本继续编辑',
+   async load(){
+    const {profile:latest}=await api('/api/profile');
+    if(draft!==editing||selected!==id||!status.isConnected)return;
+    const record=latest.experiences.find(e=>e.id===id);
+    if(!record)return {fields:[],empty:'这段经历已被移出，当前输入已保留。'};
+    const facts=latest.evidence.filter(f=>f.experienceId===id&&f.state!=='inactive').sort(documentFactOrder(record.documentEvidenceIds));
+    const values=experienceStructure(latest,record).details;
+    const previous=JSON.parse(initial);
+    const incoming={title:record.title,kind:record.kind,details:values,content:facts.map(f=>f.text).join('\n')};
+    const next=JSON.parse(draftSignature(incoming)),layout=experienceLayout(record.kind);
+    const fields=[];
+    function showField(label,value){
+     fields.push(label+'（新版） '+(value||'已清空'));
+    }
+    if(previous.kind!==next.kind)showField('类型',experienceKinds[record.kind]);
+    if(previous.title!==next.title)showField(layout.title,next.title);
+    for(const key of new Set([...Object.keys(previous.details),...Object.keys(next.details)])){
+      if(next.details[key]!==previous.details[key])
+        showField(layout.fields.find(field=>field.key===key)?.label??experienceDetailLabels[key]??'其他内容',next.details[key]);
+    }
+    if(JSON.stringify(previous.content)!==JSON.stringify(next.content))showField('经历内容',incoming.content);
+    return {fields,empty:'这段经历没有变化，其他资料已更新。',keep(){
+     if(saving||draft!==editing||selected!==id||!status.isConnected)return;
+     readDraft();
+     const mine=JSON.parse(draftSignature(editing));
+     if(mine.title===previous.title)editing.title=incoming.title;
+     if(mine.kind===previous.kind)editing.kind=incoming.kind;
+     if(JSON.stringify(mine.content)===JSON.stringify(previous.content))editing.content=incoming.content;
+     for(const key of new Set([...Object.keys(editing.details),...Object.keys(values)])){
+       if(mine.details[key]===previous.details[key])editing.details[key]=values[key]??'';
+     }
+     editing.baseRevision=latest.revision;
+     editing.reviewedDetails=record.resumeDetails;
+     initial=draftSignature(incoming);
+     draw();
+     const notice=document.createElement('span');
+     notice.className='revision-applied';
+     notice.textContent='已保留你的修改，其他字段采用新版。请核对后再保存。';
+     root.querySelector('.book-error').replaceChildren(notice);
+     const saveButton=root.querySelector('[data-book-action=save]');saveButton.disabled=!dirty();saveButton.textContent=dirty()?'保存经历':'已保存';
+     root.querySelector('input[name=title]')?.focus();
+    }};
+   }
+  });
+ }
  async function save(){if(saving||!draft)return;const form=root.querySelector('form');if(!form.reportValidity()||!dirty())return;readDraft();if(!draft.title.trim()){form.elements.title.setCustomValidity('请填写经历名称');form.elements.title.reportValidity();form.elements.title.oninput=()=>form.elements.title.setCustomValidity('');return;}
   if(manualSlot&&(draftEpoch()!==manualSlot.epoch||localStorage.getItem(manualSlot.key)!==manualSlot.version)){toast('草稿已变化，请重新打开',true);return;}
-  const editing=draft,sentSignature=draftSignature(draft);saving=true;const b=root.querySelector('[data-book-action=save]');b.disabled=true;b.textContent='保存中';b.setAttribute('aria-busy','true');try{const beforeIds=new Set(profile.experiences.map(e=>e.id)),old=find(),details=experienceDetailsPatch(old?.resumeDetails,draft.details,draft.kind,Object.keys(draft.details));const payload={experienceId:selected||undefined,title:draft.title.trim(),kind:draft.kind,details,content:draft.content,confirmPending:draft.confirmPending,clearedFields:Object.keys(details).filter(k=>!details[k])};
+  const editing=draft,sentSignature=draftSignature(draft);saving=true;const b=root.querySelector('[data-book-action=save]');b.disabled=true;b.textContent='保存中';b.setAttribute('aria-busy','true');try{const beforeIds=new Set(profile.experiences.map(e=>e.id)),old=find(),details=experienceDetailsPatch(editing.reviewedDetails??old?.resumeDetails,draft.details,draft.kind,Object.keys(draft.details));const payload={experienceId:selected||undefined,title:draft.title.trim(),kind:draft.kind,details,content:draft.content,confirmPending:draft.confirmPending,clearedFields:Object.keys(details).filter(k=>!details[k])};
    if(manualSlot?.remoteVersion){
     await api('/api/profile/organization',{action:'finishManualCheckpoint',id:manualSlot.id,version:manualSlot.remoteVersion,generation:manualSlot.generation,expectedRevision:profile.revision,confirmed:true,document:payload});await reload();document.dispatchEvent(new Event('career-data-changed'));localStorage.setItem('career-profile-evidence-change',crypto.randomUUID());
-   }else await mutate('save_experience_document',payload);
-   if(draft!==editing||screen!=='edit')return;selected=selected||profile.experiences.find(e=>!beforeIds.has(e.id))?.id;initial=sentSignature;if(dirty())return;if(manualSlot?.version&&localStorage.getItem(manualSlot.key)===manualSlot.version)localStorage.removeItem(manualSlot.key);manualSlot=null;draft=null;screen='record';tab='content';draw();toast('经历已保存');}catch(e){const status=root.querySelector('.book-error');if(status)status.textContent=e.message==='profile_revision_conflict'?'资料已在其他窗口更新 当前输入已保留 请重新打开核对':'未能保存 当前输入已保留 请重试';}finally{saving=false;const current=root.querySelector('[data-book-action=save]');if(current){current.disabled=!dirty();current.textContent=current.disabled?'已保存':'保存经历';current.removeAttribute('aria-busy');}}}
+   }else await mutate('save_experience_document',payload,editing.baseRevision);delete editing.baseRevision;delete editing.reviewedDetails;
+   if(draft!==editing||screen!=='edit')return;selected=selected||profile.experiences.find(e=>!beforeIds.has(e.id))?.id;initial=sentSignature;if(dirty())return;if(manualSlot?.version&&localStorage.getItem(manualSlot.key)===manualSlot.version)localStorage.removeItem(manualSlot.key);manualSlot=null;draft=null;screen='record';tab='content';draw();toast('经历已保存');}catch(e){const status=root.querySelector('.book-error');if(status&&draft===editing){
+   const changed=e.message==='profile_revision_conflict';
+   if(changed&&selected&&!manualSlot){
+    root.querySelector('.book-footer').prepend(status);
+    compareExperience(status,editing);
+   }else{
+    if(status.closest('.book-footer'))root.querySelector('.book-body').append(status);
+    status.textContent=changed?'资料已在其他窗口更新，当前输入已保留。':'未能保存，当前输入已保留，请重试。';
+   }
+  }}finally{saving=false;const current=root.querySelector('[data-book-action=save]');if(current){current.disabled=!dirty();current.textContent=current.disabled?'已保存':'保存经历';current.removeAttribute('aria-busy');}}}
  root.addEventListener('click',event=>{const b=event.target.closest('[data-book-action]');if(!b||b.disabled)return;const action=b.dataset.bookAction;void(async()=>{
   if(action==='basics'){const p=profile.personalInformation??{};if(!p.photo&&!personalInformationGroups(p).some(group=>group.fields.some(([key])=>String(p[key]??'').trim()))){utilities.personal();return;}}
   if(['home','basics','archive','sources','organizations'].includes(action)){if(action==='sources')sourceView='current';
@@ -307,7 +374,22 @@ export function createExperienceBook({root,api,mutate,reload,utilities,toast}){
    localStorage.removeItem(manualSlot.key);initial=draftSignature(readDraft());await navigate('home');return;
   }
   if(action==='cancel-edit'){await navigate(selected?'record':'home');return;}
-  if(action==='delete'){if(await confirmAction('将这段经历移出当前资料？保留历史版本与已引用的简历及投递快照。',{copyId:"P024",title:'删除经历',confirmLabel:'删除经历',danger:true})){const removedId=selected;await mutate('archive_experience',{experienceId:removedId});if(screen==='record'&&selected===removedId)screen='home';draw();}return;}
+  if(action==='delete'){
+   const removedId=selected,record=find();
+   if(!record||saving)return;
+   const ids=new Set(rows(record).map(f=>f.id));
+   if(profile.skills?.some(skill=>ids.has(skill.evidenceId))&&!await confirmAction('这段经历还为技能提供依据，移出后需要重新核对。已引用的简历和投递快照保留。',{title:'移出经历？',confirmLabel:'移出经历',danger:true}))return;
+   if(screen!=='record'||selected!==removedId||find()!==record)return;
+   await mutate('archive_experience',{experienceId:removedId});
+   if(screen==='record'&&selected===removedId){screen='home';draw();}
+   const notice=showResultToast('已将「'+record.title+'」移入回收站',{persistent:true,retryLabel:'撤销',retry:async()=>{
+    if(saving||dirty()){toast('请先完成当前编辑，再撤销移出。',true);return;}
+    if(!profile.experienceArchive?.some(x=>x.experience.id===removedId)){notice?.dismiss?.();return;}
+    try{await mutate('restore_archived_experience',{experienceId:removedId});notice?.dismiss?.();toast('经历已恢复');}
+    catch{toast('恢复未完成，请在回收站核对。',true);}
+   }});
+   return;
+  }
   if(action==='support'){support(b.dataset.kind,b);return;}
   if(action==='edit-basic'){utilities.personal();return;}
   if(action==='archive-tools'){utilities.archive({includeSources:false});return;}

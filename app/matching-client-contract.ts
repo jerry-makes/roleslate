@@ -28,7 +28,7 @@ export interface MatchControls {
 type Describe = Parameters<typeof import('./public/ai-models-client.mjs').bindAIRequest>[0];
 export type LegacyPage = {history:HistoryItem[]; total:number; nextOffset:number|null};
 export interface MatchingApi {
-  (path:'global-matching?settings'): Promise<{limit:number|string}>;
+  (path:'global-matching?settings=explicit'): Promise<{limit:number|string|null}>;
   (path:'global-matching?summaries=1'): Promise<{history:HistoryItem[]}>;
   (path:`global-matching?roundStatus=${string}`): Promise<{record:Pick<Active,'status'|'stage'|'reviewed'|'roundReviewed'>|null}>;
   (path:`job-search/history?offset=${string}`): Promise<LegacyPage>;

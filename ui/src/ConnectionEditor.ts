@@ -92,8 +92,8 @@ export function openConnectionEditor(session:Session,existing?:Editable){
   const dirty=()=>d.open&&(!!secret.value||signature()!==initial);
   const controls:['name'|'baseUrl'|'protocol',HTMLInputElement|HTMLSelectElement,string][]=[['name',name,'连接名称'],['baseUrl',url,'接口地址'],['protocol',protocol,'接入协议']];
   const conflicts=new Set<string>();
-  const conflictMessage=()=>conflicts.size?[...conflicts].join('、')+'存在冲突。保存使用当前填写，取消保留另一窗口的修改。':
-    '已读取最新配置，填写内容保留。请核对后再次保存。';
+  const conflictMessage=()=>conflicts.size?[...conflicts].join('、')+'与已保存的内容不同。保存会采用你填写的值，取消则保留已保存的值。':
+    '已读取最新配置。你的修改仍在，请核对后再保存。';
   async function reloadEditor(){
     if(transactions.busy||!d.open||!form.isConnected)return;
     transactions.busy=true;editor.inert=true;

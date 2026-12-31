@@ -49,7 +49,7 @@ protectNavigation(()=>{
 async function confirmLeaving(exit=false){
   const open=[...editors,analysisLayout?.reviewDrawer].filter(drawer=>drawer?.dialog.open);
   if(!hasDraft()&&!open.some(drawer=>drawer.isDirty()))return true;
-  const ok=await confirmAction(busy?'离开会停止等待本次分析。':'本次尚未提交的更改会丢失。',{
+  const ok=await confirmAction(busy?'离开将停止等待并丢弃未保存的输入。已发出的请求仍可能继续处理并计费。':'本次尚未提交的更改会丢失。',{
     title:busy?'离开正在进行的分析？':'放弃未提交的分析修改？',cancelLabel:busy?'留在分析页':'继续编辑',
     confirmLabel:busy?(exit?'停止等待并退出':'停止等待并返回'):(exit?'放弃并退出':'放弃并返回'),danger:true
   });
@@ -262,6 +262,7 @@ function checkArchiveAvailability(){
       const data=await response.json();
       if(archiveAvailability!==check)return;
       check.available=data.available===true;
+      renderInput();
       analysisLayout?.sync();
     }catch{/* Leave the ordinary material input available when the local read fails. */}
   },180);
@@ -607,7 +608,11 @@ function renderWorkspace() {
 }
 function renderInput() {
   checkArchiveAvailability();
-  $("#analyze").disabled = !materialsReady() || busy;
+  const analyze=$("#analyze");
+  analyze.disabled = !materialsReady() || busy;
+  const reason=session.pdfAwaitingConfirmation?'请核对或取消 PDF 导入，原材料仍保留。':
+    !jd.value.trim()?'请填写职位描述。':!materialsReady()?'请粘贴已有材料，或使用「我的经历」中与岗位相关的事实。':'';
+  analyze.title=busy?'正在分析':reason;
   $("#confirm-pdf").disabled = !pdfPreview.value.trim();
   if (!busy) status.textContent = analysisText(session.error) ?? "";
   else status.textContent = "";

@@ -518,6 +518,15 @@ html:root .workbench-experience-nudge{
 }
 html:root .workbench-experience-nudge a{font-weight:600;text-underline-offset:3px;}
 
+/* Only fill spare space on a short last page. Long lists keep the pager
+   after all rows, in the same scroll pane as the filters. */
+html:root .pool-a-page[data-pool-view] #opportunity-app[data-paged-jobs]:not([hidden]){
+ display:flex;flex-direction:column;min-block-size:var(--pool-frame-height,0px);
+}
+html:root .pool-a-page[data-pool-view] #opportunity-app[data-paged-jobs]>#pool-results{
+ flex:none;margin-block-end:auto;
+}
+
 /* Fixed bars must reserve their own wrapped content before the scroll area. */
 body[data-route="/opportunities"] #opportunity-dialog > .opportunity-dialog-heading,
 body[data-route="/opportunities"] #opportunity-dialog > #pool-detail-footer{

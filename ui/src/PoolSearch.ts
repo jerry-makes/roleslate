@@ -56,9 +56,15 @@ export function bindPoolSearch(controls:SearchControls){
   let composing=false;
   let timer:number|undefined;
   const cancel=()=>window.clearTimeout(timer);
+  function validTerm(){
+    const valid=input.value.trim().length<=200;
+    input.setCustomValidity(valid?'':'关键词最多 200 个字符，其他筛选条件已保留。');
+    if(!valid){input.reportValidity();input.setCustomValidity('');}
+    return valid;
+  }
   form.onsubmit=event=>{
     event.preventDefault();
-    if(composing)return;
+    if(composing||!validTerm())return;
     cancel();
     const fields=new FormData(form) as Iterable<[string,string]>;
     const staged=new Set(controls.staged().map(field=>field.name));
@@ -68,6 +74,7 @@ export function bindPoolSearch(controls:SearchControls){
     controls.apply(next);
     controls.dismiss();
   };
+  form.addEventListener('reset',()=>input.setCustomValidity(''));
   input.addEventListener('compositionstart',()=>{
     composing=true;
     controls.resetExternal();
@@ -82,7 +89,7 @@ export function bindPoolSearch(controls:SearchControls){
     const raw=input.value;
     controls.edit(raw);
     cancel();
-    if(composing||(event as InputEvent).isComposing)return;
+    if(composing||(event as InputEvent).isComposing||!validTerm())return;
     const value=raw.trim();
     timer=window.setTimeout(()=>{
       const next=new URLSearchParams(controls.pending()??controls.current());

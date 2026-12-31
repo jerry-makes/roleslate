@@ -70,6 +70,9 @@ function vacancyLink(job){
     return {href:job.href,label:job.company+' · '+job.title};
 }
 
+const candidateLimit=8;
+const clarifyVacancy='匹配到多个岗位，请补充公司、城市或岗位编号，方便定位具体岗位。';
+
 // The search index supplies candidates, not proof. Match the entire title
 // and require the remaining prefix to be part of the same employer's name.
 async function namedVacancy({name,profileCollision},key,registry,signal){
@@ -77,7 +80,7 @@ async function namedVacancy({name,profileCollision},key,registry,signal){
   // Both anchors are required by every valid company/title split.
   const query=name.slice(0,2)+' '+name.slice(-2);
   const search=registry.get('search_jobs'),seen=new Set();
-  const clarify={text:'匹配到多个岗位，请补充具体公司或岗位编号。'};
+  const candidates=new Map();
   let cursor,match,total,missingEmployer;
   do{
     signal.throwIfAborted();
@@ -86,7 +89,7 @@ async function namedVacancy({name,profileCollision},key,registry,signal){
     total??=page.total;
     if(page.total!==total)return {text:'岗位列表已变化，请重新查询。'};
     // Never pick from a truncated set. Cap this local check at ten search pages.
-    if(total>120)return {text:'请补充完整公司和岗位名称，或提供岗位编号。'};
+    if(total>120)return {text:clarifyVacancy};
     for(const job of page.items){
       seen.add(job.id);
       const title=compact(job.title).replace(/\([a-z]+[-_]?\d+\)$/u,'');
@@ -95,12 +98,19 @@ async function namedVacancy({name,profileCollision},key,registry,signal){
       if(prefix&&(prefix.length<2||!compact(job.company).includes(prefix)))continue;
       const link=vacancyLink(job);
       if(!link)continue;
-      if(match&&match.href!==link.href)return clarify;
+      candidates.set(link.href,link);
+      if(candidates.size>candidateLimit)return {text:clarifyVacancy};
       match=link;missingEmployer=!prefix;
     }
     cursor=page.nextCursor;
   }while(cursor);
   if(seen.size!==total)return {text:'岗位列表已变化，请重新查询。'};
+  if(candidates.size>1){
+    const links=[...candidates.values()];
+    const repeated=new Set(links.filter((l,i)=>links.findIndex(other=>other.label===l.label)!==i).map(l=>l.label));
+    return {text:'匹配到多个岗位，点击候选查看详情。',
+      links:links.map(l=>repeated.has(l.label)?{...l,label:l.label+' · '+l.href.slice(-8)}:l)};
+  }
   if(missingEmployer&&profileCollision)return {text:'请补充公司或岗位编号，或说明要核对哪段经历。'};
   if(match)return {text:'已在本地岗位池找到这条记录。',links:[match]};
   // A title containing 实习 or 项目 must not turn a miss into a profile read.
@@ -159,7 +169,11 @@ async function fileRequestJob(run,key,registry,signal,readSnapshot){
     }
   }
   if(result.total===0)return {note:'本地岗位池中没有找到匹配的岗位。'};
-  if(result.total>1)return {note:'匹配到多个岗位，请补充具体公司或岗位编号。'};
+  if(result.total>1){
+    const links=(result.items??[]).map(vacancyLink).filter(Boolean);
+    if(result.total>candidateLimit||links.length!==result.total||new Set(links.map(l=>l.href)).size!==result.total)return {note:clarifyVacancy};
+    return {note:'匹配到多个岗位，可点击候选查看详情，未自动选定。',links};
+  }
   if(result.total===1)return link(result.items?.[0]);
 }
 
@@ -367,7 +381,7 @@ export function createJobAgent({store,model,providerOptions,confirmTransfers=fal
         const message=job?.note?job.note+'\n\n'+managementTarget(guide).text:answer;
         await change(key,sessionId,s=>{
           signal.throwIfAborted();
-          s.messages.push(event('assistant',message,{...extra,...(guide?{guide}:{}),...(guide?.kind==='file'?{links:job?.link?[job.link]:[]}:{})}));
+          s.messages.push(event('assistant',message,{...extra,...(guide?{guide}:{}),...(guide?.kind==='file'?{links:job?.links??(job?.link?[job.link]:[])}:{})}));
         });
       };
       if(run.scope.ambiguous){await reply();return;}
@@ -400,7 +414,7 @@ export function createJobAgent({store,model,providerOptions,confirmTransfers=fal
           const reason=run.policy.calendarLimit==='batch'?'我一次只能添加一条待办。多项安排可以在「日程」里分别添加。':
             run.policy.calendarLimit==='note'?'聊天里添加的待办不能保存备注。请在「日程」里一起填写。':managementTarget(guide).text;
           s.messages.push(event('assistant',job?.note?job.note+'\n\n'+reason:reason,
-            {guide,...(job?.link?{links:[job.link]}:{}),...(run.policy.specialist?{entryOnly:true}:{})}));
+            {guide,...(job?.links?{links:job.links}:job?.link?{links:[job.link]}:{}),...(run.policy.specialist?{entryOnly:true}:{})}));
         });
         return;
       }

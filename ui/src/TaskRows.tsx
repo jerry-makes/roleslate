@@ -37,13 +37,17 @@ export function bindTaskButton(run: (button: HTMLButtonElement) => void) {
   };
 }
 
-function Scope({row: {scope,task}, open, actions}: {row: TaskRow;open: boolean;actions: Table['actions']}) {
+function Scope({row: {scope,task,last}, open, actions}: {row: TaskRow;open: boolean;actions: Table['actions']}) {
   return <tr className="automation-detail-row"><td colSpan={6}>
     <div className="automation-row-reveal" id={'automation-scope-'+task.id}
       data-open={String(open)} inert={!open} aria-hidden={!open}>
       <div className="automation-reveal-clip"><div className="automation-scope-body">
         <section>
-          <h3>读取范围</h3>
+            <h3>读取范围</h3>
+            {(last?.status??task.lastStatus)==='missed' && <p>{task.frequency==='once'
+              ?'已错过预约时间，未自动联网。核对范围后可手动补查一次。'
+              :task.aiModelId?'本次未执行，不会自动补跑或追扣费用。核对模型与范围后可运行一次。'
+              :'本次未执行，后续计划不变。需要时可运行一次。'}</p>}
           {scope.length===1 && scope[0][0]==='读取范围' ? <p>{scope[0][1]}</p> :
             <dl>{scope.map(([label,value],i)=><Fragment key={i}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl>}
         </section>
@@ -114,7 +118,9 @@ function Plan({row,table}: {row: TaskRow; table: Table}) {
           ref={bindTaskButton(b=>mutate(b,()=>togglePlan(b,task,actions)))}/>
       </td>
       <td className="automation-task-actions"><div className="actions">
-        {task.frequency!=='once' && <>
+          {task.frequency==='once'&&status==='missed'&&task.lastStatus==='missed'&&!task.enabled&&!task.nextRunAt&&task.type==='search_public_jobs'&&!task.aiModelId&&
+            <button type="button" className="small" disabled={blocked} ref={bindTaskButton(b=>mutate(b,()=>actions.run(task)))}>补查一次</button>}
+          {task.frequency!=='once' && <>
           <button type="button" className="small" data-reserve-label="运行一次"
             disabled={blocked||needsAI} title={running?'':blocked?'已有任务正在运行':needsAI?'展开任务，前往 AI 配置检查当前模型':''}
             ref={bindTaskButton(b=>mutate(b,()=>actions.run(task)))}>{running?'运行中':'运行一次'}</button>

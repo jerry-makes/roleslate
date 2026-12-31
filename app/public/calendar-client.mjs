@@ -3,13 +3,13 @@
 /** @import {CalendarRow} from '../../ui/src/career-contract.ts' */
 /** @import {View} from '../../ui/src/calendar-workspace.ts' */
 import {revealPanelContent} from './panel-motion.mjs';
-import {checkedProfileKey} from './request-json.mjs';
+import {checkedProfileKey,requestJson} from './request-json.mjs';
 import {setNotificationView} from './notification-center.mjs';
 import {reducedSurfaceMotion} from './surface-motion.mjs';
 import {overflowTitle} from './text-overflow-title.mjs';
 import {readViewState,writeViewState} from './view-state.mjs';
 import {rowAction} from './workspace-surfaces.mjs';
-import {confirmAction,showResultToast} from './ui-surfaces.mjs';
+import {chooseAction,confirmAction,showResultToast} from './ui-surfaces.mjs';
 import {emptyState} from './ui-surfaces.mjs';
 import {dayKey,scheduleDueAt} from './stage-time.mjs';
 export {dayKey};
@@ -80,6 +80,13 @@ export function renderAgenda(root,data,action,{row=null,items=data.calendar??[],
     button(edit,'删除',async()=>{if(await confirmAction('删除这项日程？不会删除岗位、申请历史或随心贴。',{copyId:"P012"}))action(()=>data.save({kind:'calendar',operation:'delete',id:item.id,sourceVersion:item.sourceVersion}));});
   }
 }
+/** @param {CalendarRow} latest @param {ReturnType<Form['readValues']>} original */
+function scheduleValues(latest,original){
+  const when=latest.dueAt?.includes('T')?new Date(latest.dueAt):null;
+  return {title:latest.title,note:latest.note??'',type:latest.type,completed:!!latest.completed,
+    date:dayKey(latest.dueAt)??'',time:when?[when.getHours(),when.getMinutes()].map(v=>String(v).padStart(2,'0')).join(':'):'',
+    jobKey:original.jobKey};
+}
 /** @type {WeakMap<CalendarHost,()=>void>} */
 const calendarSessions=new WeakMap();
 /** @param {CalendarHost} root @param {CalendarData} data @param {Action} action @param {State|null|undefined} state @param {CalendarOptions} options @returns {State} */
@@ -111,9 +118,56 @@ export function renderCalendar(root,data,action,state,{workspace=false,mountCale
     const form=scheduleForm(panel,data,work=>action(async()=>{
       editor.setSaving(true);const controls=[.../** @type {NodeListOf<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement|HTMLButtonElement>} */(form.querySelectorAll('input,select,textarea,button'))],disabled=controls.map(c=>c.disabled);controls.forEach(c=>c.disabled=true);
       try{await work();editor.focusAfterRefresh=true;editor.close();}
-      catch(error){editor.feedback.textContent=/** @type {Error} */(error).message==='career_revision_conflict'?'记录已在其他窗口更新。请保留输入，核对最新记录后重试。':'未保存，输入仍保留，请重试。';throw error;}
+      catch(error){
+        const failure=/** @type {Error} */(error);
+        if(failure.message==='career_revision_conflict'&&item){
+          editor.feedback.textContent='正在读取已更新的日程。';
+          try{await reviewSchedule();}catch{editor.feedback.textContent='无法读取最新日程。未保存的修改仍在，请重试。';}
+          throw Object.assign(failure,{reviewed:true});
+        }
+        editor.feedback.textContent='未保存，输入仍保留，请重试。';throw failure;
+      }
       finally{controls.forEach((c,i)=>c.disabled=disabled[i]);editor.setSaving(false);}
     }),{item,date:item?undefined:date,mountSchedule});
+    let original=form.readValues(),base=item;
+    const owner=data.profileKey??localStorage.getItem('career-profile-local-key');
+    async function reviewSchedule(){
+      if(!base)return;
+      const current=/** @type {CalendarData} */(await requestJson('/api/profile/career',{headers:{'x-profile-key':checkedProfileKey(owner)}}));
+      if(!form.isConnected||!editor.dialog.open)return;
+      checkedProfileKey(owner);
+      const latest=current.calendar?.find(row=>row.id===base?.id);
+      if(!latest){editor.feedback.textContent='这项日程已移除。未保存的修改仍在编辑框中。';return;}
+      if(!latest.sourceVersion||latest.origin!==base.origin||latest.recordId!==base.recordId||
+         latest.jobOpportunityId!==base.jobOpportunityId||latest.workspaceId!==base.workspaceId||
+         latest.applicationId!==base.applicationId||latest.stageId!==base.stageId||latest.eventId!==base.eventId){
+        editor.feedback.textContent='日程关联已变，请先保留输入并核对原岗位。';return;
+      }
+      const mine=form.readValues(),saved=scheduleValues(latest,original);
+      const choice=await chooseAction({parent:editor.dialog,title:'核对日程的更改',
+        revision:{name:base.title,fields:[
+          ['标题',mine.title,saved.title],
+          ['时间',[mine.date,mine.time].filter(Boolean).join(' '),[saved.date,saved.time].filter(Boolean).join(' ')],
+          ['类型',types[mine.type]??mine.type,types[saved.type]??saved.type],
+          ['进度',mine.completed?'已完成':'待处理',saved.completed?'已完成':'待处理'],
+          ['备注',mine.note,saved.note],
+        ]},
+        message:'这项日程已更新。保留你的修改，其余按已保存的日程填写。',
+        actions:[{label:'暂不处理',value:false},{label:'保留修改并核对',value:true,primary:true}]});
+      if(!form.isConnected||!editor.dialog.open)return;
+      checkedProfileKey(owner);
+      if(!choice){editor.feedback.textContent='日程未保存。你的修改仍在编辑框中。';return;}
+      const draft=form.readValues(),next=scheduleValues(latest,original);
+      const keepTime=draft.date!==original.date||draft.time!==original.time;
+      form.acceptSaved(latest);
+      form.restoreValues({...next,
+        title:draft.title===original.title?next.title:draft.title,
+        type:draft.type===original.type?next.type:draft.type,
+        note:draft.note===original.note?next.note:draft.note,
+        date:keepTime?draft.date:next.date,time:keepTime?draft.time:next.time,jobKey:draft.jobKey});
+      base=latest;original=next;
+      editor.feedback.textContent='修改已保留，请核对后保存。';
+    }
     /** @type {HTMLButtonElement} */(form.querySelector('button[type=submit]')).hidden=true;
     if(item)button(editor.footer,'删除安排',async()=>{if(await confirmAction('删除这项日程？不会删除岗位、申请历史或随心贴。',{copyId:'P013'}))action(async()=>{
       editor.setSaving(true);try{await data.save({kind:'calendar',operation:'delete',id:item.id,sourceVersion:item.sourceVersion});editor.focusAfterRefresh=true;editor.close();}

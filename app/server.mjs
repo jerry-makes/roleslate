@@ -1062,7 +1062,10 @@ export function createAppServer({ analyzeJD, analyzeCandidate, analyzeProfileCan
                 const recovered=(await globalMatching.history(key)).find(r=>r.id===id);
                 record=recovered?scopeSummary(recovered,'match:'+id):null;
               }
-              sendJson(response,200,{record});}else if(url.searchParams.has('settings'))sendJson(response,200,{limit:await baseStore.readMatchingLimit(key)});else if(url.searchParams.has('progress')){const r=(await globalMatching.history(key,{runningOnly:true})).find(r=>r.status==='running');sendJson(response,200,{running:r?{id:r.id,name:r.name,processed:r.roundReviewed??r.rows.length,total:r.roundSize??r.candidates.length,stage:r.stage,model:r.model.name}:null});}else sendJson(response,200,url.searchParams.has('candidates')?await globalMatching.candidatePage(key,url.searchParams.get('candidates'),Number(url.searchParams.get('page')??1)):id?await globalMatching.view(key,id,url.searchParams):{history:await globalMatching.publicHistory(key)});}
+              sendJson(response,200,{record});}else if(url.searchParams.has('settings')){
+                const explicit=url.searchParams.get('settings')==='explicit';
+                sendJson(response,200,{limit:await baseStore.readMatchingLimit(key,explicit)??null});
+              }else if(url.searchParams.has('progress')){const r=(await globalMatching.history(key,{runningOnly:true})).find(r=>r.status==='running');sendJson(response,200,{running:r?{id:r.id,name:r.name,processed:r.roundReviewed??r.rows.length,total:r.roundSize??r.candidates.length,stage:r.stage,model:r.model.name}:null});}else sendJson(response,200,url.searchParams.has('candidates')?await globalMatching.candidatePage(key,url.searchParams.get('candidates'),Number(url.searchParams.get('page')??1)):id?await globalMatching.view(key,id,url.searchParams):{history:await globalMatching.publicHistory(key)});}
             else if(request.method==='POST'){
               const input=await readJson(request);let value;
               if(input.action==='preview'||input.action==='prepareRound'){

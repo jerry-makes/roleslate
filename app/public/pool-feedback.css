@@ -104,6 +104,8 @@ body[data-route='/opportunities'] :is(#opportunity-list,#opportunity-dialog) .po
 /* Job clicks open the final surface first; there is no detached loading toast. */
 body[data-route="/opportunities"] #opportunity-dialog[data-detail-read] :is(.pool-detail-footer,[data-agent-slot],#floating-note-toolbar){display:none}
 #opportunity-dialog .pool-detail-read{padding:0 calc(var(--pool-detail-section-inset,16px) + 1px);color:var(--ink);min-width:0}
+#pool-result-info:has(>button.workbench-text-link){display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 12px}
+#pool-result-info>button.workbench-text-link{padding:0 3px;min-height:28px;height:auto;border-color:transparent;background:transparent;font-size:inherit;color:var(--accent)}
 #opportunity-dialog .pool-detail-read h2{margin:-3px 0 3px;font-size:23px;line-height:1.5;overflow-wrap:anywhere}
 .pool-detail-read-company,.pool-detail-read-status{color:var(--muted);margin:5px 0 0}
 .pool-detail-read-status{margin-top:16px;font-size:13px}

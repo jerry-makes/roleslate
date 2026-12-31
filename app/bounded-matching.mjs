@@ -129,7 +129,7 @@ function returnedRows(reply){
 /** @param {MatchRecord} record */
 export function publicMatch(record){
  if(record.ruleVersion!==MATCH_VERSION)return record;
- const {membership,profile,legacyCandidates,attempted,retryIds,pendingReassessment,candidates,ranking,rows,callLimit,...header}=record;
+ const {membership,profile,legacyCandidates,attempted,retryIds,pendingReassessment,candidates,ranking,rows,callLimit,roundDefault,...header}=record;
  return {...header,reviewed:rows.length,candidates:[],rows:[]};
 }
 /** @param {SelectionCriteria} criteria */
@@ -244,10 +244,16 @@ export function createBoundedMatching({store,models,now,runs,starting,edit}){
  /** @param {string} key @param {RoundInput} input @param {AbortSignal} [signal] */
  async function prepare(key,input,signal){
    if(input.reassess!==undefined&&typeof input.reassess!=='boolean')throw Error('match_invalid_criteria');
-   const reassess=input.reassess===true;
    const explicitResume = Object.hasOwn(input,'resumeLimit');
-   if(explicitResume && (!input.id || input.limit!==undefined))throw Error('match_invalid_limit');
-   const limit=matchLimit(explicitResume?input.resumeLimit:(input.limit===undefined?await store.readMatchingLimit?.(key):input.limit));
+   if(explicitResume && (!input.id || input.resumeLimit===undefined || input.limit!==undefined))throw Error('match_invalid_limit');
+   if(input.allSelected!==undefined&&typeof input.allSelected!=='boolean')throw Error('match_invalid_criteria');
+   const allSelected=input.allSelected===true;
+   // An explicit continuation replaces only this round's default count.
+   // Freeze the persisted setting too, so concurrent changes require a new plan.
+   const stored=allSelected?await store.readMatchingLimit?.(key,true):undefined;
+   const resumeDefault=allSelected?(stored==null?null:matchLimit(stored)):undefined;
+   const caps=allSelected?(explicitResume?[matchLimit(input.resumeLimit)]:[stored,input.limit].filter(v=>v!==undefined).map(v=>matchLimit(v))):[];
+   const ordinary=allSelected?undefined:matchLimit(explicitResume?input.resumeLimit:(input.limit===undefined?await store.readMatchingLimit?.(key):input.limit));
    const {profile:p,history,rated}=await matchState(key);
    const old=input.id?history.find(r=>r.id===input.id&&[MATCH_VERSION,'global-fit-v1','global-fit-v2-profile'].includes(r.ruleVersion)):null;
    if(input.id&&!old)throw Error('match_not_found');
@@ -255,10 +261,27 @@ export function createBoundedMatching({store,models,now,runs,starting,edit}){
    const criteria=matchingCriteria(old?.criteria??input.criteria);criteria.educationLevel=null;criteria.experienceYears=null;
    const index=profileIndex(key,p,criteria);
    const membership=old?.membership??(old?encodeScope(old.candidates.map(j=>({id:j.id,unknown:!!j.unknowns?.length}))):await store.readMatchingScope(key,criteria,{terms:index.lexicon},signal));
+   // A retry belongs to the interrupted plan, not the current "reassess" switch.
+   // A changed, lower quota applies, but an unchanged default must not clamp a
+   // continuation for which the user explicitly picked a larger count.
+   const retry=allSelected&&!explicitResume&&old?.ruleVersion===MATCH_VERSION&&old.status==='failed'?old:null;
+   const retryIds=retry?new Set(retry.retryIds??[]):null;
+   const unfinished=retry?Math.max(0,retry.roundSize-retry.roundReviewed):0;
+   const reassess=retry?!!retry.pendingReassessment?.length:input.reassess===true;
+   const cap=retry&&retry.roundDefault===resumeDefault?membership.count:typeof resumeDefault==='number'?resumeDefault:membership.count;
+   const limit=retry?Math.min(unfinished,cap,typeof input.limit==='number'?input.limit:membership.count)
+     :ordinary??Math.min(membership.count,...caps.map(v=>typeof v==='number'?v:membership.count));
    const roundJobs=typeof limit==='string'?membership.count:Math.min(limit,membership.count);
    const packed=unpackScope(membership),hints=roundJobs>=5?readRankHints(membership):null,keywordHits=readKeywordRanks(membership);
    let jobs=/** @type {JobRef[]} */([]),pending=/** @type {string[]} */([]);
-   if(reassess&&old?.pendingReassessment?.length){
+   if(retry&&retryIds){
+     // Filter through the frozen membership, including unattempted jobs from
+     // the failed round. Never refill a retry with successful or unrelated IDs.
+     const allowed=new Set(retry.pendingReassessment??[]);
+     jobs=await nextJobs(store,key,old,packed,roundJobs,signal,criteria,hints,keywordHits,
+       id=>retryIds.has(id)&&(!rated.has(id)||allowed.has(id)));
+     if(reassess)pending=jobs.map(job=>job.id);
+   }else if(reassess&&old?.pendingReassessment?.length){
      const companies=excludedNames(criteria),ids=old.pendingReassessment;
      for(let i=0;i<ids.length;i+=READ_PAGE){
        signal?.throwIfAborted();
@@ -268,18 +291,18 @@ export function createBoundedMatching({store,models,now,runs,starting,edit}){
        }
      }
    }
-   if(!pending.length&&reassess&&rated.size)jobs=await nextJobs(store,key,null,packed,roundJobs,signal,criteria,hints,keywordHits,id=>rated.has(id));
+   if(!retry&&!pending.length&&reassess&&rated.size)jobs=await nextJobs(store,key,null,packed,roundJobs,signal,criteria,hints,keywordHits,id=>rated.has(id));
    const picked=new Set(jobs.map(j=>j.id));
-   if(jobs.length<roundJobs){
+   if(!retry&&jobs.length<roundJobs){
      const extra=await nextJobs(store,key,old,packed,roundJobs-jobs.length,signal,criteria,hints,keywordHits,id=>!rated.has(id)&&!picked.has(id));
      jobs=jobs.concat(extra);
    }
    const ids=jobs.map(job=>job.id);
    signal?.throwIfAborted();
-   const fingerprint=digest([randomUUID(),input.id??null,membership.fingerprint,ids,limit,reassess]);
-   const plan={fingerprint,criteria,ids,hashes:jobs.map(j=>j.contentHash),membership,p,index,limit,reassess,pending,oldId:old?.id??null,revision:old?.roundNumber,created:now()};
+   const fingerprint=digest([randomUUID(),input.id??null,membership.fingerprint,ids,limit,reassess,allSelected]);
+   const plan={fingerprint,criteria,ids,resumeDefault,hashes:jobs.map(j=>j.contentHash),membership,p,index,limit,allSelected,reassess,pending,oldId:old?.id??null,revision:old?.roundNumber,created:now()};
    plans.set(key,plan);
-   return {previewFingerprint:fingerprint,eligible:membership.count,unknown:membership.unknown,profileReady:p.facts.length>0,batchCount:ids.length,limit};
+   return {previewFingerprint:fingerprint,eligible:membership.count,unknown:membership.unknown,profileReady:p.facts.length>0,batchCount:ids.length,limit,...(allSelected?{allSelected:true}:{})};
  }
  /** @param {string} key @param {RoundPlan} plan @param {AbortSignal} [signal] */
  async function* readPlan(key,plan,signal){
@@ -382,8 +405,16 @@ export function createBoundedMatching({store,models,now,runs,starting,edit}){
    try{
      for await(const group of jobGroups(readPlan(key,plan,signal),plan.p,plan.criteria,plan.index,budget))await assess(group);
      if(isolatedError)throw isolatedError;
-     signal.throwIfAborted();await edit(key,r.id,v=>{signal.throwIfAborted();v.status='completed';v.stage='completed';v.ranking=completedRanking(v);v.error=null;});
-   }catch(e){await edit(key,r.id,v=>{v.status=signal.aborted?'paused':'failed';v.retryIds=signal.aborted?[]:[...new Set([...skipped,...unresolved])];v.error=signal.aborted?'match_stopped':/^(ai_|match_)/.test(/** @type {Error} */(e).message)?/** @type {Error} */(e).message:'match_failed';});}
+     signal.throwIfAborted();await edit(key,r.id,v=>{signal.throwIfAborted();
+       const capped=plan.allSelected&&plan.ids.length===plan.limit&&v.rows.length<plan.membership.count&&plan.ids.length<plan.membership.count;
+       v.status=capped?'paused':'completed';v.stage='completed';v.ranking=completedRanking(v);v.error=null;});
+   }catch(e){await edit(key,r.id,v=>{v.status=signal.aborted?'paused':'failed';
+     if(signal.aborted)v.retryIds=[];
+     else if(plan.allSelected){
+       const completed=new Set(v.rows.map(row=>row.jobId)),pending=new Set(v.pendingReassessment??[]);
+       v.retryIds=plan.ids.filter(id=>!completed.has(id)||pending.has(id));
+     }else v.retryIds=[...new Set([...skipped,...unresolved])];
+     v.error=signal.aborted?'match_stopped':/^(ai_|match_)/.test(/** @type {Error} */(e).message)?/** @type {Error} */(e).message:'match_failed';});}
    finally{if(runs.get(key)?.controller===controller)runs.delete(key);}
  }
  /** @param {string} key @param {RoundInput} input */
@@ -403,11 +434,17 @@ export function createBoundedMatching({store,models,now,runs,starting,edit}){
      for await(const _ of readPlan(key,t)){}
      const m=await models.selected(key,'matching'),consent=await models.describe(key,'matching',m.id);
 
+     if(t.allSelected){
+       const current=await store.readMatchingLimit?.(key,true);
+       if(t.resumeDefault!==undefined){
+         if((current==null?null:matchLimit(current))!==t.resumeDefault)throw Error('match_preview_changed');
+       }else if(current!==undefined&&Number(matchLimit(current))<t.ids.length)throw Error('match_preview_changed');
+     }
      if(!input.configurationSignature||consent.configurationSignature!==input.configurationSignature)throw Error('ai_configuration_changed');
      if(!m.connection?.capabilities.includes('structured'))throw Error('ai_capability_required');
      plans.delete(key);
      const stamp=new Date(now()).toISOString();
-     const round={pendingReassessment:t.reassess?[...new Set(t.pending.concat(t.ids))]:[],retryIds:[],roundNumber:(old?.roundNumber??0)+1,roundSize:t.ids.length,roundReviewed:0,roundCalls:0,authorizedLimit:t.limit,status:'running',stage:'evaluating',updatedAt:stamp,error:null,model:{id:m.id,name:m.name,version:m.version,provider:m.provider,modelId:m.modelId}};
+     const round={roundDefault:t.resumeDefault,pendingReassessment:t.reassess?[...new Set(t.pending.concat(t.ids))]:[],retryIds:[],roundNumber:(old?.roundNumber??0)+1,roundSize:t.ids.length,roundReviewed:0,roundCalls:0,authorizedLimit:t.limit,status:'running',stage:'evaluating',updatedAt:stamp,error:null,model:{id:m.id,name:m.name,version:m.version,provider:m.provider,modelId:m.modelId}};
      const converted=old&&old.ruleVersion!==MATCH_VERSION?{ruleVersion:MATCH_VERSION,membership:t.membership,eligible:t.membership.count,unknown:t.membership.unknown,legacyCandidates:old.candidates,candidates:old.rows.map(row=>({id:row.jobId,title:row.title})),attempted:[],ranking:old.rows.map(row=>row.jobId)}:{};
      const record=/** @type {RoundMatch} */(old?{...old,...converted,criteria:t.criteria,profile:t.p,...round}:{id:randomUUID(),name:matchingDefaultName(t.criteria),nameOrigin:'criteria',createdAt:stamp,ruleVersion:MATCH_VERSION,membership:t.membership,eligible:t.membership.count,unknown:t.membership.unknown,criteria:t.criteria,profile:t.p,profileHash:digest(t.p),rows:[],candidates:[],ranking:[],attempted:[],...round});
      if(old)await edit(key,old.id,v=>{delete v.callLimit;Object.assign(v,converted,round,{profile:t.p,criteria:t.criteria});});else await store.editGlobalMatches(key,rs=>[...rs,record]);

@@ -11,7 +11,7 @@ import {pageState} from './session-navigation.mjs';
 import {hasJobResumeContent,resumeSignature} from './resume-document-state.mjs';
 import {confirmAction,unsavedChanges,emptyState,protectNavigation,dropdownChevron,closeIcon} from './ui-surfaces.mjs';
 import {DATE_FORMATS,TEMPLATES,OPTIONAL_STYLE_CHOICES,COLORS,EDITOR_COLORS,SECTION_LABELS,presentation,resumeCSS,templateCSS,resumeBlocks,paginateResume,hasResumeContent} from '/resume-layout.mjs';
-import {requestJson} from '/request-json.mjs';
+import {requestJson,checkedProfileKey} from '/request-json.mjs';
 import {waitForTask} from '/task-client.mjs';
 import {renderModuleEditor} from '/resume-module-editor.mjs';
 import {revealResumeArea} from '/resume-module-controls.mjs';
@@ -29,7 +29,8 @@ let initialDraft=false,guidance=[],guidanceProfileRevision=0,referenceBase=null;
 let state,doc,personal,education,dirty=false,sharedDirty=false,busy=false,historyId='',draftRevision=0,timer,paintTimer,changeCount=0;
 let previewSignature='',customScale=PREVIEW_BASE_SCALE,currentScale=PREVIEW_BASE_SCALE,composing=false;
 document.addEventListener('compositionstart',e=>{if(e.target.closest('#resume-controls'))composing=true;});document.addEventListener('compositionend',e=>{if(e.target.closest('#resume-controls')){composing=false;if(doc)preview();}});
-function exportAvailability(){const item=library.current(),blocked=busy||!(item?.pendingJobKey?hasJobResumeContent(doc):hasResumeContent(doc));if($('resume-save-as'))$('resume-save-as').disabled=blocked||!!item?.pendingJobKey;if($('resume-new-entry'))$('resume-new-entry').disabled=busy;$('preparation-save').disabled=blocked||!!historyId||!!state?.savedAt&&!dirty;$('preparation-print').disabled=blocked;$('resume-delete-entry').disabled=busy||!!historyId||!item;}
+function exportAvailability(){const item=library.current(),blocked=busy||!(item?.pendingJobKey?hasJobResumeContent(doc):hasResumeContent(doc));if($('resume-save-as'))$('resume-save-as').disabled=blocked||!!item?.pendingJobKey;if($('resume-new-entry'))$('resume-new-entry').disabled=busy;$('preparation-save').disabled=blocked||!!historyId||!!state?.savedAt&&!dirty;$('preparation-print').disabled=blocked;
+  $('preparation-print').textContent=(dirty||!item?.savedAt)&&!historyId?'保存并预览':'导出预览';$('resume-delete-entry').disabled=busy||!!historyId||!item;}
 function lock(value){busy=value;for(const n of document.querySelectorAll('#resume-controls input,#resume-controls textarea,#resume-controls button'))n.disabled=value||!!historyId||n.dataset.resumeUnavailable==='true';$('resume-history').disabled=value;$('resume-copy').disabled=value;$('resume-use-latest').disabled=value;$('preparation-generate').disabled=value||!!historyId||!state?.analysisReady;exportAvailability();}
 const style=document.createElement('style');style.textContent=resumeCSS+templateCSS;document.head.append(style);
 function button(parent,text,fn){const b=el(parent,'button',text);b.type='button';b.className='secondary';b.onclick=fn;return b;}
@@ -44,8 +45,37 @@ function setVariantState(text){
     : text;
 }
 function message(text){if(text&&!/未保存|恢复草稿|已恢复未保存/.test(text)){const status=$('preparation-status');status.textContent='';showResultToast(text,{error:/失败|无法|未能|异常|错误|请重试|未完成/.test(text)});return;}const compact=['恢复草稿已保留，尚未保存。','已恢复未保存内容。'].includes(text),changeNotice=compact||/^已(?:更新基本信息和求职意向|引用 \d+ 项)，当前简历尚未保存。$/.test(text);const status=$('preparation-status');status.dataset.changeNotice=String(changeNotice);status.classList.remove('visually-hidden');status.textContent=compact||changeNotice&&!dirty?'':text;if(compact&&dirty)setVariantState('草稿已保留');}
-const copies={variant_revision_conflict:'资料或简历已在另一窗口变化。当前输入已保留，请重新打开核对。',resume_draft_conflict:'另一窗口更新了草稿。当前输入已保留，请先复制或重新打开。',resume_sources_changed:'所选经历事实已变化，请移除该项并从最新事实重新添加。',new_fact_requires_profile_evidence:'文案包含资料中没有的数字或更强事实，请更正或先补充真实经历。',edited_text_review_required:'请勾选事实核对后再保存版本。'};
-function error(e){message('保存失败：'+(copies[e.message]??e.message??'请重试。'));}
+const copies={variant_revision_conflict:'资料或简历已更新。请先复制本次修改，再重新打开核对。',resume_draft_conflict:'简历草稿已更新。请先复制本次修改，再重新打开草稿。',resume_sources_changed:'所选经历事实已变化，请移除该项并从最新事实重新添加。',new_fact_requires_profile_evidence:'文案包含资料中没有的数字或更强事实，请更正或先补充真实经历。',edited_text_review_required:'请勾选事实核对后再保存版本。'};
+function reviewConflict(error){
+  if(!['resume_revision_conflict','resume_draft_conflict'].includes(error.message))return false;
+  const id=library.current()?.id;
+  if(!id)return false;
+  const feedback=$('preparation-status');
+  message(error.message==='resume_draft_conflict'
+    ? '这份简历的草稿已更新。你未保存的修改仍在编辑器中。'
+    : '这份简历已更新。你未保存的修改仍在编辑器中。');
+  button(feedback,'查看最新简历',async()=>{
+    if(library.current()?.id!==id)return;
+    const {d,body,status,footer}=sourceDialog('查看最新简历');
+    d.classList.add('resume-revision-dialog');
+    footer.firstElementChild.textContent='返回编辑';
+    try{
+      checkedProfileKey(key);
+      const latest=(await api('/api/profile/resumes')).library?.items.find(item=>item.id===id);
+      if(!d.open||library.current()?.id!==id)return;
+      checkedProfileKey(key);
+      if(!latest){status.textContent='这份简历已被移除。你未保存的修改仍在编辑器中。';return;}
+      status.textContent='下方是简历《'+latest.name+'》的'+(latest.draft?'最新草稿':'已保存内容')+'。查看不会覆盖本次修改。';
+      showPaperPreview(d,body,latest.draft?.document??latest.document);
+      if(!library.current().pendingJobKey)button(footer,'将我的修改另存为',()=>{
+        if(library.current()?.id!==id||localStorage.getItem('career-profile-local-key')!==key)return;
+        d.close();void library.saveAs();
+      });
+    }catch{if(d.open)status.textContent='暂时无法读取最新简历。你未保存的修改仍在编辑器中。';}
+  });
+  return true;
+}
+function error(e){if(!reviewConflict(e))message('保存失败：'+(copies[e.message]??e.message??'请重试。'));}
 function remember(){if(historyId)return;try{if(referenceStart&&!dirty&&!sharedDirty){localStorage.removeItem(storageKey);return;}localStorage.setItem(storageKey,JSON.stringify({baseRevision:state.expectedRevision,expectedDraftRevision:draftRevision,doc,personal,education,sharedDirty,initialDraft,guidance,guidanceProfileRevision,referenceBase,baseline}));}catch{message('本机草稿恢复空间不足，请先保存简历。');}}
 function changed(change){
   if(change?.copyEntry){const {from,to}=change.copyEntry;guidance.push(...guidance.filter(i=>i.entryId===from).map(i=>({...structuredClone(i),entryId:to})));}
@@ -155,7 +185,7 @@ function arrangeWorkspace(){
    const outputButtons=['resume-save-as','preparation-print','resume-delete-entry','preparation-save'].map($).filter(Boolean);
    if(outputButtons.some((b,i)=>outputRow.children[i]!==b))outputRow.append(...outputButtons);
    move(business,$('resume-job-copy-entry'));
-   $('preparation-print').textContent='导出预览';$('preparation-print').hidden=!doc;
+   $('preparation-print').textContent=(dirty||!state?.savedAt)&&!historyId?'保存并预览':'导出预览';$('preparation-print').hidden=!doc;
    outputRow.hidden=!doc;move(business,more);move(auxiliary,$('context-rail-launcher'));
  };layoutHeader=placeOutput;
  document.addEventListener('context-rail-layout',placeOutput);placeOutput();
@@ -172,7 +202,7 @@ function keepEditsAfterSave(item){
   clearTimeout(timer);
   if(dirty)timer=setTimeout(persistDraft,1400);
 }
-const library=createResumeLibrary({api,getDocument:formalDocument,editGeneration:()=>changeCount,onSavedWithNewEdits:keepEditsAfterSave,isDirty:()=>dirty,settle:settleDraft,onMetadata:(item,data)=>{if(state){state.expectedRevision=item.revision;state.savedAt=item.savedAt;draftRevision=item.draft?.revision??0;document.querySelector('.resume-editor-header h1').textContent=item.name;renderBindings(item,data);document.dispatchEvent(new CustomEvent('workbench-agent-context',{detail:{resumeId:item.id}}));}},onOpen:openIndependent,onEmpty:()=>{dirty=false;doc=null;state=null;renderJobIdentity(null,{});layoutHeader();message('');$('resume-editor').hidden=true;document.querySelector('.resume-editor-header h1').textContent='简历制作';$('resume-job').textContent='';setVariantState('');exportAvailability();showResumeEmpty();},status:message});
+const library=createResumeLibrary({api,getDocument:formalDocument,editGeneration:()=>changeCount,onSavedWithNewEdits:keepEditsAfterSave,onConflict:reviewConflict,isDirty:()=>dirty,settle:settleDraft,onMetadata:(item,data)=>{if(state){state.expectedRevision=item.revision;state.savedAt=item.savedAt;draftRevision=item.draft?.revision??0;document.querySelector('.resume-editor-header h1').textContent=item.name;renderBindings(item,data);document.dispatchEvent(new CustomEvent('workbench-agent-context',{detail:{resumeId:item.id}}));}},onOpen:openIndependent,onEmpty:()=>{dirty=false;doc=null;state=null;renderJobIdentity(null,{});layoutHeader();message('');$('resume-editor').hidden=true;document.querySelector('.resume-editor-header h1').textContent='简历制作';$('resume-job').textContent='';setVariantState('');exportAvailability();showResumeEmpty();},status:message});
 function showResumeEmpty(){
  if(document.getElementById('resume-empty'))return;const root=el(document.querySelector('main'),'section');root.id='resume-empty';root.className='v3-resume-empty';const left=el(root,'div');const start=emptyState(left,{title:'从一份简历开始',icon:'resume',primary:{label:'新建简历',onClick:()=>library.create()}});const create=start.querySelector('button');create.id='resume-empty-create';create.className='primary';const right=el(root,'div','A4 实时预览');right.className='resume-empty-paper';
  $('preparation-save').hidden=true;
@@ -500,7 +530,7 @@ async function formalDocument(){
 }
 async function saveVersion(){return library.save();}
 async function guard(){return library.guard();}
-async function ai(path,body){if(busy||historyId)return;if(dirty&&!await confirmAction('AI 操作前需先保存当前版本。继续？',{copyId:"P044"}))return;if(dirty&&!await saveVersion())return;if(Object.hasOwn(body,'expected_revision'))body.expected_revision=state.expectedRevision;lock(true);try{message('正在处理 AI 简历请求…');const {task}=await api('/api/profile/tasks',{action:path,input:body});await waitForTask(task,api,t=>message(t));await load(false);message('AI 草稿已生成，请核对后保存为新版本。');}catch(e){error(e);}finally{lock(false);}}
+async function ai(path,body){if(busy||historyId)return;if(dirty&&!await confirmAction('将当前修改保存为正式版本，随后生成新草稿。',{title:'保存后继续生成？',confirmLabel:'保存并继续',cancelLabel:'继续编辑',danger:false}))return;if(dirty&&!await saveVersion())return;if(Object.hasOwn(body,'expected_revision'))body.expected_revision=state.expectedRevision;lock(true);try{message('正在处理 AI 简历请求…');const {task}=await api('/api/profile/tasks',{action:path,input:body});await waitForTask(task,api,t=>message(t));await load(false);message('AI 草稿已生成，请核对后保存为新版本。');}catch(e){error(e);}finally{lock(false);}}
 function renderJobIdentity(item,data){
  const key=item?.pendingJobKey??(item?.kind==='custom'&&item.jobKeys.length===1?item.jobKeys[0]:null);
  const job=key&&data.jobs?.find(row=>resumeJobMatches(row,key));
@@ -508,7 +538,7 @@ function renderJobIdentity(item,data){
  header.hidden=!job;header.textContent=job?.company??'';
  if(item)title.textContent=item.pendingJobKey&&job?job.title:item.name;
  const draftJob=!!item?.pendingJobKey;
- $('preparation-save').textContent='保存';
+ $('preparation-save').textContent=draftJob?'保存并关联':'保存';
  $('preparation-save').classList.add('primary');$('preparation-save').classList.remove('secondary');
  $('resume-save-as').disabled=draftJob;
  if(draftJob){$('resume-save-as').title='先保存这份岗位简历，再另存。';$('resume-save-as').setAttribute('aria-description',$('resume-save-as').title);}
@@ -597,6 +627,12 @@ $('preparation-generate').onclick=async()=>{
  await ai('/api/profile/preparation/generate',{confirm_replace:replace,preserve_selection:replace});
 };
 $('resume-history').onchange=()=>{};
+function showPaperPreview(d,body,content){
+  const viewport=el(body,'div');viewport.className='resume-reference-preview';const surface=el(viewport,'div'),root=el(surface,'div');root.style.width='794px';
+  paginateResume(document,content,root);root.style.transformOrigin='top left';
+  const resize=()=>{const scale=Math.min(1,(viewport.clientWidth-16)/794);root.style.transform='scale('+scale+')';surface.style.height=root.offsetHeight*scale+'px';surface.style.width=794*scale+'px';};
+  const observer=new ResizeObserver(resize);observer.observe(viewport);resize();d.addEventListener('close',()=>observer.disconnect(),{once:true});
+}
 $('resume-zoom').onchange=()=>{zoom(true);};$('resume-zoom-reset').onclick=()=>{customScale=PREVIEW_BASE_SCALE;$('resume-zoom').value='custom';zoom(true);};
 function wheelZoom(event){if(!event.ctrlKey)return;event.preventDefault();const scroll=$('resume-preview-scroll'),root=$('resume-preview'),rect=root.getBoundingClientRect(),old=currentScale,x=(event.clientX-rect.left)/old,y=(event.clientY-rect.top)/old;
   const minimum=Number(document.querySelector('.resume-zoom-stepper input')?.min||50)/100;

@@ -69,6 +69,14 @@ body[data-route='/crawler'] :is(#source-add-dialog,#source-detail-dialog,#source
 #source-add-content{min-width:0;overflow-wrap:anywhere}
 #source-add-dialog :is(#source-add-content,#source-ai-search,#discovery-inspect,#discovery-add,#source-sample-detail){background:transparent;border:0;box-shadow:none}
 #source-add-dialog #source-add-content{margin:0;padding:0}
+/* Allow the address field and its label the same minimum space on either entry step.
+   Search results and the validation steps still grow to their natural height. */
+#source-add-dialog:not([data-alternative],[data-source-split]) #source-add-content:is([data-step=ai],[data-step=manual]){
+  min-block-size:calc(1.5em + 10px + 40px);
+}
+#source-add-dialog:not([data-source-split]) #source-add-content[data-step=ai]:has(#source-ai-config:not([hidden])){
+  display:grid;align-items:center;grid-template-columns:minmax(0,1fr)
+}
 #source-add-dialog #source-add-content [hidden]{display:none!important}
 #source-add-dialog #source-ai-search h3,#source-add-dialog #source-sample-detail h3{margin:0 0 12px;font-size:16px;line-height:1.5;color:var(--ink)}
 #source-add-dialog :is(#discovery-inspect,#discovery-add,#source-sample-detail){margin:0;padding:0}
@@ -137,6 +145,8 @@ body[data-route='/crawler'] :is(#source-add-dialog,#source-detail-dialog,#source
 #source-add-dialog:not([data-source-split]):has(#source-add-content:not([data-step=ai])) .source-method-switch::before{content:'';display:inline-block;width:6px;height:6px;border-left:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-right:6px}
 @media(prefers-reduced-motion:no-preference){
  #source-add-content>:is(section,form):not([hidden]){animation:source-add-stage-in 160ms ease-out}
+ #source-add-content[data-step=manual]>#discovery-inspect:not([hidden]){animation-name:source-address-in}
+ @keyframes source-address-in{from{opacity:.4}to{opacity:1}}
  @keyframes source-add-stage-in{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:none}}
 }
 #source-add-dialog #source-candidate-pane{min-width:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none}
@@ -393,6 +403,12 @@ body.v3-native .source-ledger-page .mixed-source-categories button[aria-pressed=
 
 #source-add-dialog #source-ai-config:not([hidden]){display:flex;align-items:center;min-height:36px;padding:0 14px}
 #source-add-dialog #source-ai-config[hidden]{display:none}
+/* 仅在搜索不可用时，将提示与配置入口放在同一组。 */
+#source-add-dialog:not([data-source-split]) #source-ai-search:has(>#source-ai-query-form[hidden]):has(>#source-ai-config:not([hidden])){
+  display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;padding-block:0;scrollbar-gutter:auto;
+  & > .source-search-feedback{flex:1 1 16rem;min-width:0;margin:0}
+  & > #source-ai-config{flex:none;white-space:nowrap;margin:0}
+}
 
 .source-new{display:inline-block;border-radius:5px;padding:1px 5px;margin-inline-start:6px;background:color-mix(in srgb,var(--accent,#3477c5) 12%,transparent);color:var(--accent,#3477c5);font-size:12px;vertical-align:middle}
 #source-add-dialog .source-evidence-filters{margin-block:14px 2px;container-type:inline-size}

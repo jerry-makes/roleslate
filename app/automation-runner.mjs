@@ -110,11 +110,14 @@ export function createTaskRunner(host) {
           confirmedDestination!==initial?.confirmation||confirmedRevision!==plan.revision))throw Error('ai_configuration_changed');
         if(!plan||scheduled&&!plan.enabled)throw Error('assistant_invalid_input');
         if(blocked(key,plan,run))throw Error('automation_busy');
-        if(plan.frequency==='once'&&(!scheduled||!expected||expected.startup))throw Error('assistant_invalid_input');
+        const missedLookup=!scheduled&&localOnly&&confirmedRevision===plan.revision&&
+          plan.type==='search_public_jobs'&&!plan.aiModelId&&plan.lastStatus==='missed'&&
+          !plan.enabled&&!plan.nextRunAt&&!!id&&data.runs.some(row=>row.taskId===id&&row.status==='missed');
+        if(plan.frequency==='once'&&!missedLookup&&(!scheduled||!expected||expected.startup))throw Error('assistant_invalid_input');
         if(expected&&(plan.revision!==expected.revision||(expected.startup
           ?!plan.triggers?.includes('startup')
           :plan.nextRunAt!==expected.at||!plan.nextRunAt||Date.parse(plan.nextRunAt)>now())))throw Error('assistant_invalid_input');
-        if(scheduled&&expected?.at&&plan.frequency!=='once'&&now()-Date.parse(expected.at)>graceFor(plan))
+        if(scheduled&&expected?.at&&now()-Date.parse(expected.at)>graceFor(plan))
           throw Error('assistant_invalid_input');
         if(confirmedRevision!==undefined&&plan.revision!==confirmedRevision)throw Error('ai_configuration_changed');
         if(initial?.revision!==undefined&&initial.revision!==plan.revision)throw Error('ai_configuration_changed');

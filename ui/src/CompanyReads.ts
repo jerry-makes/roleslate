@@ -143,7 +143,10 @@ export function createCompanyReads({
     try{
       await openJob(job,controller.signal);
     }catch{
-      if(!controller.signal.aborted&&current()===selection)feedback.textContent='岗位详情暂时无法读取，请重试。';
+      if(!controller.signal.aborted&&current()===selection){
+        feedback.textContent='岗位详情暂时无法读取，请重试。';
+        addRetry(()=>{if(current()===selection&&opener.isConnected&&!controller.signal.aborted)void inspect(job,opener);});
+      }
     }finally{
       opener.disabled=false;
       if(request===controller)request=null;

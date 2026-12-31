@@ -146,6 +146,22 @@ export function sizeConfirmation(dialog) {
       for (const text of targets) node('span', text, copy).className='confirmation-target';
     }
   }
+  // A balanced block can still split a short sentence in the middle. Preserve
+  // the original characters, whitespace and reading order, including in narrow dialogs.
+  if (copy && dialog.id === 'ui-confirm-dialog' && !copy.children.length) {
+    const raw = copy.textContent ?? '';
+    const sentences = raw.match(/[^。！？]+[。！？]+[”’」』]?|[^。！？]+$/gu);
+    if (!/[\r\n]/.test(raw) && sentences && sentences.length > 1 &&
+        sentences.length <= 4 && sentences.join('') === raw &&
+        sentences.every(s => textWidth(copy, s) <= 492 - inset)) {
+      copy.replaceChildren(...sentences.map(text => {
+        const phrase = document.createElement('span');
+        phrase.className = 'confirmation-sentence';
+        phrase.textContent = text;
+        return phrase;
+      }));
+    }
+  }
   const actionsWidth = buttons.reduce((width, button) =>
     width + Math.max(76, textWidth(button, button.textContent) + 30), 0) + 8 * (buttons.length - 1);
 
@@ -163,6 +179,7 @@ export function sizeConfirmation(dialog) {
  * @template Value
  * @param {{
  *   title?:string,message?:string,subject?:{title?:string,company?:string,status:string},
+ *   revision?:{name:string,fields:string[][]},
  *   actions:{label:string,value:Value,primary?:boolean,danger?:boolean}[],
  *   opener?:Element|null|(()=>Element|null|undefined),parent?:HTMLElement,
  *   copyId?:string,copyValues?:import('./dialog-copy.mjs').DialogValues,signal?:AbortSignal,
@@ -170,7 +187,7 @@ export function sizeConfirmation(dialog) {
  * }} options
  * @returns {Promise<Value|null>}
  */
-export function chooseAction({title='确认此操作',message,subject,actions,opener=document.activeElement,parent=document.body,copyId,copyValues,signal,option,hideClose=false}){
+export function chooseAction({title='确认此操作',message,subject,revision,actions,opener=document.activeElement,parent=document.body,copyId,copyValues,signal,option,hideClose=false}){
  const copy=dialogCopy(copyId,copyValues);
  if(copy){
   title=copy.title;
@@ -182,7 +199,28 @@ export function chooseAction({title='确认此操作',message,subject,actions,op
   const d=node('dialog');d.id='ui-confirm-dialog';d.className='ui-confirm confirmation-surface'+(parent.classList?.contains('pool-agent-sidebar')?' agent-local-confirm':'');d.tabIndex=-1;
   const head=node('header',undefined,d),h=node('h2',title,head);h.id='ui-confirm-title';d.setAttribute('aria-labelledby',h.id);
   const close=node('button','×',head);close.type='button';close.className='secondary ui-surface-close';closeIcon(close,'关闭确认');if(hideClose)close.remove();
-  if(subject){
+  if(revision){
+    d.dataset.confirmationSize='extended';
+    const body=node('div',undefined,d);
+    body.className='confirmation-body revision-compare';
+    body.id='ui-confirm-description';
+    d.setAttribute('aria-describedby',body.id);
+    node('strong',revision.name,body);
+    const fields=revision.fields.filter(([,mine,latest])=>mine!==latest);
+    if(fields.length){
+      const table=node('table',undefined,body);
+      const columns=node('tr',undefined,node('thead',undefined,table));
+      for(const name of ['项目','本次编辑','已保存的内容'])node('th',name,columns).scope='col';
+      const rows=node('tbody',undefined,table);
+      for(const [name,mine,latest] of fields){
+        const tr=node('tr',undefined,rows);
+        node('th',name,tr).scope='row';
+        node('td',mine||'未填写',tr);
+        node('td',latest||'未填写',tr);
+      }
+    }else node('p','内容与已保存的记录一致。',body);
+    if(message)node('p',message,body);
+  }else if(subject){
     d.classList.add('decision-with-subject');
     const body=node('div',undefined,d);body.className='confirmation-body decision-subject';body.id='ui-confirm-description';
     if(subject.title)node('strong',subject.title,body);
@@ -210,7 +248,7 @@ export function chooseAction({title='确认此操作',message,subject,actions,op
   function finish(value){if(done)return;done=true;signal?.removeEventListener('abort',abort);d.close();removeSurface(d);decisionOpen=false;const target=typeof opener==='function'?opener():opener;if(target?.isConnected)/** @type {HTMLElement} */(target).focus({preventScroll:true});resolve(value);}
   signal?.addEventListener('abort',abort,{once:true});
   close.onclick=()=>finish(null);d.addEventListener('cancel',e=>{e.preventDefault();finish(null);});parent.append(d);d.showModal();
-  if (!subject) sizeConfirmation(d);
+  if (!subject && !revision) sizeConfirmation(d);
   d.focus({preventScroll:true});
  });
 }

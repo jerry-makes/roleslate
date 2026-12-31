@@ -28,7 +28,7 @@ async function readMessage(response,id){
   }finally{await reader.cancel().catch(()=>{});}
 }
 
-async function connect(fetchMcp,parent,query){
+async function connect(fetchMcp,parent,query,offset){
   const signal=AbortSignal.any([parent,AbortSignal.timeout(25000)]);
   const headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream'};
   async function send(method,params,id){
@@ -53,7 +53,7 @@ async function connect(fetchMcp,parent,query){
   }
   await send('initialize',{protocolVersion:protocol,clientInfo:{name:'JobWorkbench',version:'1.0'},capabilities:{}},1);
   await send('notifications/initialized',{});
-  const result=await send('tools/call',{name:'search_jobs',arguments:{query,limit:pageLimit,offset:0}},2);
+  const result=await send('tools/call',{name:'search_jobs',arguments:{query,limit:pageLimit,offset}},2);
   // Never execute server suggestions, follow redirects or fetch any returned URL.
   const payload=result.structuredContent??JSON.parse(result.content?.find(row=>row.type==='text')?.text);
   const code=payload?.error?.code??payload?.code;
@@ -118,9 +118,10 @@ function toJob(sourceName,{officialUrl,siteUrl,firstSeenAt,listingOnly,id,...fac
 
 // Only the explicit pool search calls this adapter. A cursor never starts another request.
 export function createJobIndex({fetchMcp}){
-  return {async search(query,signal){
+  return {async search(query,signal,offset=0){
     if(typeof query!=='string'||!query.trim())throw Error('invalid_opportunity_query');
-    const data=await connect(fetchMcp,signal,query);
+    if(!Number.isSafeInteger(offset)||offset<0)throw Error('invalid_opportunity_query');
+    const data=await connect(fetchMcp,signal,query,offset);
     signal.throwIfAborted();
     if(!Array.isArray(data.jobs)||data.jobs.length>pageLimit)failed();
     const jobs=new Map();
@@ -129,8 +130,14 @@ export function createJobIndex({fetchMcp}){
       if(row&&(row.siteUrl||!row.listingOnly)&&!jobs.has(row.id))jobs.set(row.id,toJob(this.source.name,row));
     }
     if(data.jobs.length&&!jobs.size)failed();
-    const partial=!!data.partial||jobs.size!==data.jobs.length||data.nextOffset!=null||
-      data.upstreamTotal>data.jobs.length||data.hasMore===true;
-    return {items:[...jobs.values()],partial};
+    // Only continue at the immediately adjacent offset. Never interpret
+    // arbitrary URLs, tools or a skipped range as a continuation.
+    const end=offset+data.jobs.length;
+    const more=data.hasMore===true||data.upstreamTotal>end;
+    const canAdvance=data.jobs.length>0&&data.hasMore!==false&&Number.isSafeInteger(end)&&
+      (data.nextOffset==null?more&&data.jobs.length===pageLimit:data.nextOffset===end);
+    const partial=!!data.partial||jobs.size!==data.jobs.length||data.nextOffset!=null||more;
+    return {items:[...jobs.values()],partial,...(canAdvance?{nextOffset:end}:{}),
+      ...(canAdvance&&(data.partial||jobs.size!==data.jobs.length)?{incomplete:true}:{})};
   }};
 }

@@ -490,7 +490,7 @@ async function run(action, label,{notify=false,feedback=false,noticeHost}={}) {
   catch (error) { status.dataset.phase='error'; status.textContent = ({ invalid_job_opportunity: '请填写岗位名称，并检查字段内容。', invalid_source_url: '请使用有效的 HTTP 或 HTTPS 来源链接。',
     jd_confirmation_required: '请检查并确认非空的岗位描述。', job_opportunity_not_found: '这个岗位机会已不存在，请刷新列表。',
     job_membership_failed:'岗位已在岗位池，未能全部加入我的岗位，请重试加入。',
-    invalid_opportunity_query: '筛选参数无效，请清空筛选后重试。',
+    invalid_opportunity_query: '部分筛选条件无效，请调整对应条件后重试。',
     source_identity_conflict:'岗位身份不一致，请核对原文后重新读取。',
     index_preview_expired:'搜索结果已过期，请重新搜索。',
     source_preview_expired:'读取结果已过期，请重新读取链接；已填写内容仍保留。',
@@ -547,6 +547,7 @@ function setPoolLayout(companyMode){
   noticeForm.hidden=!noticeMode;
   views.hidden=companyMode||noticeMode;
   updateDisplay(poolView);
+  root.toggleAttribute('data-paged-jobs',!companyMode&&!noticeMode&&!!result&&result.total>result.pageSize);
   tableLayout.update(companyMode||noticeMode?'table':poolView,!companyMode&&!noticeMode);
 }
 const resultName=()=>wantsAnnouncements()?'招聘公告':wantsCompanyView()?'公司':'岗位';
@@ -763,7 +764,7 @@ function sizePoolResultLayout(pagePosition){
  }
  if(empty)list.style.setProperty('--pool-empty-fill',Math.max(150,Math.floor(available(list)))+'px');
  else list.style.removeProperty('--pool-empty-fill');
- if(single||(empty&&offset>0))root.style.setProperty('--pool-frame-height',Math.max(0,Math.ceil(available(root,0)))+'px');
+ if(root.hasAttribute('data-paged-jobs')||single||(empty&&offset>0))root.style.setProperty('--pool-frame-height',Math.max(0,Math.ceil(available(root,0)))+'px');
  else root.style.removeProperty('--pool-frame-height');
 }
 function readControls() {
@@ -831,6 +832,26 @@ async function refresh(options){
   activePoolReads++;
   try{return await readPool(options);}finally{activePoolReads--;}
 }
+// Retry only local, interactive, idempotent list reads. Never replay external requests.
+async function readLocalJobs(path,signal){
+  for(let attempt=0;;attempt++){
+    signal.throwIfAborted();
+    let transient=false;
+    try{
+      return await requestJson('/api/profile/opportunities'+path,{method:'GET',headers:{'x-profile-key':key},signal},async(url,init)=>{
+        let response;
+        try{response=await fetch(url,init);}
+        catch(error){transient=error instanceof TypeError;throw error;}
+        transient=[502,503,504].includes(response.status)&&!response.headers.has('Retry-After');
+        return response;
+      });
+    }catch(error){
+      if(signal.aborted||!transient||attempt>=2)throw error;
+      indexClient.localRetry();
+      await new Promise(resolve=>setTimeout(resolve,attempt===0?150:350));
+    }
+  }
+}
 async function readPool({background=false,signal}={}) {
   if(background&&poolReads.pending)return false;
   const noticeMode=wantsAnnouncements();
@@ -856,7 +877,8 @@ async function readPool({background=false,signal}={}) {
   query.set('compactFacets','1');
   if(companyMode)query.set('companyView','summary');
   const [next,views]=await Promise.all([
-    api((companyMode?'/companies':'')+'?'+query.toString(),'GET',undefined,{signal}),
+    !companyMode&&signal&&!background?readLocalJobs('?'+query.toString(),signal):
+      api((companyMode?'/companies':'')+'?'+query.toString(),'GET',undefined,{signal}),
     import('./appearance-page.mjs')
   ]);
   if(!currentRead())return false;
@@ -932,7 +954,7 @@ const searchSubmit=$('pool-query').querySelector('button[type=submit]');
 const indexClient=createIndexClient({
  api,field:$('pool-q'),submit:searchSubmit,info:$('pool-result-info'),counts:$('opportunity-count'),current:()=>params,
  append(rows){
-   if(!items.length||!jobRows){render();return;}
+   if(!jobRows){render();return;}
    jobRows.append(rows.map(poolRow));
    sizePoolResultLayout();
  },
@@ -948,9 +970,21 @@ function savePreviewButton(parent,item){
   try{
    await run(async()=>{
     const saved=await api('/index-save','POST',{id:item.id,token:item.searchPreview}).catch(error=>{
-     if(error.message==='source_preview_expired')throw Error('index_preview_expired');
+     if(error.message==='source_preview_expired'){
+      const expired=Error('index_preview_expired');
+      if(!indexClient.owns(item))throw expired;
+      save.textContent='重新搜索';
+      save.onclick=async()=>{
+       if(!indexClient.owns(item)||busy){showResultToast('条件已变化，请在岗位池重新搜索。',{status:'warning'});return;}
+       if(detailDialog.open&&detailDialog.dataset.detailRead==='preview')await closeDetail();
+       if(indexClient.owns(item))$('pool-query').requestSubmit(searchSubmit);
+      };
+      showResultToast('这条预览已过期，重新搜索后请核对再保存。',{status:'warning'});
+      return null;
+     }
      throw error;
     });
+    if(!saved)return false;
     indexClient.saved(item);
     if(detailDialog.open&&detailDialog.dataset.detailRead==='preview')await closeDetail();
     await refresh();
@@ -1200,8 +1234,9 @@ async function goToPoolPage(target,focusFrom){
     if(pane)pane.scrollTo({top:0,behavior:'instant'});
     $('opportunity-list').scrollTop=0;
     if(document.documentElement.dataset.reduceMotion==='true'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    root.getAnimations().find(animation=>animation.id==='pool-page-enter')?.cancel();
-    const entrance=root.animate([{opacity:.68,translate:'0 6px'},{opacity:1,translate:'0 0'}],{
+    const moving=root.hasAttribute('data-paged-jobs')?$('opportunity-list'):root;
+    moving.getAnimations().find(animation=>animation.id==='pool-page-enter')?.cancel();
+    const entrance=moving.animate([{opacity:.68,translate:'0 6px'},{opacity:1,translate:'0 0'}],{
       duration:210,easing:'cubic-bezier(.2,.7,.25,1)'
     });
     entrance.id='pool-page-enter';
@@ -1434,7 +1469,7 @@ async function load() {
   }
   catch (error) {
     if (error.message === 'beta_access_required'){root.hidden=true;$('opportunity-beta').hidden = false;}
-    else { root.hidden = false; poolReadFailed(error);status.textContent = error.message === 'invalid_opportunity_query' ? '筛选参数无效，请清空筛选后重试。' : error.message==='sqlite_integrity_failed'?'岗位库完整性检查未通过。原数据已保留。':['legacy_job_capacity_invalid','sqlite_missing','sqlite_invalid','sqlite_upgrade_required','migration_data_conflict','storage_recovery_required'].includes(error.message) ? '无法打开岗位数据。请保留原数据并联系维护者。' : ''; }
+    else { root.hidden = false; poolReadFailed(error);status.textContent = error.message === 'invalid_opportunity_query' ? '部分筛选条件无效，请调整对应条件后重试。' : error.message==='sqlite_integrity_failed'?'岗位库完整性检查未通过。原数据已保留。':['legacy_job_capacity_invalid','sqlite_missing','sqlite_invalid','sqlite_upgrade_required','migration_data_conflict','storage_recovery_required'].includes(error.message) ? '无法打开岗位数据。请保留原数据并联系维护者。' : ''; }
   } finally { finishLoad();settlePageRead(['/opportunities']); }
 }
 $('opportunity-beta-form').onsubmit = event => { event.preventDefault(); run(async () => {
@@ -1474,7 +1509,8 @@ const presentBatch=createBatchPreview(batchPanel,{
     $('source-preview').scrollIntoView({block:'start'});
   },
   async save(previewTokens){
-    if(!await confirmAction(`保存所选的 ${previewTokens.length} 个岗位到岗位池？重复岗位会按现有规则合并。`,{copyId:"P037",copyValues:{context:[['已选岗位',previewTokens.length+' 个']]},title:'保存所选岗位？',confirmLabel:'确认保存',danger:false,parent:importTask.dialog}))return;
+    // The labelled action submits this exact set. Existing entries cannot be selected.
+    if(busy||!previewTokens.length)return;
     void run(async()=>{
       const result=await api('/save-previews','POST',{previewTokens});
       finishLinkImport();

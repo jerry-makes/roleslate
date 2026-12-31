@@ -106,31 +106,35 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
  const clearEmptyResult=()=>{if(recovery.dataset.empty)clearAIRecovery();};
  content.addEventListener('input',clearEmptyResult);
  const readiness=()=>api('/api/profile/ai-models',{action:'organizationReadiness',...(organizerModelId?{id:organizerModelId}:{})});
- async function checkOrganizationModel(){
+ async function checkOrganizationModel(retry){
   if(checkingAI)return false;
   checkingAI=true;clearAIRecovery();
-  const chosen=organizerModelId,stepAtStart=step;
+  const chosen=organizerModelId,stepAtStart=step,owner=draftId,sourceState=signature();
+  const unchanged=()=>{state();return draftId===owner&&signature()===sourceState&&(!general||openingEpoch===draftEpoch());};
   const current=()=>d.open&&step===stepAtStart&&organizerModelId===chosen;
   try{
    const info=await readiness();
    if(!current())return false;
-   if(!info.modelExecution||info.structuredVerified)return true;
+   if(!unchanged()){status.textContent='材料已改变，请核对后再整理。';return false;}
+   if(!info.modelExecution||info.structuredVerified)return info;
    const {copy,message}=showAIRecovery(errors.ai_capability_required);
-   node(copy,'small','验证只发送示例，可能产生少量费用。');
+   node(copy,'small','验证只发送示例，可能产生少量费用。验证通过后会继续整理本次材料。');
    const verify=button(recovery,'验证当前模型',async()=>{
     if(checkingAI||!current())return;
     checkingAI=true;verify.disabled=true;
     try{
      const latest=await readiness();
      if(!current())return;
-     if(latest.modelId!==info.modelId||latest.configurationSignature!==info.configurationSignature)throw Error('ai_configuration_changed');
+     if(latest.modelId!==info.modelId||latest.configurationSignature!==info.configurationSignature||latest.consentGeneration!==info.consentGeneration)throw Error('ai_configuration_changed');
      if(!latest.structuredVerified)await api('/api/profile/ai-models',{action:'test',id:info.modelId,capability:'structured',confirmed:true,configurationSignature:info.configurationSignature});
      const verified=await readiness();
      if(!current())return;
      if(verified.modelId!==info.modelId||verified.configurationSignature!==info.configurationSignature)throw Error('ai_configuration_changed');
      if(!verified.structuredVerified){message.textContent='验证未通过。当前模型没有按要求返回整理格式，请检查 AI 设置或换一个模型。';return;}
-     showAIRecovery('验证通过。可以重新点击开始整理。');
-     foot.querySelector('[data-source-action=organize]')?.focus({preventScroll:true});
+     if(info.consentGeneration!==verified.consentGeneration)throw Error('ai_configuration_changed');
+          if(!unchanged()||!verify.isConnected){showAIRecovery('验证通过，材料已变化。请核对后再开始整理。');return;}
+     clearAIRecovery();checkingAI=false;
+     void retry(verified);
     }catch(error){if(current())message.textContent=errors[error.message]??'验证未完成，请稍后再试。';}
     finally{checkingAI=false;verify.disabled=false;}
    },'secondary small');
@@ -147,7 +151,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
  const organizerText=text=>origin?.evidenceId?analysisText(text):text;
  const report=e=>{status.role='alert';status.textContent=organizerText(errors[e.message]??'操作未完成 当前材料与修改已保留');};
  const state=()=>{const n=d.querySelector('[name=material]');if(n)material=n.value;capture();};
- async function close(){cancelFileRead?.();state();if(busy){status.textContent='请先停止本次整理';return;}
+ async function close(){cancelFileRead?.();state();if(busy){status.textContent='正在整理。可以选择文字查看，停止后可保存草稿。已发送的请求仍可能计费。';return;}
   if(general){
    if(!['mode','drafts'].includes(step)&&hasEdits()){
     try{if(!await draftDecision(d,checkpoint,importMode?{title:'离开前保存导入资料？',message:'存为草稿后可以接着整理。放弃会丢失这次未保存的修改。'}:undefined))return false;}catch(e){if(e.message==='profile_revision_conflict')report(e);else{status.role='alert';status.textContent='草稿保存失败，资料仍保留在当前窗口';}return false;}
@@ -305,9 +309,10 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
  function storedAnswers(p){
   return (p.candidate.organizationAnswers??[]).map(a=>({owner:a.owner,field:a.field,original:a.question,question:a.question,answer:p.sourceText.slice(a.start,a.end)}));
  }
- async function extract(submitted=[]){
+ async function extract(submitted=[],verified=null){
   if(busy||checkingAI)return;state();if(!material.trim())return;
-  if(!await checkOrganizationModel())return;
+  const checked=verified??await checkOrganizationModel(result=>extract(submitted,result));
+  if(!checked||!d.open||busy)return;
   state();if(!material.trim())return;
   forkChangedMaterial();
   if(general)try{checkCheckpoint();}catch(e){report(e);return;}
@@ -329,7 +334,7 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
   });
   let ready=false;
   try{
-   const outcome=await current.extract({resume_text:requestText,source_reviewed:true,...(organizerModelId?{organizationModel:{id:organizerModelId}}:{}),...(general?{organizerDraft:{id:draftId,generation:data?.generation??0,previous:parentProposal?.id??null,observedLatest:observedLatest(parentProposal),mode:importMode?'import':'description',...(remainder?{remainder}:{})}}:{}),...(proposal&&(supplied.length||proposal.candidate?.organizationAnswers?.length)?{continuation:{proposalId:proposal.id,answers:supplied}}:{}),...(origin?.evidenceId?{analysis_origin:{workspaceId:origin.workspaceId??null,evidenceId:origin.evidenceId,...(origin.historyId?{historyId:origin.historyId}:{}),...(origin.report?{report:origin.report}:{})}}:{})});
+   const outcome=await current.extract({resume_text:requestText,source_reviewed:true,...(checked.modelExecution?{organizationModel:{id:checked.modelId,signature:checked.configurationSignature,consentGeneration:checked.consentGeneration??null}}:{}),...(general?{organizerDraft:{id:draftId,generation:data?.generation??0,previous:parentProposal?.id??null,observedLatest:observedLatest(parentProposal),mode:importMode?'import':'description',...(remainder?{remainder}:{})}}:{}),...(proposal&&(supplied.length||proposal.candidate?.organizationAnswers?.length)?{continuation:{proposalId:proposal.id,answers:supplied}}:{}),...(origin?.evidenceId?{analysis_origin:{workspaceId:origin.workspaceId??null,evidenceId:origin.evidenceId,...(origin.historyId?{historyId:origin.historyId}:{}),...(origin.report?{report:origin.report}:{})}}:{})});
    if(outcome?.empty===true){
     if(!d.open||current!==run||general&&openingEpoch!==draftEpoch())return;
     showAIRecovery(step==='questions'?'没有提取到新内容，已保留你的补充。':remainder?'这部分没有可记录的经历，请调整原始材料后再整理。':emptyMaterialMessage);
@@ -666,7 +671,11 @@ export async function openExperienceOrganizer({sourceText='',importMode=false,on
    button(foot,'返回材料',()=>{capture();step='source';paint();});if(edits.length)button(foot,proposal.importRemainder?'保存并继续下一段':'确认保存经历',()=>void confirm(),'primary');
   }
   if(busy){
-   for(const n of content.querySelectorAll('input,textarea,button'))n.disabled=true;
+   for(const n of content.querySelectorAll('input,textarea,button,select')){
+    if(n.matches('textarea,input[type=text],input:not([type])'))n.readOnly=true;
+    else n.disabled=true;
+   }
+   for(const n of foot.querySelectorAll('button'))n.disabled=true;
   }
   else button(foot,step==='mode'?'取消':'关闭',()=>void close());
  }

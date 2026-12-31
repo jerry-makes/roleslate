@@ -496,7 +496,7 @@ export function createAIModels({store,vault,fetchImpl=fetch,now=Date.now,legacyS
     const model=await selected(key,'organization',id);
     if(!available())throw Error('ai_encryption_unavailable');
     if(!await vault.read(key,model.secretRef).catch(()=>null))throw Error('ai_key_required');
-    return {modelId:model.id,configurationSignature:signature(model),structuredVerified:!!model.connection?.capabilities?.includes('structured')};
+    return {modelId:model.id,configurationSignature:signature(model),consentGeneration:model.consentGeneration??null,structuredVerified:!!model.connection?.capabilities?.includes('structured')};
   };
   // This permit is private to the three fixed prompts. It grants no session
   // authorization and cannot be used by a business request or arbitrary chat.

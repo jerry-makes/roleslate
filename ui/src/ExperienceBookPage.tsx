@@ -69,10 +69,7 @@ export function mountBookPage(root: HTMLElement, page: BookPage) {
     <div className="book-body">
       {page.screen === 'sources' && <article className="book-sheet"/>}
       {page.screen === 'organizations' && <article className="book-sheet book-organization-history"/>}
-      {page.screen === 'edit' && <>
-        <form className="book-editor"/>
-        <p className="book-error" role="alert"/>
-      </>}
+      {page.screen === 'edit' && <form className="book-editor"/>}
     </div>
     <BookFooter page={page}/>
   </>);

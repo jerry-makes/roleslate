@@ -29,10 +29,11 @@ interface Paper extends ActivePaper {
 interface Editor extends Shared {
   api(path:'/edit',body:Edit):Promise<{note?:Note}>;
   apply(view:Paper,note:Note):void;
+  reviewConflict?(view:Paper):Promise<void>;
   shortcuts:Pick<ReturnType<typeof noteShortcuts>,'is'|'update'>;
 }
 
-export function noteWriter({api,apply,shortcuts,refresh,notify}:Editor) {
+export function noteWriter({api,apply,shortcuts,refresh,notify,reviewConflict}:Editor) {
   return async function save(view:Paper,patch:Partial<NoteAppearance>={},appearanceOnly=false) {
     if(view.pending)return false;
     view.pending=true;
@@ -65,9 +66,15 @@ export function noteWriter({api,apply,shortcuts,refresh,notify}:Editor) {
       return true;
     } catch(cause) {
       const error=cause as Failure;
+      if(!error.profileChanged && error.message==='career_revision_conflict' &&
+         input.operation==='save' && !view.savingFrame && reviewConflict){
+        try { await reviewConflict(view); }
+        catch { view.message.textContent='无法读取已保存的便签。你写的正文还在，请重试。'; }
+        return false;
+      }
       view.message.textContent=error.profileChanged?error.message:
-        error.message==='career_revision_conflict'?'另一窗口已更新。请先保留当前文字，再重新载入。':
-        !view.text.value.trim()?'未保存：请填写便签内容。':'未保存，输入仍保留，请重试。';
+        error.message==='career_revision_conflict'?'这张便签已更新。请先复制未保存的文字，再重新打开。':
+        !view.text.value.trim()?'未保存：请填写便签内容。':'便签未保存，文字还在。请重试。';
       return false;
     } finally {
       view.pending=false;

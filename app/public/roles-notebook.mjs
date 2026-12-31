@@ -23,7 +23,7 @@ const root=$('roles-app'),index=$('roles-index-list'),documentView=$('roles-docu
 let key=localStorage.getItem('career-profile-local-key');if(!key){key=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');localStorage.setItem('career-profile-local-key',key);}
 /** @type {NotebookRequests} */
 const api=/** @param {string} path @param {object} [data] */ (path,data)=>requestJson(path,{method:data===undefined?'GET':'POST',headers:{'x-profile-key':key,...(data===undefined?{}:{'content-type':'application/json'})},...(data===undefined?{}:{body:JSON.stringify(data)})});
-void mountExperienceNudge(root.querySelector('.roles-scope-bar'),()=>api('/api/profile'),'请在「我的经历」中添加项目、实习或工作经历，作为职业方向分析的依据。','afterend');
+void mountExperienceNudge(root.querySelector('.roles-scope-bar'),()=>api('/api/profile'),'可用已保存的技能或经历探索方向，资料越完整，建议越具体。','afterend');
 /** @type {Notebook} */
 let state={latest:null,saved:[]};
 /** @type {string|null} */
@@ -54,7 +54,16 @@ function clearDirection(){
  releaseDirection?.();releaseDirection=null;documentView.replaceChildren();
 }
 /** @param {boolean} value */
-function setBusy(value){busy=value;root.setAttribute('aria-busy',String(value));for(const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('.roles-c-page button,.roles-c-dialog button'))){if(value){b.dataset.roleWasDisabled=String(b.disabled);b.disabled=true;}else if(b.dataset.roleWasDisabled!==undefined){b.disabled=b.dataset.roleWasDisabled==='true';delete b.dataset.roleWasDisabled;}}}
+function setBusy(value){
+ busy=value;root.setAttribute('aria-busy',String(value));
+ for(const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('.roles-c-page button,.roles-c-dialog button'))){
+  if(b.closest('#roles-index-list,.roles-record-filters')||b.matches('#roles-search-clear'))continue;
+  if(value){
+   if(b.dataset.roleWasDisabled===undefined)b.dataset.roleWasDisabled=String(b.disabled);
+   b.disabled=true;
+  }else if(b.dataset.roleWasDisabled!==undefined){b.disabled=b.dataset.roleWasDisabled==='true';delete b.dataset.roleWasDisabled;}
+ }
+}
 /** @type {Record<string,string>} */
 const errors={profile_evidence_needs_review:'请先在「我的经历」核实冲突记录，再探索方向。',no_active_evidence:'请先在我的经历中保存一条真实事实或技能。',exploration_unavailable:'探索未完成，上次结果与已保存方向仍保留。',task_timeout:'探索等待超时，原有方向已保留，可重试。',task_interrupted:'上次探索被中断，原有方向已保留。',beta_access_required:'测试访问已失效，请重新进入。',beta_rate_limit:'已达到本时间窗口的调用上限。',role_direction_unavailable:'这条方向需要重新查看，请重新探索。',profile_revision_conflict:'经历已变化，请使用最新事实重新探索。',task_in_progress:'已有方向探索正在进行，请完成后再试。'};
 /** @param {()=>Promise<void>} work @param {HTMLElement} [local] */
@@ -80,7 +89,7 @@ let directionAnimations = [];
 /** @param {Entry} record @param {HTMLButtonElement} row */
 function selectDirection(record, row) {
  const id = record.direction.id;
- if (selectedId === id || busy) return;
+ if (selectedId === id) return;
  const previous = index.querySelector('[aria-pressed="true"]');
  previous?.setAttribute('aria-pressed','false');
  row.setAttribute('aria-pressed','true');
@@ -109,6 +118,7 @@ function renderDirection(record) {
   openJD:()=>openJD(d),save:()=>saveDirection(d),revoke:()=>revokeDirection(/** @type {Direction} */ (record.saved)),
   explore:()=>openConditions(d.name,d.context),remove:()=>removeDirection(record)
  });
+ if(busy)setBusy(true);
 }
 function render(){
  const scroll=document.getElementById('main-scroll'),top=scroll?.scrollTop??0,previousIndex=index.scrollTop;
@@ -125,12 +135,12 @@ function render(){
  $('roles-saved-filter').textContent='已保存记录 '+state.saved.length;
  $('roles-saved-filter').setAttribute('aria-pressed',String(savedOnly));
  releaseIndex=directionViews.mountIndex(index,{
-   rows,selectedId,busy,summary:directionViews.directionSummary,select:selectDirection,overflow:overflowTitle,
+   rows,selectedId,busy:false,summary:directionViews.directionSummary,select:selectDirection,overflow:overflowTitle,
    titleParts:text=>searchTextParts(text,searchTerm,{trim:false}),
    empty:all.length?(savedOnly?'还没有保存记录':'未找到匹配记录'):'还没有探索记录'
  });
  clearDirection();
- if(!rows.length){documentView.classList.add('roles-empty-document');emptyState(documentView,{title:all.length?(savedOnly&&!searchTerm.trim()?'还没有保存方向':'没有匹配的方向'):'从想了解的工作开始',icon:'compass',primary:all.length?{label:searchTerm.trim()?'清空搜索':'清空筛选',onClick:()=>{if(searchTerm.trim()){searchTerm='';search.value='';}else savedOnly=false;render();search.focus({preventScroll:true});}}:{label:'开始探索方向',onClick:()=>openConditions()}});}else{documentView.classList.remove('roles-empty-document');renderDirection(/** @type {Entry} */ (rows.find(r=>r.direction.id===selectedId)));}if(busy)for(const b of root.querySelectorAll('button'))b.disabled=true;index.scrollTop=previousIndex;if(scroll)scroll.scrollTop=top;}
+ if(!rows.length){documentView.classList.add('roles-empty-document');emptyState(documentView,{title:all.length?(savedOnly&&!searchTerm.trim()?'还没有保存方向':'没有匹配的方向'):'从想了解的工作开始',icon:'compass',primary:all.length?{label:searchTerm.trim()?'清空搜索':'清空筛选',onClick:()=>{if(searchTerm.trim()){searchTerm='';search.value='';}else savedOnly=false;render();search.focus({preventScroll:true});}}:{label:'开始探索方向',onClick:()=>openConditions()}});}else{documentView.classList.remove('roles-empty-document');renderDirection(/** @type {Entry} */ (rows.find(r=>r.direction.id===selectedId)));}if(busy)setBusy(true);index.scrollTop=previousIndex;if(scroll)scroll.scrollTop=top;}
 /** @param {Direction} direction */
 function openJD(direction){if(busy)return;const show=async()=>{if(jobDirection?.id!==direction.id&&$('roles-job-jd').value&&!await confirmAction('切换方向并放弃上次未创建的岗位文字？',{copyId:"P075",title:'切换验证方向？',parent:document.body}))return;if(jobDirection?.id!==direction.id)$('roles-job-jd').value='';jobDirection=direction;$('roles-job').dataset.noteObject=direction.id;jdDrawer.open($('roles-job'),'验证方向：'+direction.name);$('roles-job-jd').focus();};void show();}
 drawerFormAction(jdDrawer,$('roles-job-form'),/** @type {HTMLButtonElement} */ ($('roles-job-form').querySelector('button[type=submit]')));/** @type {HTMLElement} */ ($('roles-job-form').querySelector('.roles-document-actions')).hidden=true;

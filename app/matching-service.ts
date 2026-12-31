@@ -106,6 +106,7 @@ export interface RoundMatch extends MatchBase {
   roundReviewed: number;
   roundCalls: number;
   authorizedLimit: number;
+  roundDefault?: number|string|null;
   pendingReassessment: string[];
   retryIds: string[];
 }
@@ -139,7 +140,7 @@ export interface MatchingStore {
     items: {id:string}[];
     matchRows?: Record<string,Ranked>;
   }>;
-  readMatchingLimit?(key:string):Promise<number|string|undefined>;
+  readMatchingLimit?(key:string,explicitOnly?:boolean):Promise<number|string|undefined>;
   readMatchingScope(key:string, criteria:SelectionCriteria, options:{terms:Feature[]}, signal?:AbortSignal):Promise<Membership>;
   readMatchingJobs(key:string, ids:string[], scope?:SelectionCriteria['scope']):Promise<(StoredOpportunity | null)[]>;
 }
@@ -167,6 +168,7 @@ export interface RoundInput {
   criteria?: Partial<SelectionCriteria>;
   limit?: number|string;
   resumeLimit?: number|string;
+  allSelected?: boolean;
   reassess?: boolean;
   previewFingerprint?: string;
   configurationSignature?: string;
@@ -180,6 +182,8 @@ export interface RoundPlan {
   p: RoundProfile;
   index: LocalIndex;
   limit: number|string;
+  allSelected?: boolean;
+  resumeDefault?: number|string|null;
   reassess: boolean;
   pending: string[];
   oldId: string|null;

@@ -8,8 +8,7 @@
  */
 // Presentation/input helpers only. They never decide an Assessment or Eligibility.
 export const PROFILE_ARCHIVE_BYTES = 15_000_000;
-export const ACTIVE_SOURCE_LIMIT = 100;
-export const ACTIVE_SOURCE_FULL = `当前已有 ${ACTIVE_SOURCE_LIMIT} 份原文，请先归档一份。`;
+export const ACTIVE_SOURCE_FULL = '暂时无法添加原文，请检查档案容量或先归档不再使用的材料。';
 /** @param {object} profile */
 export function profileArchiveText(profile) {
   const text = JSON.stringify(profile, null, 2);

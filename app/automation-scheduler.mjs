@@ -1,5 +1,6 @@
 // @ts-check
 import {randomUUID} from 'node:crypto';
+import {localCheck} from './automation-tasks.mjs';
 import {nextSchedule,effectiveZone,scheduleSources} from './public/automation-schedule.mjs';
 
 /**
@@ -78,7 +79,7 @@ export function createScheduler(host){
         if(!autoEnabled(task,destination))continue;
         refreshSystemZone(task);
         if(task.nextRunAt&&Date.parse(task.nextRunAt)<=now()){
-          const combined=starting&&task.triggers?.includes('startup')&&now()-Date.parse(task.nextRunAt)<=30_000;
+          const combined=starting&&task.triggers?.includes('startup')&&now()-Date.parse(task.nextRunAt)<=dispatchWindow;
           if(!combined){
             data.runs.push({
               id:randomUUID(),taskId:task.id,title:task.title,type:task.type,status:'missed',
@@ -92,13 +93,12 @@ export function createScheduler(host){
       }
     });
   }
-  // Only a not-yet-started, entirely local check may run late. The original
-  // nextRunAt stays in storage until claimed, and is compared inside edit().
-  const catchUpMs=5*60_000;
+  // Tolerate the live scheduler's 15-second tick. Recovery never executes a missed occurrence.
+  const dispatchWindow=30_000;
   /** @param {Request} t */
-  const safeCheck=t=>lane(t)==='local'&&['check_mail','check_calendar','check_applications','check_followups','daily_overview'].includes(t.type);
-  /** @param {Request} t */
-  const graceFor=t=>safeCheck(t)?catchUpMs:30_000;
+  const safeCheck=t=>lane(t)==='local'&&localCheck(t.type,t.conditions?.syncFirst);
+  /** @param {Request} _task */
+  const graceFor=_task=>dispatchWindow;
   /** @template {Task} T @param {T[]} tasks @param {(task:T)=>Promise<void>} perform */
   function byResource(tasks,perform){
     /** @type {Map<string,T[]>} */
@@ -121,12 +121,13 @@ export function createScheduler(host){
     if(activeFor(key).some(r=>r.id===t.id))return;
     const age=now()-Date.parse(t.nextRunAt);
     const busy=blocked(key,t),once=t.frequency==='once',local=safeCheck(t);
-    if(busy&&(once||local&&age<=catchUpMs))return;
-    if(!once&&(busy||age>graceFor(t))){
+    if(busy&&once&&age<=dispatchWindow)return;
+    if(busy||age>dispatchWindow){
       await edit(key,a=>{
         const row=a.automations.find(a=>a.id===t.id);
         if(!row?.enabled||row.nextRunAt!==t.nextRunAt||row.revision!==t.revision)return;
-        row.lastStatus=busy&&!local?'deduplicated':'missed';
+        row.lastStatus=busy&&!local&&!once?'deduplicated':'missed';
+        if(once)row.enabled=false;
         row.nextRunAt=nextSchedule(now(),row);
         a.runs.push({id:randomUUID(),taskId:row.id,title:row.title,type:row.type,status:row.lastStatus,
           triggerSources:scheduleSources(t,t.nextRunAt),startedAt:new Date(now()).toISOString()});
@@ -160,7 +161,7 @@ export function createScheduler(host){
   async function start(key){
     if(registered.has(key))return;
     registered.add(key);
-    const initial=await store.readAssistantData(key),startupSources=new Map(initial.automations.filter(t=>t.nextRunAt&&Date.parse(t.nextRunAt)<=now()&&now()-Date.parse(t.nextRunAt)<=30000).map(t=>[t.id,scheduleSources(t,t.nextRunAt)]));
+    const initial=await store.readAssistantData(key),startupSources=new Map(initial.automations.filter(t=>t.nextRunAt&&Date.parse(t.nextRunAt)<=now()&&now()-Date.parse(t.nextRunAt)<=dispatchWindow).map(t=>[t.id,scheduleSources(t,t.nextRunAt)]));
     await recover(key,true);
     if(!timer&&!host.closed){timer=setInterval(()=>{for(const k of registered)void tick(k).catch(()=>{});},15000);timer.unref();}
     if(!host.closed&&!host.suspended){

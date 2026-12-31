@@ -106,9 +106,12 @@ export function noteShortcuts(bounds:()=>Area) {
       if(active?.renaming||active?.panel.matches(':popover-open'))return;
       tip.textContent=b.getAttribute('aria-label');
       tip.hidden=false;
-      const r=b.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
-      tip.style.left=clamp(r.left+(r.width-w)/2,4,innerWidth-w-4)+'px';
-      tip.style.top=(r.top>=h+8?r.top-h-5:r.bottom+5)+'px';
+      // The popover can itself be transformed. Keep the hint in its local frame.
+      const r=b.getBoundingClientRect(),box=rail.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+      const x=clamp(r.left+(r.width-w)/2,4,innerWidth-w-4);
+      const y=box.top>=h+9?box.top-h-5:box.bottom+5;
+      tip.style.left=(x-box.left-rail.clientLeft)+'px';
+      tip.style.top=(clamp(y,4,innerHeight-h-4)-box.top-rail.clientTop)+'px';
     },
     hideHint(){tip.hidden=true;}
   };
@@ -199,6 +202,6 @@ export function noteShortcuts(bounds:()=>Area) {
   const dismissOutside=(e:Event)=>{if(active&&e.target instanceof Node&&!active.element.contains(e.target))clear();};
   document.addEventListener('pointerdown',dismissOutside,true);
   document.addEventListener('focusin',dismissOutside);
-  return {select,clear,place,update,exit,is:(v:Paper)=>active===v,
+  return {select,clear,place,update,exit,hint:commands.hint,hideHint:commands.hideHint,is:(v:Paper)=>active===v,
     focusMore:()=>focus('more'),focusFirst:()=>focus('rename')};
 }

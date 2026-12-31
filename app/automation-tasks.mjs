@@ -11,6 +11,12 @@ export {conditionPreview,taskConditions} from './automation-conditions.mjs';
 import {jobSummary,mailSummary,reminderSummary} from './automation-local-results.mjs';
 import {createHash} from 'node:crypto';
 
+// Local checks use the same missed-run policy as other scheduled work.
+/** @param {string} type @param {boolean} [syncFirst] */
+export function localCheck(type,syncFirst=false){
+  return !syncFirst&&['check_mail','check_calendar','check_applications','check_followups','daily_overview'].includes(type);
+}
+
 // Bind unattended runs to the destination shown when the schedule was enabled.
 // No credential material or historical model permissions are copied.
 /** @param {PublicModel|null|undefined} model */

@@ -87,9 +87,9 @@ export function createLocalPreferences({pathFor,serializeWrite,writeJsonFile,rea
   };
   const matching={
     /** @param {string} key */
-    async readMatchingLimit(key){
+    async readMatchingLimit(key,explicitOnly=false){
       try{return matchLimit(JSON.parse(await readFile(pathFor(key)+'.matching-limit','utf8')));}
-      catch(error){if(/** @type {NodeJS.ErrnoException} */(error).code==='ENOENT')return matchLimit();throw error;}
+      catch(error){if(/** @type {NodeJS.ErrnoException} */(error).code==='ENOENT')return explicitOnly?undefined:matchLimit();throw error;}
     },
     /** @param {string} key @param {number|string} value */
     saveMatchingLimit(key,value){

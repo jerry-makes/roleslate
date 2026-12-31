@@ -148,7 +148,7 @@ async function githubAsset(fetchImpl, asset, options) {
   }
 }
 
-export function createDesktopUpdates({ config, currentVersion, enabled, fetchImpl = fetch }) {
+export function createDesktopUpdates({ config, currentVersion, enabled, fetchImpl = fetch, fallbackRoot }) {
   let transferController;
   let base, phase = 'idle', release, releaseNote, folder, filePath, received = 0;
   try {
@@ -164,12 +164,28 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
     : fetchImpl(new URL(asset, base), { ...options, redirect: 'error' });
   // Only resolve a stored cache hint after verifying the manifest from the
   // active channel. Never trust a stored path, cached hash or old ready flag.
-  const indexFile = () => join(config.cacheDirectory, 'verified-download-v1.json');
+  // Only the main process supplies this application-private fallback. Nothing
+  // in the feed or on-disk hint is allowed to select a cache directory.
+  const fallback = fallbackRoot && isAbsolute(fallbackRoot) && !/^[\\/]{2}/.test(fallbackRoot)
+    ? join(fallbackRoot, 'updates', 'verified') : undefined;
+  let cache = config?.cacheDirectory;
+  const indexFile = () => join(cache, 'verified-download-v1.json');
+  /** @param {string} root */
+  async function stage(root) {
+    await mkdir(root, {recursive:true});
+    if (!(await lstat(root)).isDirectory()) throw Error('cache_unavailable');
+    const tmp = await mkdtemp(join(root, 'download-'));
+    cache = root;
+    return tmp;
+  }
+  // This helper runs exclusively from check() after a validated newer
+  // release was assigned. Other checks cannot start during the read.
   async function reusableDownload() {
     const hint = await readJson(indexFile(), null);
     if (hint?.sha256 !== release.sha256 || typeof hint.folder !== 'string' ||
         !/^download-[A-Za-z0-9]{6}$/.test(hint.folder)) return;
-    const dir = join(config.cacheDirectory, hint.folder);
+    if (!(await lstat(cache)).isDirectory()) return;
+    const dir = join(cache, hint.folder);
     const path = join(dir, release.file);
     if (!(await lstat(dir)).isDirectory() || !(await lstat(path)).isFile()) return;
     if (await fileMatches(path, release)) return path;
@@ -195,7 +211,13 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
       if (compareVersions(release.version, currentVersion) <= 0) {
         phase = 'current'; release = undefined;
       } else {
+        cache = config.cacheDirectory;
         filePath = await reusableDownload().catch(() => undefined);
+        if (!filePath && fallback && fallback !== cache) {
+          cache = fallback;
+          filePath = await reusableDownload().catch(() => undefined);
+          if (!filePath) cache = config.cacheDirectory;
+        }
         if (filePath) received = release.size;
         phase = filePath ? 'ready' : 'available';
       }
@@ -206,7 +228,8 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
     return snapshot();
   }
   async function download() {
-    if (!available || phase !== 'available') return snapshot();
+    if (!available || !release || (phase !== 'available' && phase !== 'download_failed')) return snapshot();
+    message = undefined;
     phase = 'downloading'; received = 0;
     const hash = createHash('sha256');
     const controller = new AbortController();
@@ -214,8 +237,12 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
     let timer;
     const heartbeat = () => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), 20_000); };
     try {
-      await mkdir(config.cacheDirectory, { recursive: true });
-      folder = await mkdtemp(join(config.cacheDirectory, 'download-'));
+      try { folder = await stage(cache); }
+      catch (error) {
+        controller.signal.throwIfAborted();
+        if (!fallback || fallback === cache) throw error;
+        folder = await stage(fallback);
+      }
       filePath = join(folder, release.file);
       controller.signal.throwIfAborted();
       heartbeat();
@@ -235,11 +262,23 @@ export function createDesktopUpdates({ config, currentVersion, enabled, fetchImp
       await atomicJson(indexFile(), hint).catch(() => {});
       phase = 'ready';
     } catch (error) {
+      const staged = !!folder;
       message = error.message === 'github_unavailable' ? githubUnavailable : undefined;
       await clearStaged();
       if (controller.signal.reason === 'auto_download_off') {
         received = 0; phase = 'available';
-      } else phase = error.message === 'invalid_release' ? 'untrusted' : 'download_failed';
+      } else {
+        phase = error.message === 'invalid_release' ? 'untrusted' : 'download_failed';
+        if (phase === 'download_failed') {
+          received = 0;
+          const code = error.code ?? '';
+          if (!staged || ['EACCES','EPERM','EROFS','ENOENT','ENOTDIR','EBUSY'].includes(code))
+            message = '无法写入更新缓存，请检查可用空间和写入权限后重试。';
+          if (code === 'ENOSPC' || code === 'EDQUOT') message = '更新缓存的可用空间不足，请释放空间后重试。';
+          message ??= controller.signal.aborted ? '下载长时间没有进度，请检查网络后重试。'
+            : '下载中断，请检查网络连接。重试将重新下载并校验。';
+        }
+      }
     } finally { clearTimeout(timer); transferController = undefined; }
     return snapshot();
   }

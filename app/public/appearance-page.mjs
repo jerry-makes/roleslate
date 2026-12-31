@@ -199,3 +199,4 @@ export {createResumePortrait} from '../../ui/src/ResumePortrait.tsx';
 export {mountBookPage,mountRecycleDialog} from '../../ui/src/ExperienceBookPage.tsx';
 
 export {createMark} from '../../ui/src/Wayfinding.tsx';
+export {revisionReview} from '../../ui/src/RevisionReview.ts';

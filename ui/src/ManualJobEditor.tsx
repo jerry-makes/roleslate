@@ -1,4 +1,5 @@
 import {createRoot} from 'react-dom/client';
+import {revisionReview} from './RevisionReview';
 import {createPortal, flushSync} from 'react-dom';
 
 const fields = [
@@ -13,6 +14,7 @@ type Opening = Values & {id: string; contentVersion: number};
 type TaskDialog = typeof import('../../app/public/task-dialog.mjs').taskDialog;
 type Editor = {
   parent: HTMLElement;
+  api(path:string): Promise<{opportunity:Opening}>;
   api(path: string, method: 'PATCH', body: {expectedVersion: number; data: Values}): Promise<{opportunity: Opening}>;
   onSaved(item: Opening): void | Promise<void>;
 };
@@ -110,8 +112,34 @@ export function mountManualJobEditor({parent, api, onSaved}: Editor, taskDialog:
       await onSaved(item);
       await task.close(true);
     } catch (error) {
-      task.status.textContent = (error as Error).message === 'opportunity_version_conflict'
-        ? '岗位已被更新，输入仍保留。请关闭后重新打开核对。' : '保存未完成，输入仍保留，请重试。';
+      if ((error as Error).message !== 'opportunity_version_conflict') {
+        task.status.textContent='保存未完成，输入仍保留，请重试。';
+        return;
+      }
+      const base = item;
+      revisionReview(task.status, {
+        message: '编辑期间岗位记录已更新，当前输入已保留。',
+        apply: '保留我的修改，更新未编辑项',
+        async load() {
+          const {opportunity: latest} = await api('/' + encodeURIComponent(base.id));
+          if (!task.dialog.open || item !== base || latest.id !== base.id || pending) return;
+          return {
+            fields: fields.filter(([key]) => (latest[key] ?? '') !== (base[key] ?? ''))
+              .map(([key, label]) => label + '（最新） ' + (latest[key] || '空')),
+            empty: '可编辑的岗位信息没有变化。',
+            keep() {
+              if (item !== base || pending || !task.dialog.open) return;
+              for (const [key, input] of controls) {
+                if (input.value.trim() === (base[key] ?? '')) input.value = latest[key] ?? '';
+              }
+              item = latest;
+              baseline = JSON.stringify([...controls.keys()].map(k => [k, (item[k] ?? '').trim()]));
+              task.status.textContent = '已更新未编辑项。请核对后再保存修改。';
+              validate();
+            }
+          };
+        }
+      });
     } finally {
       setPending(false);
     }

@@ -3,6 +3,7 @@
 /** @import {Pair} from '../../ui/src/ChoiceRows.tsx' */
 import {mountMatchingScope,mountCompanyFilter,mountMatchQuota} from './appearance-page.mjs';
 import {revealPanelContent} from './panel-motion.mjs';
+import {taskDialog} from './task-dialog.mjs';
 import {gearPreferences} from './gear-preferences.mjs';
 import {highlightSearch} from './search-highlight.mjs';
 import {matchingRecordName as label,matchingNameSummary} from './matching-record-name.mjs';
@@ -31,7 +32,7 @@ const roleFamilies={
 };
 export const matchLabels={extreme:'极高',high:'高',medium:'中',low:'低',potential_fit:'潜在适配（旧记录）',needs_verification:'待核实（旧记录）',lower_priority:'暂不优先（旧记录）',not_screened:'未分析',screening_failed:'分析未完成'};
 /** @type {Record<string,string>} */
-const errors={ai_matching_context_exceeded:'本批材料超过当前模型的上下文容量',ai_matching_request_size:'服务商拒绝了本批请求大小',ai_matching_output_required:'当前服务商要求指定输出长度，无法按此设置匹配',ai_invalid_response:'未收到可读取的匹配结果',match_output_limit:'服务商截断了本批输出，匹配未完成',match_no_remaining:'没有可继续匹配的在库岗位',match_input_budget:'岗位资料超出本批输入限额',match_scope_too_large:'符合条件的岗位超过1000个。请缩小城市、关键词或收藏范围后重试。',match_profile_required:'请先到我的经历补充资料，再进行 AI 匹配。',match_preview_changed:'岗位或个人资料已改变，请重新筛选并核对范围。',match_preview_required:'请先筛选并核对范围。',match_busy:'已有匹配正在运行，请先停止当前任务。',match_inputs_changed:'岗位、个人资料或模型已变化，请重新开始。',match_incomplete_ranking:'全局排序未完成，已保存分析结果，可继续。',match_invalid_result:'模型未提供有效依据，请检查模型后继续。',match_invalid_response:'模型未返回可读取的岗位评估，已保留有效结果。',match_stopped:'已停止；已发出的请求仍可能计费。',match_interrupted:'运行已中断，可继续剩余分析。',match_running:'请先停止此任务再删除。',match_name_required:'请输入名称（最多100字）。'};
+const errors={ai_matching_context_exceeded:'本批材料超过当前模型的上下文容量',ai_matching_request_size:'服务商拒绝了本批请求大小',ai_matching_output_required:'当前服务商要求指定输出长度，无法按此设置匹配',ai_invalid_response:'未收到可读取的匹配结果',match_output_limit:'服务商截断了本批输出，匹配未完成',match_no_remaining:'没有可继续匹配的在库岗位',match_input_budget:'岗位资料超出本批输入限额',match_scope_too_large:'上次匹配未完成，可重试当前范围。',match_profile_required:'请先在「我的经历」保存一项技能或经历，再进行匹配。',ai_capability_required:'匹配需要结构化输出。请在 AI 服务配置验证该能力，仍可浏览和筛选岗位。',match_preview_changed:'岗位或个人资料已改变，请重新筛选并核对范围。',match_preview_required:'请先筛选并核对范围。',match_busy:'已有匹配正在运行，请先停止当前任务。',match_inputs_changed:'岗位、个人资料或模型已变化，请重新开始。',match_incomplete_ranking:'全局排序未完成，已保存分析结果，可继续。',match_invalid_result:'模型未提供有效依据，请检查模型后继续。',match_invalid_response:'模型未返回可读取的岗位评估，已保留有效结果。',match_stopped:'已停止；已发出的请求仍可能计费。',match_interrupted:'运行已中断，可继续剩余分析。',match_running:'请先停止此任务再删除。',match_name_required:'请输入名称（最多100字）。'};
 /** @param {{message:string}} e */
 const errorText=e=>errors[e.message]??aiError(e);
 import {matchTaskState} from './matching-progress.mjs';
@@ -46,7 +47,7 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
  /** @param {Element} p @param {string} s @param {(event:MouseEvent)=>void} fn */
  const button=(p,s,fn)=>{const b=make(p,'button',s);b.type='button';b.className='secondary';b.onclick=fn;return b;};
  const search=/** @type {HTMLInputElement} */(document.getElementById('pool-q'));
- void mountExperienceNudge(search.closest('.pool-search'),()=>requestJson('/api/profile',{method:'GET',headers:{'x-profile-key':key}}),"请在「我的经历」中添加相关经历，AI 将结合岗位要求评估匹配度。");
+ void mountExperienceNudge(search.closest('.pool-search'),()=>requestJson('/api/profile',{method:'GET',headers:{'x-profile-key':key}}),"可用已保存的技能或经历进行匹配，岗位浏览和筛选不受影响。");
  const line=make(/** @type {HTMLElement} */(search.parentElement),'div');line.className='pool-search-line';search.before(line);line.append(search);
  const panel=make(line,'div');panel.className='pool-matching-panel';panel.setAttribute('role','group');panel.setAttribute('aria-label','AI 智能匹配');
  const head=make(panel,'div');head.className='pool-matching-actions';
@@ -66,8 +67,6 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
  /** @type {string|null} */
  let historyFocus=null;
  let historyScroll=0;
- /** @type {string|null} */
- let resumeScope=null;
  // Keep the form and its native controls through dialog exit. Replace them only with the next view.
   /** @type {ReturnType<typeof import('./appearance-page.mjs').mountMatchHistory>|undefined} */
  let historyRows;
@@ -82,7 +81,7 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
  d.addEventListener('close',()=>{
    if(d.open)return;
    const rows=historyRows;
-   viewGeneration++;cancelPreview();operation?.abort();resumeScope=null;
+   viewGeneration++;cancelPreview();operation?.abort();
    if(rows)afterSurfaceExit(d,()=>{if(!d.open&&rows===historyRows)releaseHistory();});
  });
 
@@ -103,7 +102,7 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
  const matchPrefs=gearPreferences(key);
  /** @type {Promise<unknown>} */
  let limitWrite=Promise.resolve();
- async function readLimit({forStart=false}={}){if(forStart)await limitWrite;else await limitWrite.catch(()=>{});return (await api('global-matching?settings')).limit;}
+ async function readLimit(){await limitWrite.catch(()=>{});return (await api('global-matching?settings=explicit')).limit;}
  const limitError=()=>{message.textContent='匹配额度读取或保存失败，请重试';};
 
  /** @param {HTMLElement} parent @param {{reassess:boolean}} options @param {{value:string|null}|null} [localLimit] */
@@ -160,14 +159,14 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
      finally{stopping=null;if(active?.key===record.key)paintTask(active);}
      return;
    }
-   if(operation||busy||!record.canContinue)return;
+   if(operation||busy||!record.canContinue||resume.dialog.open)return;
+   if(record.status!=='failed'){await continueRound(record);return;}
    const controller=new AbortController();operation=controller;starting=record.key;paintTask(record);
    const current=()=>!controller.signal.aborted&&active?.key===record.key;
    try{
-     const preferences=await matchPrefs.read();
-     const limits=preferences.resumeMatchLimit==null?{limit:await readLimit({forStart:true})}:{resumeLimit:preferences.resumeMatchLimit};
+     await limitWrite;
      if(!current())return;
-     const plan=await api('global-matching',{action:'prepareRound',id:record.id,...limits,reassess:preferences.reassess??false},controller.signal);
+     const plan=await api('global-matching',{action:'prepareRound',id:record.id,allSelected:true},controller.signal);
      if(!current())return;
      if(!plan.batchCount)throw Error('match_no_remaining');
      if(!plan.profileReady)throw Error('match_profile_required');
@@ -182,7 +181,7 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
  function bindScope(record){
    const changed=record?.key!==active?.key;
    if(changed){operation?.abort();pointerCancel=false;}
-   if(resumeScope&&resumeScope!==record?.key&&d.open&&body.dataset.view==='continue')d.close();
+   if(resume.dialog.open&&(changed||record?.status==='running'||record?.reviewed!==active?.reviewed))resume.dialog.close();
    if(record?.status!=='running'||active?.status!=='running')pointerCancel=false;
    active=record;
    if(!record){if(filterScope.contains(document.activeElement))entry.focus({preventScroll:true});filterScope.remove();return;}
@@ -194,37 +193,74 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
    if(hide&&document.activeElement===task)exit.focus({preventScroll:true});
    task.hidden=hide;if(!hide)paintTask(record);
  }
+ /** @param {string} id @param {string} title @param {string} field @param {string} action */
+ function matchInput(id,title,field,action){
+   const task=taskDialog({id,title,nodes:[]});
+   const label=make(task.body,'label',field),input=make(label,'input');
+   const actions=make(task.dialog,'footer');
+   button(actions,'取消',()=>task.dialog.close());
+   const submit=button(actions,action,()=>{});submit.className='primary';
+   input.required=true;
+   input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submit.click();}};
+   return {...task,input,submit};
+ }
+ const resume=matchInput('pool-resume-dialog','继续匹配','本轮匹配数量','开始匹配');
+ const remainingLine=make(resume.body,'p');resume.body.prepend(remainingLine);
+ remainingLine.id='pool-resume-remaining';resume.input.setAttribute('aria-describedby',remainingLine.id);
+ resume.input.id='pool-resume-count';resume.input.inputMode='numeric';resume.input.pattern='[0-9]+';
+ let resumeGeneration=0;
+ resume.dialog.addEventListener('close',()=>{
+   if(!resume.dialog.open){resumeGeneration++;operation?.abort();}
+ });
  /** @param {Active} record */
- function continueRound(record){
-   if(operation||busy)return;
-   show(record.status==='failed'?'重试匹配':'继续匹配',false,'continue');
-   resumeScope=record.key;
-   const generation=viewGeneration,localLimit={value:null},roundOptions={reassess:false};
-   make(body,'strong',record.name);
-   button(footer,'取消',()=>{operation?.abort();d.close();});
-   const start=button(footer,'开始匹配',async()=>{
-     if(operation||!validLimit())return;
-     const controller=new AbortController();operation=controller;
-     const current=()=>!controller.signal.aborted&&d.open&&generation===viewGeneration&&active?.key===record.key;
-     start.disabled=gear.disabled=true;start.setAttribute('aria-busy','true');message.textContent='';
-     try{
-       const prefs=await matchPrefs.read();roundOptions.reassess=prefs.reassess??false;
-       const resumeLimit=localLimit.value??prefs.resumeMatchLimit;
-       const options=resumeLimit==null?{limit:await readLimit()}:{resumeLimit};
-       if(!current())return;
-       const plan=await api('global-matching',{action:'prepareRound',id:record.id,...options,...roundOptions},controller.signal);
-       if(!current())return;
-       if(!plan.batchCount)throw Error('match_no_remaining');
-       if(!plan.profileReady)throw Error('match_profile_required');
-       const started=await startRound(plan,controller.signal,record.id);
-       if(started&&current()){
-         d.close();
-         await onRefreshScope().catch(()=>showResultToast('岗位列表刷新失败，请重试。',{error:true}));
+ async function continueRound(record){
+   const {dialog,input,submit,status}=resume,remaining=record.eligible-record.reviewed;
+   if(remaining<=0)return;
+   const generation=++resumeGeneration;
+   const current=()=>generation===resumeGeneration&&dialog.open&&active?.key===record.key;
+   remainingLine.textContent='剩余 '+remaining+' 个岗位';
+   status.textContent='';input.value='';submit.removeAttribute('aria-busy');submit.disabled=input.disabled=true;
+   resume.show();
+   try{
+     const [prefs,limit]=await Promise.all([matchPrefs.read(),readLimit()]);
+     if(!current())return;
+     const previous=prefs.resumeMatchLimit??limit??remaining;
+     input.value=String(Math.min(remaining,Number(previous)));
+     input.disabled=submit.disabled=false;input.focus();input.select();
+     input.oninput=()=>{input.setCustomValidity('');status.textContent='';};
+     submit.onclick=async()=>{
+       if(operation||!current())return;
+       const n=Number(input.value);
+       if(!/^[0-9]+$/.test(input.value)||!Number.isSafeInteger(n)||n<1){
+         input.setCustomValidity('请输入正整数');input.reportValidity();return;
        }
-     }catch(e){if(current())message.textContent=errorText(/** @type {Error} */(e));}
-     finally{if(operation===controller)operation=null;start.disabled=gear.disabled=false;start.removeAttribute('aria-busy');}
-   });
-   const validLimit=addGear(footer,roundOptions,localLimit),gear=/** @type {HTMLButtonElement} */(footer.querySelector('.pool-collection-settings'));
+       const resumeLimit=Math.min(n,remaining);
+       input.value=String(resumeLimit);
+       const controller=new AbortController();operation=controller;
+       input.disabled=submit.disabled=true;submit.setAttribute('aria-busy','true');status.textContent='';
+       try{
+         const plan=await api('global-matching',{action:'prepareRound',id:record.id,allSelected:true,resumeLimit,reassess:false},controller.signal);
+         if(!current()||controller.signal.aborted)return;
+         if(!plan.batchCount)throw Error('match_no_remaining');
+         if(plan.batchCount>resumeLimit)throw Error('match_preview_changed');
+         if(!plan.profileReady)throw Error('match_profile_required');
+         const started=await startRound(plan,controller.signal,record.id);
+         if(!started)return;
+         if(resumeLimit!==Number(prefs.resumeMatchLimit)&&!(resumeLimit===remaining&&Number(previous)>remaining)){
+           void matchPrefs.save({resumeMatchLimit:String(resumeLimit)}).catch(()=>showResultToast('本轮数量未记住，下次请重新核对。',{error:true}));
+         }
+         if(current())dialog.close();
+         if(active?.key===record.key){
+           bindScope({...started,key:record.key,canContinue:record.canContinue});
+           await onRefreshScope().catch(()=>showResultToast('岗位列表刷新失败，请重试。',{error:true}));
+         }
+       }catch(e){if(current())status.textContent=errorText(/** @type {Error} */(e));}
+       finally{
+         if(operation===controller)operation=null;
+         if(generation===resumeGeneration){submit.removeAttribute('aria-busy');input.disabled=submit.disabled=false;}
+       }
+     };
+   }catch{if(current())status.textContent='匹配数量读取失败，请关闭后重试。';}
  }
  /** @param {HTMLElement} parent @param {HistoryItem} r @param {()=>void} removed */
  function historyActions(parent,r,removed){
@@ -233,7 +269,6 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
    const more=button(parent,'更多',()=>popup.show());more.classList.add('small');more.dataset.reserveLabel='删除中…';more.setAttribute('aria-haspopup','true');
    const panel=make(parent,'div'),popup=anchoredPopover(more,panel,{width:150,menu:true});
    button(panel,'重命名',()=>{popup.hide();rename(r);});
-   if(r.canContinue&&r.status!=='running')button(panel,'匹配设置',async()=>{popup.hide();await selectScope('match:'+r.id);if(active?.id===r.id)continueRound(active);});
    if(r.status!=='running')button(panel,'删除',()=>act(async()=>{
      popup.hide();
      if(!await confirmAction('删除匹配历史？岗位池原始岗位和用量账本保留。',{copyId:'P029',opener:more}))return;
@@ -258,10 +293,24 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
      void onDeleteScope('match:'+r.id).catch(()=>showResultToast('岗位列表刷新失败，请重试。',{error:true}));
    }));
  }
+ const renameTask=matchInput('pool-match-rename','重命名匹配记录','名称','保存名称');
  /** @param {HistoryItem} r */
  function rename(r){
-   show('重命名匹配记录',false,'edit');const input=make(make(body,'label','名称'),'input');input.value=label(r);input.maxLength=100;
-   button(footer,'取消',historyView);button(footer,'保存名称',()=>act(async()=>{await api('global-matching',{action:'rename',id:r.id,name:input.value});await onRefreshScope();await historyView();}));input.focus();
+   const {dialog,input,submit,status}=renameTask;
+   status.textContent='';input.value=label(r);input.maxLength=100;
+   submit.onclick=async()=>{
+     if(busy||!input.reportValidity())return;
+     busy=true;input.disabled=submit.disabled=true;
+     try{
+       await api('global-matching',{action:'rename',id:r.id,name:input.value});
+       dialog.close();await onRefreshScope();
+       if(d.open&&body.dataset.view==='history')await historyView();
+     }catch(e){
+       if(dialog.open)status.textContent=errorText(/** @type {Error} */(e));
+       else showResultToast(errorText(/** @type {Error} */(e)),{error:true});
+     }finally{busy=false;input.disabled=submit.disabled=false;}
+   };
+   renameTask.show();input.focus();input.select();
  }
  /** @param {()=>boolean} current */
  async function legacyHistory(current) {
@@ -392,7 +441,9 @@ export function installPoolMatching({key,onSelectScope,onRefreshScope,onDeleteSc
        if(current()){
          start.textContent='正在筛选';reading=true;
          const prefs=await matchPrefs.read();roundOptions.reassess=prefs.reassess??false;
-         const plan=await api('global-matching',{action:'prepareRound',criteria,...roundOptions,limit:await readLimit({forStart:true})},controller.signal);
+         await limitWrite;
+         if(!current())return;
+         const plan=await api('global-matching',{action:'prepareRound',criteria,...roundOptions,allSelected:true},controller.signal);
          if(!current())return;
          reading=false;
          if(!plan.batchCount){message.textContent=plan.eligible?errors.match_no_remaining:'此范围内暂无符合条件的岗位';return;}

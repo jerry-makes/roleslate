@@ -28,7 +28,16 @@ export function publicDirectoryQuery(input){
  const term=clean(input).replace(/^(?:\u67e5\u627e|\u641c\u7d22)(?=\S)/,'').replace(/^(?:\u4e2d\u56fd\u5927\u9646|\u5168\u56fd)(?=\S)/,'').trim();
  if(!term)return {search:[''],matches:()=>true};
  if(/^(?:ai|人工智能)$/i.test(term))return {search:['AI','人工智能'],matches:title=>aiRole.test(clean(title))};
- const alias=terms.get(term);
+ // Recognise complete role names only. A location, employer or requirement
+  // must not be silently stripped or converted into a broader query.
+  if(/^(?:(?:AI|人工智能|互联网|高级|资深)?\s*产品经理|(?:内容|产品|电商|社群|用户|新媒体|活动|市场|平台|数据|直播|游戏|品牌)?运营(?:专员|经理|助理)?|(?:Java|Python|Web|前端|后端|全栈|C\+\+|Go|Android|iOS)\s*开发(?:工程师)?|HR(?:BP)?|(?:UI\/UX|UX\/UI|UI|UX)\s*设计师|(?:AI|ML|Software|Data|Backend|Frontend)\s*Engineer|Product\s*Manager|Data\s*Analyst)$/iu.test(term)){
+    const compact=value=>clean(value).replace(/\s+/gu,'').toLowerCase();
+    const role=compact(term);
+    return {search:[term],matches:title=>/^hr(?:bp)?$/i.test(term)
+      ?new RegExp('(?:^|[^a-z])'+role+'(?:$|[^a-z])','i').test(clean(title))
+      :compact(title).includes(role)};
+  }
+  const alias=terms.get(term);
  if(alias)return {search:alias.search,matches:title=>alias.matches.test(clean(title)),listMatch:title=>alias.matches.test(clean(title))||alias.candidate?.test(clean(title))===true,detail:alias.detail};
  // A short literal job title may be sent as-is. A sentence, location, employer
  // or compound filter must stay in the existing mixed path, never be ignored.

@@ -395,7 +395,7 @@ function updateSourceDetail(){
  if(!reading&&source.failureStage)fields.push(['失败环节',source.failureStage]);
  if(!reading&&source.waitingForRetry&&date(source.nextRetryAt))fields.push(['最早可重试',date(source.nextRetryAt)]);
  if(source.searchOnly)fields.splice(1,fields.length,
-  ['搜索结果','先显示本地岗位，外部结果稍后加入同一列表，每次最多 10 条。'],
+  ['搜索结果','先显示本地岗位，外部结果陆续加入同一列表，可随时取消读取。'],
   ['保存岗位','点“保存到岗位池”后才入库。'],
   ['联网时机','打开页面或打字时不联网查询。停用后不查询，此来源不参加同步。'],
   ['全站在招',searchSourceScale(source)+'，仅表示来源规模，不计入本地或本次结果。']);
@@ -598,7 +598,8 @@ async function manageSource(source,operation,automatic){
  sourceMutations.add(source.id);paintSyncControls(null,false,onlyId);
  let active,restoreFocus,applied=false;
  try{
-  if(operation==='remove'&&!await confirmAction('来源会停用并移入“已删除”，可以恢复。已获取岗位及其关联资料保留。',{copyId:"P022",title:'删除这个来源？',confirmLabel:'删除来源'}))return;
+  const reversible=operation==='remove'&&source.enabled===false&&!source.removed&&!activeSyncs.has(source.id)&&source.kind!=='ai'&&!preview;
+  if(operation==='remove'&&!reversible&&!await confirmAction('来源会停用并移入“已删除”，可以恢复。已获取岗位及其关联资料保留。',{copyId:"P022",title:'删除这个来源？',confirmLabel:'删除来源'}))return;
   active=activeSyncs.get(source.id);if(active&&!active.taskId)await active.ready;
   if(activeSyncs.get(source.id)===active&&active){active.stopRequested=true;paintSyncControls();}
   status.textContent=active?'正在停止同步并保存来源设置…':'';
@@ -612,8 +613,15 @@ async function manageSource(source,operation,automatic){
   }
   if(!applied)await load();
   if(operation==='remove'&&detailSourceId===source.id)await detailTask.close(true);
-  status.textContent=operation==='remove'?'来源已删除。':operation==='restore'?'来源已恢复，当前为停用状态。':'';
-  restoreFocus=!detailTask.dialog.open&&document.activeElement===document.body;
+  status.textContent=operation==='remove'&&!reversible?'来源已删除。':operation==='restore'?'来源已恢复，当前为停用状态。':'';
+  if(reversible){
+    const receipt=showResultToast('已移除停用的来源「'+source.name+'」',{persistent:true,retryLabel:'撤销',retry:async()=>{
+      if(sourceMutations.size){showResultToast('请先完成当前操作。');return;}
+      if(await manageSource(source,'restore',automatic))receipt?.dismiss?.();
+    }});
+   }
+   restoreFocus=!detailTask.dialog.open&&document.activeElement===document.body;
+   return true;
  }catch(error){if(active&&activeSyncs.get(source.id)===active)active.stopRequested=false;status.textContent=errors[error.message]??'来源设置未完成，请刷新确认状态后重试。';}
  finally{
   sourceMutations.delete(source.id);switchingSourceId=null;

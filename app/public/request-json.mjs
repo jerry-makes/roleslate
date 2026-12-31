@@ -41,7 +41,8 @@ export async function requireDesktopAI(path, options, {jobAnalysis = false, veri
 
       const choice=action==='/api/profile/organization/extract'&&task?.input?.organizationModel;
       const description=choice?await api('/api/profile/ai-models',{action:'describe',feature:'organization',id:choice.id}):combined?config.description:feature==='assistant'?await api('/api/profile/ai-models',{action:'describe',feature}):undefined;
-      if(action==='/api/profile/resumes/optimize'&&options.optimizationSignature){
+      if(choice?.signature&&(choice.signature!==description?.configurationSignature||choice.consentGeneration!==(description?.consentGeneration??null)))throw Error('ai_configuration_changed');
+    if(action==='/api/profile/resumes/optimize'&&options.optimizationSignature){
         options.headers={...options.headers,'x-ai-transfer':options.optimizationSignature};
         return;
       }

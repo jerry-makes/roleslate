@@ -2,7 +2,7 @@
 /**
  * @typedef {import('../job-index-search.mjs').IndexSource} IndexSource
  * @typedef {import('../job-index-search.mjs').Opening & {searchPreview:string}} Preview
- * @typedef {{q:string,rows:Preview[],controller:AbortController,message?:string,partial?:boolean}} Attempt
+ * @typedef {{q:string,rows:Preview[],controller:AbortController,message?:string,seen:Set<string>,cursors:Set<string>,matched:number,duplicates:number,incomplete?:boolean,retry?:boolean,filters?:string,cursor?:string|null,pending?:AbortController,localOnly?:boolean}} Attempt
  * @typedef {{
  *   (path:'/index-search'):Promise<{source:IndexSource|null}>;
  *   (path:'/index-search',method:'POST',body:import('../job-index-search.mjs').IndexRequest,
@@ -16,11 +16,6 @@ function scope(query){
  copy.delete('pageSize');
  copy.sort();
  return copy.toString();
-}
-
-/** @param {string} name @param {Attempt} task */
-function summary(name,task){
- return name+' · 未保存 '+task.rows.length+' 条'+(task.partial?'（部分结果）':'');
 }
 
 // Only the form's explicit submit button and the keyword field's Enter key opt in.
@@ -65,30 +60,44 @@ export function createIndexClient({api,field,submit,info,counts,current,append,c
    if(params.has('source')&&!params.getAll('source').includes(provider.id))return '清除其他来源筛选后再搜索'+name;
    return '当前范围仅含本地岗位，回到全部岗位后再搜索'+name;
   }
-  return explicit?'':'按回车或点“搜索”同时查'+name;
+  return '';
  }
+ const jump=document.createElement('a');
+ jump.href='#opportunity-list';
+ jump.className='workbench-text-link';
+ jump.onclick=event=>{
+  event.preventDefault();
+  const first=/** @type {HTMLElement|null} */(document.querySelector('#opportunity-list [data-search-preview]'));
+  if(!first)return;
+  first.focus({preventScroll:true});
+  first.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+ };
+ const control=document.createElement('button');
+ control.type='button';control.className='workbench-text-link';
+ control.onclick=()=>{
+  if(active?.pending)active.pending.abort();
+  else if(active?.retry)void readPage(active);
+ };
  function report(){
+  const task=active,rows=task?.rows.length??0;
   if(counts.querySelector('[data-number=jobs]')){
-   /** @type {ChildNode} */(counts.firstChild).nodeValue=active?.message?'本地 ':'共 ';
+   /** @type {ChildNode} */(counts.firstChild).nodeValue=task?.message||rows?'本地 ':'共 ';
   }
-  // The first external hit may follow a full page of local cards. Never
-  // move the reader automatically when a network reply arrives.
-  if(active?.rows.length){
-   const jump=document.createElement('a');
-   jump.href='#opportunity-list';
-   jump.className='workbench-text-link';
-   jump.textContent='查看'+active.message;
-   jump.onclick=event=>{
-    event.preventDefault();
-    const first=/** @type {HTMLElement|null} */(document.querySelector('#opportunity-list [data-search-preview]'));
-    if(!first)return;
-    first.focus({preventScroll:true});
-    first.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
-   };
-   info.replaceChildren(jump);
-  }else info.textContent=active?active.message??'':hint(current());
+  // Keep the jump and cancel controls stable as the next batch arrives.
+  if(rows&&provider){
+   jump.textContent='查看'+provider.name+' · 未保存 '+rows+' 条';
+   if(jump.parentNode!==info)info.prepend(jump);
+  }else jump.remove();
+  const label=task?task.message??'':hint(current());
+  status.textContent=label&&rows?' · '+label:label;
+  if(status.parentNode!==info)info.append(status);
+  if(task?.pending||task?.retry){
+   control.textContent=task.pending?'取消读取':'重试读取';
+   if(control.parentNode!==info)info.append(control);
+  }else control.remove();
   info.hidden=!info.textContent;
  }
+ const status=document.createTextNode('');
  function reset(){
   if(!active)return;
   active.controller.abort();
@@ -102,7 +111,7 @@ export function createIndexClient({api,field,submit,info,counts,current,append,c
   reset();
   const q=field.value.trim();
   if(!q||q!==next.get('q'))return;
-  active={q,rows:[],controller:new AbortController()};
+  active={q,rows:[],seen:new Set(),cursors:new Set(),matched:0,duplicates:0,controller:new AbortController()};
   intent.set(next,active);
  }
  /** @param {URLSearchParams} next @param {Promise<boolean>} local */
@@ -111,7 +120,16 @@ export function createIndexClient({api,field,submit,info,counts,current,append,c
   if(!task)return;
   intent.delete(next);
   const signal=task.controller.signal;
-  if(!await local||signal.aborted)return;
+  const loaded=await local;
+  if(signal.aborted)return;
+  if(!loaded){
+   if(current().get('q')===task.q&&field.value.trim()===task.q){
+    task.localOnly=true;
+    task.message='本地岗位未读取成功，已保留筛选。点“重新读取”仅重试本地。';report();
+   }
+   return;
+  }
+  if(task.localOnly){task.message='已恢复本地列表，未发起外部搜索。';report();return;}
   await ready;
   if(signal.aborted)return;
   // A restored pool may predate the user's enable action, or its local
@@ -122,39 +140,87 @@ export function createIndexClient({api,field,submit,info,counts,current,append,c
   const reason=hint(next,true);
   if(!provider||reason){task.message=reason;report();return;}
   const filters=new URLSearchParams(next);filters.delete('q');
-  task.message='正在搜索'+provider.name+'…';report();
+  task.filters=filters.toString();
+  await readPage(task);
+ }
+ // A cursor can only advance the current, explicitly submitted search.
+ // Stop on an invalid/repeated cursor or runaway replies, even from a faulty source.
+ const maxPages=100;
+ /** @param {Attempt} task */
+ async function readPage(task){
+  if(!provider||task.pending||task!==active||task.filters===undefined)return;
+  const name=provider.name,filters=task.filters;
+  const pending=task.pending=new AbortController();
+  const signal=AbortSignal.any([task.controller.signal,pending.signal]);
+  const currentQuery=()=>task===active&&current().get('q')===task.q&&field.value.trim()===task.q;
+  task.retry=false;
+  task.message='正在读取'+name+'…';report();
   try{
-   const result=await api('/index-search','POST',{q:task.q,filters:filters.toString()},{signal});
-   if(signal.aborted||current().get('q')!==task.q||field.value.trim()!==task.q)return;
-   if(result.status==='ok'){
-    task.rows=result.items.map(item=>({...item,searchPreview:result.token}));
-    task.partial=result.partial;
-    const reason=!result.matched?' 暂无匹配岗位':result.duplicates===result.matched?' 的匹配岗位已在本地':' 有结果，当前筛选下无新增岗位';
-    task.message=task.rows.length?summary(provider.name,task):provider.name+reason+(result.partial?'（部分结果）':'');
-    if(task.rows.length)append(task.rows);
-   }else if(result.status==='limited')task.message=provider.name+' 请求较多，请稍后再搜';
-   else if(result.status==='disabled'){
-    provider.enabled=false;task.message=provider.name+' 已停用，仅搜索本地';
-   }else if(result.status==='cancelled')task.message='';
-   else task.message=provider.name+' 暂时无法读取';
+   while(!signal.aborted&&currentQuery()){
+    const cursor=task.cursor;
+    const result=await api('/index-search','POST',{q:task.q,filters,...(cursor?{cursor}:{})},{signal});
+    if(signal.aborted||!currentQuery())return;
+    if(result.status!=='ok'){
+     if(result.status==='limited'){
+      task.message='来源方“'+name+'”限制了请求，'+(result.retrySeconds?result.retrySeconds+' 秒后再搜':'请稍后再搜');
+     }else if(result.status==='disabled'||result.status==='expired'){
+      if(result.status==='disabled')provider.enabled=false;
+      task.cursor=null;
+      task.message=result.status==='disabled'?name+' 已停用，仅搜索本地':'预览已失效，请重新搜索';
+      if(result.status==='disabled'&&task.rows.length){task.rows=[];clear();}
+     }else{
+      task.message=result.status==='cancelled'?'已取消读取':name+' 暂时无法读取';
+      task.retry=true;
+     }
+     return;
+    }
+    const fresh=result.items.filter(item=>{
+     const id='id:'+item.id;
+     const remote=item.externalId?'source:'+item.externalId:id;
+     if(task.seen.has(id)||task.seen.has(remote))return false;
+     task.seen.add(id);task.seen.add(remote);
+     return true;
+    }).map(item=>({...item,searchPreview:result.token}));
+    task.rows.push(...fresh);
+    task.matched+=result.matched;
+    task.duplicates+=result.duplicates;
+    if(fresh.length)append(fresh);
+    const next=result.nextCursor;
+    if(!result.hasMore||!next||task.cursors.has(next)||task.cursors.size+1>=maxPages){
+     task.cursor=null;
+     const reason=!task.matched?' 暂无匹配岗位':task.duplicates===task.matched?' 的匹配岗位已在本地':' 有结果，当前筛选下无新增岗位';
+     if(result.hasMore&&task.cursors.size+1>=maxPages)task.message='已达本次读取上限，仍有结果未读取';
+     else if(result.hasMore||result.partial||task.incomplete)task.message=name+' 未返回完整结果';
+     else task.message=task.rows.length?'':name+reason;
+     return;
+    }
+    task.incomplete ||= !!result.incomplete;
+    task.cursors.add(next);
+    task.cursor=next;
+    report();
+   }
   }catch{
-   if(signal.aborted)return;
-   task.message=provider.name+' 暂时无法读取';
+   if(!signal.aborted){task.message=name+' 暂时无法读取';task.retry=true;}
+  }finally{
+   task.pending=undefined;
+   if(task===active){
+    if(signal.aborted){task.message='已取消读取';task.retry=true;}
+    report();
+   }
   }
-  report();
  }
  /** @param {Preview} item */
  function saved(item){
   if(!active?.rows.includes(item))return;
   active.rows=active.rows.filter(row=>row!==item);
-  active.message=active.rows.length?summary(/** @type {IndexSource} */(provider).name,active):'';
+  report();
  }
  /** @param {URLSearchParams} next */
  function navigate(next){
   if(intent.has(next)||!active)return;
   // Switching the table/card view may change the local page size only.
-  if(scope(next)!==scope(current()))reset();
+  if(active.localOnly||scope(next)!==scope(current()))reset();
  }
  window.addEventListener('pagehide',reset);
- return {arm,reset,navigate,afterLocal,report,saved,rows:()=>active?.rows??[]};
+ return {localRetry(){if(active)active.localOnly=true;},arm,reset,navigate,afterLocal,report,saved,owns:(/** @type {Preview} */ item)=>!!active&&!active.controller.signal.aborted&&active.q===field.value.trim()&&active.q===current().get("q")&&active.rows.includes(item),rows:()=>active?.rows??[]};
 }

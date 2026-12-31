@@ -105,7 +105,12 @@ export function prepareWorkAction(state,action,args,now=Date.now()){
     if(args.stageId){const stage=mailStages(state,m).stages.find(n=>n.id===args.stageId);if(!stage||stage.type!==args.type||args.timePurpose!=='deadline')fail();}
     if(m.todoId){const existing=calendarEntries(state).find(t=>t.id===m.todoId||t.recordId===m.todoId);if(existing)throw Error('mail_calendar_exists');}
     const a=state.applications.find(a=>a.id===m.applicationId),w=state.workspaces.find(w=>w.id===a?.job_workspace_id);
-    const note=('来源邮件：'+m.subject+'\n'+(args.note??'')).slice(0,2000),jobKey=w?(state.jobOpportunities.some(j=>j.id===w.origin_opportunity_id)?'o:'+w.origin_opportunity_id:'w:'+w.id):null;
+    const userNote=args.note??'',prefix='来源邮件：';
+    if(typeof userNote!=='string'||userNote.length>2000-prefix.length-2)fail();
+    // The linked message keeps its full subject. Never truncate the user's note.
+    const room=2000-prefix.length-1-userNote.length;
+    const subject=m.subject.length<=room?m.subject:m.subject.slice(0,room-1).replace(/[\uD800-\uDBFF]$/u,'')+'…';
+    const note=prefix+subject+'\n'+userNote,jobKey=w?(state.jobOpportunities.some(j=>j.id===w.origin_opportunity_id)?'o:'+w.origin_opportunity_id:'w:'+w.id):null;
     editCareerItem(state,'todos',{operation:'save',title:args.title,type:args.type,dueAt:args.dueAt??null,note,jobKey});
     input={...input,todo:{operation:'save',title:/** @type {string} */(args.title),type:/** @type {string} */(args.type),dueAt:args.dueAt??null,note,jobKey,...(args.stageId?{stageId:args.stageId}:{})}};preview={操作:'从邮件创建日程',邮件:m.subject,标题:args.title,时间:args.dueAt??'未设置日期',岗位:w?.title??'不关联岗位',...(args.timePurpose==='deadline'?{用途:'截止时间，不作为本轮开始时间'}:{}),提示:'时间及关联需人工核对；不会修改申请进度'};
   }else if(action==='save_automation'){
@@ -114,7 +119,7 @@ export function prepareWorkAction(state,action,args,now=Date.now()){
     if(args.aiModelId!==undefined&&(args.type!=='summarize_jobs'||!text(args.aiModelId,100)||!state.aiSettings?.models.some(m=>m.id===args.aiModelId)))fail();
     if(args.id&&!d.automations.some(a=>a.id===args.id))fail();if((args.type==='sync_mail'||conditions.syncFirst)&&(!args.accountId||!d.accounts.some(a=>a.id===args.accountId&&a.active)))throw Error('mail_account_required');
     if(args.timeZoneMode!==undefined&&!['system','fixed'].includes(args.timeZoneMode))fail();
-    const nextRunAt=nextSchedule(now,/** @type {ValidatedPlan} */(args));if(args.frequency==='once'&&(!nextRunAt||args.id||conditions.cities?.length!==1||!args.enabled)||args.id&&d.automations.some(a=>a.id===args.id&&a.frequency==='once'))fail();input={...input,nextRunAt};preview={操作:args.id?'修改自动化任务':'创建自动化任务',名称:args.title,...(args.accountId?{邮箱:d.accounts.find(a=>a.id===args.accountId)?.email}:{}),任务:taskNames[/** @type {keyof typeof taskNames} */(args.type)],频率:triggerSummary(/** @type {ValidatedPlan} */(args)),时间:args.time,时区:args.timeZoneMode==='system'?'系统时区（'+args.timeZone+'）':args.timeZone,下次执行:nextRunAt?new Date(nextRunAt).toLocaleString('zh-CN',{timeZone:args.timeZone}):'下次启动应用',条件:conditionPreview(conditions),启用:args.enabled?'是':'否',费用:args.aiModelId?'使用当前模型汇总，发送岗位编号、标题、公司与城市，可能产生费用':'不调用AI',运行条件:'应用运行时执行；退出或关机时不执行，错过后不自动补跑'};
+    const nextRunAt=nextSchedule(now,/** @type {ValidatedPlan} */(args));if(args.frequency==='once'&&(!nextRunAt||args.id||conditions.cities?.length!==1||!args.enabled)||args.id&&d.automations.some(a=>a.id===args.id&&a.frequency==='once'))fail();input={...input,nextRunAt};preview={操作:args.id?'修改自动化任务':'创建自动化任务',名称:args.title,...(args.accountId?{邮箱:d.accounts.find(a=>a.id===args.accountId)?.email}:{}),任务:taskNames[/** @type {keyof typeof taskNames} */(args.type)],频率:triggerSummary(/** @type {ValidatedPlan} */(args)),时间:args.time,时区:args.timeZoneMode==='system'?'系统时区（'+args.timeZone+'）':args.timeZone,下次执行:nextRunAt?new Date(nextRunAt).toLocaleString('zh-CN',{timeZone:args.timeZone}):'下次启动应用',条件:conditionPreview(conditions),启用:args.enabled?'是':'否',费用:args.aiModelId?'使用当前模型汇总，发送岗位编号、标题、公司与城市，可能产生费用':'不调用AI',运行条件:'应用运行时按计划执行，错过的任务不会自动补跑。'};
   }else if(action==='delete_run'){
     const run=d.runs.find(r=>r.id===args.id);if(!run||run.status==='running')fail();preview={操作:'删除执行记录',任务:run.title,状态:run.status};
   }else if(action==='delete_missed_runs'){

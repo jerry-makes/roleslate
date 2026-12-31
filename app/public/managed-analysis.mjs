@@ -161,7 +161,7 @@ export async function renderManagedAnalysis(panel,row,{prepare,isCurrent=()=>pan
   const stopped=error.message==='task_cancelled';
   const next=error.message==='task_in_progress'?'分析仍在进行，请稍后重新打开。':
     error.message==='workspace_jd_conflict'?'岗位描述已变化，请重新打开后分析。':
-    error.message==='profile_has_no_active_evidence'?(saved?.needsReview?'请先在「我的经历」核实冲突记录，再进行分析。':'请先在我的经历中添加可用于分析的事实。'):
+    error.message==='profile_has_no_active_evidence'?(saved?.needsReview?'请先在「我的经历」核实冲突记录，再进行分析。':'岗位分析需要已核实的事实。请在「我的经历」补充一条，或到「单次分析」粘贴已有材料。'):
     (stopped?'分析已停止':'分析未完成')+(keepsResult?'，已有结果仍保留。':noResult?'，未生成分析结果。':'，请重试。');
   const missing=error.message==='profile_has_no_active_evidence';
   showResultToast(next,{error:true,persistent:true,...(missing?{retryLabel:'我的经历',retry:()=>location.assign('/profile')}:{})});
@@ -176,6 +176,7 @@ export async function renderManagedAnalysis(panel,row,{prepare,isCurrent=()=>pan
     const mark=completedProgress!==null?rememberCompletion(w.id,completedProgress):completedPaints.get(w.id);
     if(mark&&!['pending','running'].includes(activeTask?.status))progress.complete(completedProgress!==null?mark.value:1,Math.max(1,650-(performance.now()-mark.at)));
   }run.disabled=!w.confirmed_job_text?.trim();
+  if(run.disabled){const why=el(integrated?head:content,'p','先补充并确认职位描述，再开始分析。','muted');why.id='analysis-jd-required';run.setAttribute('aria-describedby',why.id);}
   const resumeEntry=el(actions,'a','选择简历并优化','ui-action-link secondary');resumeEntry.href='/resumes?jobKey='+encodeURIComponent(row.key);
   if(globalThis.desktopAPI)showHistory(actions,()=>!running,async(item,scope,check)=>{
    try{

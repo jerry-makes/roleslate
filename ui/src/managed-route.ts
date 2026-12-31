@@ -50,7 +50,14 @@ export interface RouteOptions {
   onRemove?(job: ManagedJob): void;
   renderPanel(panel: HTMLElement, job: ManagedJob, tab: string, commands: PanelCommands): void;
 }
+interface PendingRead {
+  search?: string;
+  status?: string;
+  tab?: { owner: string; key: string };
+  focus?: 'tab' | 'stage' | 'search';
+}
 interface RouteHandle {
+  holdNavigation(onWait: () => void): (saved: boolean) => 'search' | 'navigation' | undefined;
   update(value: JobData, initial?: {
     key: string;
     tab: string;
@@ -172,6 +179,40 @@ export function mountManagedRoute(root: HTMLElement, options: RouteOptions, port
     run();
     return true;
   }
+  // Retain read intents, never closures over the old panel or operations that write.
+  // The latest filter and tab are independent, and leave guards still run after reload.
+  let deferRead: ((read: PendingRead) => true) | undefined;
+  function holdNavigation(onWait: () => void) {
+    const pending: PendingRead = {};
+    deferRead = read => {
+      if (!pending.focus) onWait();
+      Object.assign(pending, read);
+      return true;
+    };
+    return (saved: boolean) => {
+      deferRead = undefined;
+      if (!pending.focus) return;
+      if (!saved) return search.value !== state.search ? 'search' as const : 'navigation' as const;
+      void change(() => {
+        const {search: query, status, tab, focus} = pending;
+        const filter = query !== undefined || status !== undefined;
+        if (query !== undefined) state.search = query;
+        if (status !== undefined) state.status = status;
+        const sameJob = tab && selectedKey === tab.owner && data.jobs.some(job => job.key === tab.owner && matches(job));
+        if (tab && sameJob) selectedTab = tab.key;
+        const restore = document.activeElement === document.body || stages.contains(document.activeElement)
+          || !!detail.querySelector('.mj-tabs :focus');
+        if (filter) {
+          root.classList.remove('managed-show-detail');
+          draw();
+        } else if (sameJob) drawSelected(true);
+        if (restore && focus === 'stage')
+          stages.querySelector<HTMLElement>('[aria-pressed=true]')?.focus({preventScroll:true});
+        if (restore && focus === 'tab' && sameJob)
+          detail.querySelector<HTMLElement>('.mj-tabs [aria-pressed=true]')?.focus({preventScroll:true});
+      });
+    };
+  }
   function paintSelection(key = selectedKey) {
     for (const card of lists.querySelectorAll<HTMLElement>('[data-job-key]')) {
       const active = card.dataset.jobKey === key;
@@ -214,7 +255,7 @@ export function mountManagedRoute(root: HTMLElement, options: RouteOptions, port
       return;
     }
     detail.dataset.jobKey = job.key;
-    const switchTab = (key: string) => void change(() => {
+    const switchTab = (key: string) => deferRead?.({tab:{owner: job.key, key}, focus:'tab'}) || void change(() => {
       if (selectedTab === key)
         return;
       selectedTab = key;
@@ -284,7 +325,7 @@ export function mountManagedRoute(root: HTMLElement, options: RouteOptions, port
     releaseRows = undefined;
     stages.replaceChildren();
     lists.replaceChildren();
-    releaseStages = mountJobStages(stages,stageCounts(),state.status,(value,control)=>void change(()=>{
+    releaseStages = mountJobStages(stages,stageCounts(),state.status,(value,control)=>deferRead?.({status:value,focus:'stage'}) || void change(()=>{
       const restore = document.activeElement === control;
       state.status = value;
       root.classList.remove('managed-show-detail');
@@ -349,16 +390,25 @@ export function mountManagedRoute(root: HTMLElement, options: RouteOptions, port
     paintSelection();
     lists.scrollTop = scroll;
   }
-  search.oninput = async () => {
+  const filterSearch = async (retry = false) => {
     const value = search.value;
+    if (deferRead?.({search:value,focus:'search'})) return;
     if (!await change(() => {
       state.search = value;
       root.classList.remove('managed-show-detail');
       draw();
-    }))
+    }) && !retry && search.value === value)
       search.value = state.search;
   };
+  search.oninput = () => void filterSearch();
+  search.onkeydown = event => {
+    if (event.key === 'Enter' && !event.isComposing && search.value !== state.search) {
+      event.preventDefault();
+      void filterSearch(true);
+    }
+  };
   return {
+    holdNavigation,
     update(value, initial) {
       data = value;
       previews.clear();

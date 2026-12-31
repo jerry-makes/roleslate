@@ -218,7 +218,9 @@ export async function mountRoadmap(host:TourHost){
      // Don't navigate a live editor away from unsaved input just to show help.
      if(!welcomeCard&&!window.dispatchEvent(new Event('beforeunload',{cancelable:true}))){
        const {showResultToast}=await host.loadToast();
-       showResultToast('先保存当前输入，再打开演示。',{status:'info'});return;
+       // The navigation probe may have paused a pending autosave. We stayed on this page.
+      window.dispatchEvent(new Event('career-navigation-stayed'));
+      showResultToast('教程会切换到练习档案。请先保存当前修改，再从这里继续。',{status:'info'});return;
      }
      const oldWelcome=welcomeCard,ticket=++turn;
      const begin=oldWelcome?.querySelector<HTMLButtonElement>('.roadmap-next');

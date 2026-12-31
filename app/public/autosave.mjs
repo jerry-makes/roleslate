@@ -115,7 +115,7 @@ export function createAutosave({host,read,write,accept=()=>{},valid=()=>true,del
      /** @type {boolean|undefined} */
      let settled;
      result.then(ok=>{settled=ok;decision.abort();});
-     const choice=await chooseAction({title:'还在等待保存结果',message:'请求可能已送达。可在本次打开工作台期间保留草稿，重开后核对并重试。',signal:decision.signal,
+     const choice=await chooseAction({title:'还在等待保存结果',message:'请求可能已送达。退出工作台前可重开草稿，核对后再重试。',signal:decision.signal,
       actions:[{label:'继续编辑',value:'stay'},{label:'保留草稿并关闭',value:'keep',primary:true}]});
      if(settled===true)return true;
      if(settled===undefined){
@@ -126,8 +126,14 @@ export function createAutosave({host,read,write,accept=()=>{},valid=()=>true,del
     }
    }
    if(!dirty())return true;
-   const choice=await chooseAction({title:'还有修改未保存',message:pending?'已发出的请求可能已保存。放弃只会清除本地未保存的输入。':'放弃会清除本次未保存的输入。',
-     actions:[{label:'继续编辑',value:'stay'},{label:'放弃并关闭',value:'discard',danger:true}]});
+   const choice=await chooseAction({title:'还有修改未保存',message:(pending?'修改可能已保存。放弃只会清除本地输入。':'放弃将丢失未保存的修改。')+(key&&restore?'草稿仅保留到退出工作台时。':''),
+     actions:[{label:'继续编辑',value:'stay'},...(key&&restore?[{label:'保留草稿并关闭',value:'keep',primary:true}]:[]),{label:'放弃并关闭',value:'discard',danger:true}]});
+    if(choice==='keep'){
+      // A second save can settle during the decision. Never clear a different snapshot.
+      if(!dirty())return true;
+      if(!checkpoint(true)){showResultToast('无法保留草稿，请继续编辑。',{error:true});return false;}
+      parked=true;controller?.abort();dispose();return true;
+    }
    if(choice==='discard'){discard();return true;}
    (/** @type {HTMLElement|null} */(host.querySelector('input:invalid,textarea:invalid,select:invalid')))?.focus({preventScroll:true});
    return false;

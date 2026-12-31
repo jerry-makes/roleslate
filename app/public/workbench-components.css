@@ -263,7 +263,11 @@ dialog .drawer-heading h2,dialog .ui-dialog-heading h2,dialog>header h2{flex:1;m
 .drawer-footer,dialog>footer,.ui-dialog-footer{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;padding:10px 16px;border-top:1px solid var(--line);background:var(--dialog-footer-surface,#f6f3fa)}
 .drawer-body>section{min-height:0}
 .drawer-heading [data-agent-slot]{margin-left:auto}
-dialog.agent-rename-dialog{width:min(460px,calc(100vw - 32px))}
+dialog.agent-rename-dialog,
+dialog:is(#pool-resume-dialog,#pool-match-rename){width:min(460px,calc(100vw - 32px))}
+:is(#pool-resume-dialog,#pool-match-rename) .pool-task-body>label{display:grid;gap:6px;min-width:0}
+:is(#pool-resume-dialog,#pool-match-rename) .pool-task-body input{min-width:0;width:100%}
+#pool-resume-remaining{margin:0 0 12px}
 dialog.ui-confirm>p,dialog.ui-confirm>div:not(.ui-dialog-heading):not(.ui-dialog-footer),dialog.ui-confirm>form{padding:16px}
 dialog form>.actions{justify-content:flex-end}
 dialog form:last-child{margin-bottom:0}
@@ -621,6 +625,10 @@ dialog #job-agent.pool-agent-sidebar{position:absolute;top:0;bottom:0;border-rad
 .resume-source-group{padding:12px 0;border-bottom:1px solid var(--line)}
 .resume-source-group h3{margin-bottom:12px}
 .resume-reference-preview{overflow:auto;max-height:65dvh}
+.resume-revision-dialog>.resume-versions-body{scrollbar-gutter:auto;display:flex;flex-direction:column}
+.resume-revision-dialog>.resume-versions-body>[role=status]{flex:none;overflow-wrap:anywhere}
+.resume-revision-dialog .resume-reference-preview{min-height:0;scrollbar-gutter:stable both-edges}
+.resume-revision-dialog .resume-reference-preview>div{margin-inline:auto}
 .resume-editor-intro{flex-wrap:nowrap}
 .resume-editor-intro>span{margin-right:auto}
 .resume-editor-intro button{font-size:12px;padding:5px 8px}
@@ -2953,7 +2961,7 @@ body:is(.v3-native,.has-shell) .floating-notes .floating-note:not(.expanded) .fl
 
 /* Saved notes use one paper-sized editing surface; the composer keeps its own sizing. */
 body:is(.has-shell,.v3-native) .floating-notes .floating-note.expanded .floating-note-body textarea{
-  box-sizing:border-box;width:100%;min-height:26px;padding:1px 0;resize:none!important;
+  box-sizing:border-box;width:100%;min-height:calc(4lh + 2px);padding:1px 0;resize:none!important;
   border:0;border-radius:3px;background:transparent;box-shadow:none;color:var(--ink);
   font:inherit;line-height:22px;overflow:auto;overscroll-behavior:contain
 }
@@ -2965,6 +2973,7 @@ body:is(.has-shell,.v3-native) .floating-notes .floating-note.expanded.note-size
   field-sizing:fixed;flex:1 1 0;height:100%;min-height:0;max-height:none;margin:0
 }
 .floating-notes .floating-note .note-feedback:empty{display:none}
+.floating-notes .floating-note .note-feedback:not(:empty){font-size:var(--text-caption-size,12px);margin:4px 0 0;line-height:1.45;overflow-wrap:anywhere}
 body:is(.has-shell,.v3-native) .floating-notes .floating-note.expanded.note-selected{border-color:var(--accent)}
 .floating-notes .floating-note.expanded:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .floating-notes .note-shortcuts[popover]{
@@ -2986,13 +2995,16 @@ body:is(.has-shell,.v3-native) .floating-notes .note-quick-action:is(:hover,:foc
 body:is(.has-shell,.v3-native) .floating-notes .note-quick-action[aria-pressed=true]{color:var(--accent);background:var(--accent-bg)}
 .floating-notes .note-quick-action svg{display:block;width:18px;height:18px;pointer-events:none}
 .floating-notes .note-quick-action:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.floating-notes .note-shortcut-tip{position:fixed;pointer-events:none;padding:3px 8px;white-space:nowrap;
+.floating-notes .note-shortcut-tip{position:absolute;pointer-events:none;padding:3px 8px;white-space:nowrap;
   font-size:12px;line-height:1.5;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
 .floating-notes .floating-note .note-shortcuts .note-edit-actions{justify-content:center;gap:2px;margin:4px 0 0;padding:3px 0 0;border-top:1px solid var(--line)}
 body:is(.has-shell,.v3-native) .floating-notes .note-shortcuts .note-edit-actions button{
-  box-sizing:border-box;width:32px;min-width:32px;height:28px;min-height:28px;padding:0;margin:0;
-  line-height:1.4;font-size:12px;box-shadow:none;border:0;background:transparent;color:var(--accent)
+  display:grid;place-items:center;box-sizing:border-box;width:30px;min-width:30px;height:26px;min-height:26px;
+  margin:0;padding:0;box-shadow:none;border:0;background:transparent;color:var(--muted)
 }
+body:is(.has-shell,.v3-native) .floating-notes .note-shortcuts .note-edit-actions button:last-child{color:var(--accent)}
+body:is(.has-shell,.v3-native) .floating-notes .note-shortcuts .note-edit-actions button:is(:hover,:focus-visible):not(:disabled){color:var(--accent);background:var(--accent-bg)}
+.floating-notes .note-edit-actions svg{width:16px;height:16px;pointer-events:none}
 .floating-notes .floating-note .note-shortcuts .note-rename{display:flex;align-items:center;gap:3px;width:min(214px,calc(100vw - 24px));margin:0}
 .floating-notes .floating-note .note-paper-menu.from-shortcuts>button[data-quick]{display:none}
 
@@ -3314,3 +3326,133 @@ dialog.resume-export-dialog footer .pdf-compact-icon{display:none}
   dialog.resume-export-dialog .resume-reading-zoom .resume-zoom-presets button{padding-inline:2px}
   dialog.resume-export-dialog .resume-reading-zoom .resume-zoom-adjust input[type=range]{min-width:26px}
 }
+
+/* Keep complete short sentences together when there is room. Long sentences
+   may still wrap within the available width, including at increased text size. */
+dialog.ui-confirm .confirmation-body > .confirmation-sentence {
+  display:inline-block;
+  max-inline-size:100%;
+  vertical-align:top;
+  text-wrap:balance;
+  overflow-wrap:anywhere;
+}
+
+:is(.experience-book .book-error,.pool-task-status) .revision-review {
+  display:block;
+  min-inline-size:0;
+  margin-block:4px;
+  padding:6px 12px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--surface);
+  color:var(--ink);
+  font-size:14px;
+  line-height:1.6;
+  font-weight:400;
+  text-align:start;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.revision-review :is(.revision-row,.revision-diff):not([hidden]) {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px 14px;
+}
+.revision-review .revision-label {
+  position:relative;
+  flex:1 1 11em;
+  padding-inline-start:1.05em;
+  min-width:0;
+  text-wrap:balance;
+}
+.revision-review .revision-label > span { display:inline-block; max-width:100%; }
+.revision-review .revision-label::before {
+  content:"";
+  display:inline-block;
+  width:.5em;
+  height:.5em;
+  position:absolute;
+  inset-inline-start:0;
+  top:.55em;
+  background:var(--accent);
+  border-radius:50%;
+}
+.revision-review .revision-diff:not([hidden]) {
+  margin-block-start:5px;
+  border-block-start:1px solid var(--line);
+  padding-block:7px 2px;
+}
+.revision-review .revision-fields {
+  flex:1 1 12em;
+  min-width:0;
+  max-block-size:min(12em,22dvh);
+  overflow:auto;
+  white-space:pre-wrap;
+}
+.revision-review .revision-field { display:block; }
+body .revision-review button:is(.revision-toggle,.revision-keep) {
+  margin:0 0 0 auto;
+  font:inherit;
+  color:var(--selection-text);
+  min-height:32px;
+  max-width:100%;
+  padding:3px 9px;
+  white-space:normal;
+  text-wrap:balance;
+}
+body .revision-review button.revision-toggle:not(:hover,:active,:focus-visible) {
+  background:transparent;
+  border-color:transparent;
+  box-shadow:none;
+}
+
+#ui-confirm-dialog .revision-compare {
+  text-align:start;
+  color:var(--ink);
+  font-size:var(--action-font-size);
+}
+#ui-confirm-dialog .revision-compare strong { display:block; font-size:14px; }
+#ui-confirm-dialog .revision-compare table {
+  width:100%;
+  table-layout:fixed;
+  border-collapse:collapse;
+  margin-block:12px;
+  font:inherit;
+}
+#ui-confirm-dialog .revision-compare :is(th,td) {
+  padding:8px;
+  border-bottom:1px solid var(--line);
+  text-align:start;
+  vertical-align:top;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  color:inherit;
+  font-size:inherit;
+}
+#ui-confirm-dialog .revision-compare th { font-weight:500; }
+#ui-confirm-dialog .revision-compare tr > :first-child { width:6em; }
+#ui-confirm-dialog .revision-compare thead { background:var(--subtle); }
+#ui-confirm-dialog .revision-compare p { margin:8px 0 0; color:var(--muted); text-wrap:pretty; }
+
+.experience-book .book-footer > .book-error {
+  flex:1 1 18em;
+  min-inline-size:0;
+  margin:0;
+}
+.experience-book .book-footer .book-error .revision-review {
+  margin:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  font-size:var(--action-font-size);
+}
+.experience-book .book-footer .revision-row:not([hidden]) { gap:10px; }
+.experience-book .book-footer:has(.revision-diff:not([hidden])) { align-items:flex-start; }
+body .experience-book .book-footer .revision-review button:is(.revision-toggle,.revision-keep) {
+  min-height:36px;
+  padding:7px 12px;
+  font-size:var(--action-font-size);
+}
+
+.experience-book .book-error .revision-applied { color:var(--ink); font-size:14px; text-wrap:pretty; }

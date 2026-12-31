@@ -41,7 +41,7 @@ export function createResumeSave<Item extends SavedItem, Document>(ports: SavePo
     if (ports.busy()) return false;
     ports.lock(true);
     try {
-      await ports.settle();
+      if (await ports.settle() === false) return false;
       const item = ports.current();
       if (!item) return false;
       if (item.savedAt && !ports.isDirty()) return true;

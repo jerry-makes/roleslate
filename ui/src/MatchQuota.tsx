@@ -11,7 +11,7 @@ interface QuotaPorts {
     read():Promise<SavedGear>;
     save(patch:GearPatch):Promise<unknown>;
   };
-  readLimit():Promise<number|string>;
+  readLimit():Promise<number|string|null>;
   writeLimit(limit:string, failed:()=>void):void;
   limitError():void;
   anchoredPopover: Navigation['anchoredPopover'];
@@ -58,11 +58,12 @@ export function mountMatchQuota(parent: HTMLElement, ports: QuotaPorts) {
   const field = panel.querySelector('input')!;
   const reassess = panel.querySelector<HTMLInputElement>('input[type=checkbox]')!;
   const help = ports.dialogTitleHelp(label, localLimit ?
-    '只调整本次继续匹配的岗位数。剩余岗位可下次继续匹配。' :
-    '每轮最多交给 AI 评估的岗位数。其余候选岗位可在「历史匹配」中继续匹配。',
+    '继续匹配也遵守已设置的匹配额度，达到额度后可手动继续。' :
+    '未设置时匹配选定范围内的全部岗位。达到设定数量后暂停，可手动继续。',
     {label:label.textContent + '说明'});
   panel.addEventListener('beforetoggle', event => help.setVisible(event.newState === 'open'));
-  field.value = '30';
+  field.placeholder = '全部';
+  field.required = false;
   let saved: string | undefined;
   gear.onclick = async () => {
     if (panel.matches(':popover-open')) { popup.hide(); return; }
@@ -70,7 +71,8 @@ export function mountMatchQuota(parent: HTMLElement, ports: QuotaPorts) {
       const [settings, limit] = await Promise.all([preferences.read(),readLimit()]);
       const value = localLimit ? (settings.resumeMatchLimit ?? limit) : limit;
       if (!gear.isConnected || gear.disabled || !dialog.open) return;
-      field.value = String(value);
+      field.value = value == null ? '' : String(value);
+      field.required = value != null;
       reassess.checked = settings.reassess ?? false;
       options.reassess = reassess.checked;
       if (localLimit) localLimit.value = settings.resumeMatchLimit ?? null;
@@ -87,6 +89,8 @@ export function mountMatchQuota(parent: HTMLElement, ports: QuotaPorts) {
   function save() {
     if (!field.validity.valid) return false;
     const limit = field.value;
+    if (!limit) return true;
+    field.required = true;
     if (saved === limit) return true;
     saved = limit;
     const failed = () => { saved = undefined; limitError(); };
@@ -107,7 +111,7 @@ export function mountMatchQuota(parent: HTMLElement, ports: QuotaPorts) {
     }
     if (!['ArrowUp','ArrowDown'].includes(e.key) || !field.validity.valid) return;
     e.preventDefault();
-    const current = BigInt(field.value);
+    const current = BigInt(field.value || 1);
     if (current === 1n && e.key === 'ArrowDown') return;
     field.value = String(current + (e.key === 'ArrowUp' ? 1n : -1n));
     field.select();

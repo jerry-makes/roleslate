@@ -341,7 +341,7 @@ export async function startDesktop({ fetchImpl, userDataPath, fileDialogs = dial
     });
     const updateEnabled=app.isPackaged&&process.platform==='win32'&&process.arch==='x64'&&!simulation&&!pilotPreparationOnly&&!pilotExecutionOnly;
     const updateConfig=updateEnabled?await readFile(join(process.resourcesPath,'workbench-update.json'),'utf8').then(JSON.parse).catch(()=>null):null;
-    const updates=createDesktopUpdates({config:updateConfig,currentVersion:packageMetadata.version,enabled:updateEnabled});
+    const updates=createDesktopUpdates({config:updateConfig,currentVersion:packageMetadata.version,enabled:updateEnabled,fallbackRoot:updateEnabled?app.getPath('userData'):undefined});
     function updateChanged(){
       if(window.isDestroyed()||window.webContents.isDestroyed())return;
       if(window.webContents.getURL().startsWith(origin+'/'))window.webContents.send('desktop:update-changed');

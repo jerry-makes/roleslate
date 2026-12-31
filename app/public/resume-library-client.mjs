@@ -17,7 +17,7 @@ import {jobResumeExperiencePicker} from './job-resume-experience-picker.mjs';
 import {confirmAction,unsavedChanges,anchoredPopover} from './ui-surfaces.mjs';
 export function resumeHistoryRows(item,data){const rows=[...(item.versions??[])].reverse().map(v=>({id:v.id,name:'版本 '+v.revision,date:v.savedAt,version:true})),workspaces=new Set(data.jobs.filter(j=>item.jobKeys.some(key=>resumeJobMatches(j,key))).map(j=>j.workspaceId));if(item.legacySource)workspaces.add(item.legacySource==='general'?null:item.legacySource);for(const a of (data.history??[]).filter(r=>r.id===item.archiveSourceId||workspaces.has(r.workspaceId)))rows.push({id:a.id,name:a.name,date:a.createdAt??a.savedAt,version:false});return rows;}
 // One list and one set of records serve both management and save-target selection.
-export function createResumeLibrary({api,getDocument,isDirty,settle,onOpen,onEmpty,onMetadata,editGeneration=()=>0,onSavedWithNewEdits,status}){
+export function createResumeLibrary({api,getDocument,isDirty,settle,onOpen,onEmpty,onMetadata,editGeneration=()=>0,onSavedWithNewEdits,onConflict,status}){
   let data,active,busy=false,writingVersion=false;
   const node=(p,t,s)=>{const n=document.createElement(t);if(s!==undefined)n.textContent=s;p.append(n);return n;};
   const button=(p,s,fn)=>{const b=node(p,'button',s);b.type='button';b.className='secondary';b.onclick=fn;return b;};
@@ -37,7 +37,7 @@ export function createResumeLibrary({api,getDocument,isDirty,settle,onOpen,onEmp
   const current=()=>data?.library?.items.find(r=>r.id===active);
   const sendResult=async(input)=>{const r=await api('/api/profile/resumes',input);recordLibrary(r.library);const a=current();if(a)onMetadata(a,data);return r;};
   const send=async(input)=>(await sendResult(input)).item;
-  const failure=(result,e)=>{result.textContent=({resume_revision_conflict:'该简历已在另一窗口更新。当前输入保留，请关闭后重新读取列表再保存。',resume_draft_conflict:'恢复草稿已在另一窗口变化。当前输入保留，可另存为新简历。',resume_name_required:'请输入简历名称。',resume_save_first_for_job:'请先保存这份简历，再修改关联岗位。',resume_job_not_found:'来源岗位已不存在，请返回我的岗位核对。',resume_mother_required:'请选择一份已保存的简历。',resume_mother_changed:'来源简历已更新，请重新打开并选择。',resume_fact_conflict:'来源简历中有经历与最新事实不一致。请先核对，或选其他开始方式。',resume_sources_changed:'经历已更新，请关闭后重新选择。',resume_job_material_selection_required:'请至少选择一项可带入的资料。'})[e.message]??('未完成：'+e.message);};
+  const failure=(result,e)=>{result.textContent=({resume_revision_conflict:'这份简历已更新。请先保留本次修改，再关闭窗口并刷新简历列表。',resume_draft_conflict:'这份简历的草稿已更新。你未保存的修改仍可另存为新简历。',resume_name_required:'请输入简历名称。',resume_save_first_for_job:'请先保存这份简历，再修改关联岗位。',resume_job_not_found:'来源岗位已不存在，请返回我的岗位核对。',resume_mother_required:'请选择一份已保存的简历。',resume_mother_changed:'来源简历已更新，请重新打开并选择。',resume_fact_conflict:'来源简历中有经历与最新事实不一致。请先核对，或选其他开始方式。',resume_sources_changed:'经历已更新，请关闭后重新选择。',resume_job_material_selection_required:'请至少选择一项可带入的资料。'})[e.message]??('未完成：'+e.message);};
   async function choose(item,recover=true){active=item.id;sessionStorage.setItem('resume-current-id',active);const u=new URL(location.href);u.searchParams.set('resume',active);history.replaceState(null,'',u);onOpen(structuredClone(item),data,recover);}
   async function overwrite(item){
     await settle();
@@ -51,7 +51,7 @@ export function createResumeLibrary({api,getDocument,isDirty,settle,onOpen,onEmp
     settle,current,isDirty,getDocument,editGeneration,send,onSavedWithNewEdits,choose,
     isActive:id=>active===id,
     success(){status('');showResultToast('已保存');},
-    failure(e){status(({resume_job_content_required:'至少填写一项简历内容再保存。',resume_general_copy_not_available:'已保存的岗位简历不能同时生成通用副本。'})[e.message]??('保存失败：'+e.message));}
+    failure(e){if(onConflict?.(e))return;status(({resume_job_content_required:'至少填写一项简历内容再保存。',resume_general_copy_not_available:'已保存的岗位简历不能同时生成通用副本。'})[e.message]??('保存失败：'+e.message));}
   });
   async function guard(){
     if(busy)return false;
@@ -134,7 +134,7 @@ export function createResumeLibrary({api,getDocument,isDirty,settle,onOpen,onEmp
         if(busy)return;
         busy=true;
         try{
-          await settle();
+          if(await settle()===false){result.textContent='草稿同步失败，当前选择仍保留。请先核对简历。';return;}
           await send({operation:'bind',id:item.id,expectedRevision:item.revision,jobKeys});
           status('岗位关联已更新。');
           saved=true;
@@ -262,7 +262,15 @@ export function createResumeLibrary({api,getDocument,isDirty,settle,onOpen,onEmp
 
     }catch(e){failure(result,e);button(footer,'重试',()=>{d.close();void list(mode);});}
   }
-  return {get writingVersion(){return writingVersion;},setActive:id=>{active=id;},rename:item=>nameResume('rename',item),duplicate:item=>nameResume('duplicate',item),remove,bind,exportPDF,saveAs:()=>nameResume('save_as'),list,guard,current,prepareForJob,history:versionHistory,async bindCurrent(){await settle();await refresh();const item=current();if(item)return bind(item);},async exportCurrent(){await settle();await refresh();let item=current();if(!item)return;if(isDirty()||!item.savedAt){if(!await saveCurrent())return;item=current();}return exportPDF(item);},async create(options={}){if(await guard())return nameResume('create',undefined,options);},async load(workspaceId,{directJob=false}={}){await refresh();if(data.uninitialized&&data.legacyAvailable&&!tutorialPreview){await send({operation:'initialize'});await refresh();}if(directJob){onEmpty();return;}const explicit=new URLSearchParams(location.search).get('resume'),requested=explicit??sessionStorage.getItem('resume-current-id');const requestedItem=data.library.items.find(r=>r.id===requested);if(explicit&&!requestedItem){if(!returningToPage()){onEmpty();status('这份简历已不存在。');return;}const u=new URL(location.href);u.searchParams.delete('resume');history.replaceState(history.state,'',u);if(sessionStorage.getItem('resume-current-id')===explicit)sessionStorage.removeItem('resume-current-id');}const row=requestedItem??data.library.items.find(r=>workspaceId&&r.legacySource===workspaceId)??data.library.items[0];if(row)await choose(row);else onEmpty();},
+  return {get writingVersion(){return writingVersion;},setActive:id=>{active=id;},rename:item=>nameResume('rename',item),duplicate:item=>nameResume('duplicate',item),remove,bind,exportPDF,saveAs:()=>nameResume('save_as'),list,guard,current,prepareForJob,history:versionHistory,async bindCurrent(){if(await settle()===false)return;const item=current();if(item)return bind(item);},
+    async exportCurrent(){
+      const target=current();
+      if(!target||busy||await settle()===false||current()?.id!==target.id)return;
+      // Save against the editor's revision, never a freshly fetched replacement.
+      if((isDirty()||!target.savedAt)&&!await saveCurrent())return;
+      const saved=current();
+      if(saved?.id===target.id&&saved.savedAt&&!isDirty())return exportPDF(saved);
+    },async create(options={}){if(await guard())return nameResume('create',undefined,options);},async load(workspaceId,{directJob=false}={}){await refresh();if(data.uninitialized&&data.legacyAvailable&&!tutorialPreview){await send({operation:'initialize'});await refresh();}if(directJob){onEmpty();return;}const explicit=new URLSearchParams(location.search).get('resume'),requested=explicit??sessionStorage.getItem('resume-current-id');const requestedItem=data.library.items.find(r=>r.id===requested);if(explicit&&!requestedItem){if(!returningToPage()){onEmpty();status('这份简历已不存在。');return;}const u=new URL(location.href);u.searchParams.delete('resume');history.replaceState(history.state,'',u);if(sessionStorage.getItem('resume-current-id')===explicit)sessionStorage.removeItem('resume-current-id');}const row=requestedItem??data.library.items.find(r=>workspaceId&&r.legacySource===workspaceId)??data.library.items[0];if(row)await choose(row);else onEmpty();},
     async draft(document,expectedDraftRevision){const r=current();const item=await send({operation:'draft',id:r.id,expectedRevision:r.revision,expectedDraftRevision,document});return item;},
     async save(){return saveCurrent();},async discardDraft(){const r=current();return send({operation:'discard',id:r.id,expectedRevision:r.revision,expectedDraftRevision:r.draft?.revision??0});},sources:refresh};
 }

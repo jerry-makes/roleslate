@@ -1,7 +1,7 @@
 {
   "name": "ai-job-assistant-prototypes",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "main": "desktop/main.mjs",
   "description": "RoleSlate 求职工作台",
   "author": "Career Workbench",
